@@ -1,4 +1,4 @@
-package org.bitwisemadness.examplemod;
+package org.bitwisemadness.dragonminezcultivation;
 
 //? if neoforge {
 import net.neoforged.fml.ModList;
