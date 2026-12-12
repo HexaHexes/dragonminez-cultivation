@@ -1,26 +1,30 @@
-# Repo rules — <repo name>
+# Repo rules - dragonminez-cultivation
 
 Repo-specific rules and notes. The org-wide `AGENTS.md` beside this file is
-maintained in [`neoforge-mod-template`](https://github.com/HexaHexes/neoforge-mod-template)
-and pulled in verbatim — **never hand-edit it.** Everything in this file is this
+maintuted in [`neoforge-mod-template`](https://github.com/HexaHexes/neoforge-mod-template)
+and pulled in verbatim - **never hand-edit it.** Everything in this file is this
 repo's own and is edited freely; keep it aligned with the org rules rather than
 restating them.
 
-**Repo:** `HexaHexes/<repo-name>` · **Mod ID:** `<mod_id>` · **Branch:** `<loader_id>-<mc_version>` (the loader line; this is the default branch - no `main`)
-**Platform:** Minecraft 1.21.1 / NeoForge 21.1.259 / JDK 21 · **Jar:** `build/libs/<mod_id>-<loader_id>-<mc_version>-<version>.jar`
+**Repo:** `HexaHexes/dragonminez-cultivation` - **Mod ID:** `dragonminez_cultivation` - **Branch:** `main` (the one-tree rule)
+**Platform:** four-node Stonecutter tree - `1.20.1-forge` (the pack line, Forge 47.4.18), `1.20.1-fabric`, `1.21.1-neoforge` (21.1.259), `1.21.1-fabric` - **Jar:** `build/libs/dragonminez_cultivation-<loader_id>-<minecraft_version>-<version>.jar`
 
-One-paragraph description of what this mod is and what it changes in the game.
+Xianxia/Wuxia cultivation addon for DragonMine Z: players grow three dantian
+realm tracks (physical / energy / spiritual) through meditation and world
+trickle, cultivation gates DMZ content and writes player attributes directly
+(heavy mixin campaign - the master plan is issue #1), and spirit variants
+(beasts, herbs) feed the alchemy ladder (issue #2).
 
 **Dependencies**
-- Required: Minecraft, NeoForge.
-- Optional: list any dependency the mod works without, and how the code gates it.
+- Required: Minecraft, NeoForge (per node: Forge 47.x / Fabric on the other three nodes). DragonMine Z is the target mod: its `modCompileOnly` wiring and the mandatory toml dependency entries ship with M1's first DMZ-touching code, pinned to Modrinth version id `GTkzwpju` (1.20.1-2.2.1) - same pin as `dragonminez-lore` and `dragonminez-lightmans`; change them together.
+- Optional (declared `required: false` in the toml and gated in code): apotheosis (charms, enchanting, equipment-improvement seam), curios (charm slot), Jade (spirit-plant grade overlay), Lightman's Currency (spirit-core sale value).
 
-**Test:** `./gradlew runGameTestServer` — `<ClassName>` (1 test). `expectedTests = 1`
+**Test:** `./gradlew runGameTestServer` - `SmokeGameTests` (1 smoke test: this mod loads and the empty structure template resolves). `expectedTests = 1`
 in `build.gradle` must match the `@GameTest` count.
 
 **Gotchas**
-- Note anything a future edit could break: mixin targets, version-file coupling,
-  tag overrides, or a dependency that is optional in the toml but hard in the code.
-- Client-array mixins load nowhere in CI (gametests run a dedicated server): never
-  `@Shadow` inherited Minecraft members, and launch `runClient` once before a release
-  - full rules in `docs/mixin-rules.md`.
+- **Four-node tree; CI's `./gradlew build` compiles all four nodes** (root `build.gradle` is inert - each node uses only its own buildscript). Loader-specific sources must carry stonecutter predicates (`//? if neoforge { ... //?}`); loader-neutral code (pure Java) stays unconditional. A predicate region may contain javadoc - stonecutter escapes the comment delimiters when it chisels.
+- **Mod identity lives in one place**: `gradle.properties` - `build.gradle` reads it and the toml/json templates are filled from it at build time. The Java package follows the `AGENTS.md` formula (`dragonminez-cultivation` -> `org.bitwisemadness.dragonminezcultivation`).
+- **Cross-repo contract**: `dragonminez-lore` owns power levels - cultivation never writes PL - and lore's config-patch layer must keep loading against this mod's stat rework. Coordinate cross-repo notes before M1's mixin surgery lands.
+- **No mixins exist yet**; when M1 lands them, `docs/mixin-rules.md` is binding: client-array mixins load nowhere in CI (gametests run a dedicated server) - never `@Shadow` inherited Minecraft members, and launch `runClient` once before a release.
+- **Plan lives in issues**: #1 (master plan - seven owner decisions, absorption audit, milestones M0-M5), #2 (spirit variants). Issues before work; squash-PR to `main`; workflows are template-verbatim (never edited here).

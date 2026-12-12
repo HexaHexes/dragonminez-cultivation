@@ -1,4 +1,4 @@
-package org.bitwisemadness.examplemod;
+package org.bitwisemadness.dragonminezcultivation;
 
 import com.mojang.logging.LogUtils;
 //? if neoforge {
@@ -12,41 +12,40 @@ import net.neoforged.fml.common.Mod;
 import org.slf4j.Logger;
 
 /**
- * Template mod entry point.
+ * DragonMine Z: Cultivation mod entry point.
  *
  * <p>The loader differences live in the versioned comments above and below:
  * NeoForge injects the mod event bus into the constructor, Forge takes none,
  * and Fabric uses a {@code ModInitializer} entrypoint declared in
  * {@code fabric.mod.json} (the per-loader templates in
  * {@code src/main/templates/<loader>} carry each loader's metadata file).
- * Rename {@link #MOD_ID} to match {@code mod_id} in {@code gradle.properties}
- * as part of the rename checklist in the README.</p>
+ * {@link #MOD_ID} must match {@code mod_id} in {@code gradle.properties}.</p>
  */
 //? if neoforge {
-@Mod(ExampleMod.MOD_ID)
-public final class ExampleMod {
+@Mod(DragonMineZCultivation.MOD_ID)
+public final class DragonMineZCultivation {
 //?} elif forge {
-/*@Mod(ExampleMod.MOD_ID)
-public final class ExampleMod {
+/*@Mod(DragonMineZCultivation.MOD_ID)
+public final class DragonMineZCultivation {
 *///?} else {
-/*public final class ExampleMod implements ModInitializer {
+/*public final class DragonMineZCultivation implements ModInitializer {
  *///?}
 
-    public static final String MOD_ID = "examplemod";
+    public static final String MOD_ID = "dragonminez_cultivation";
     public static final Logger LOGGER = LogUtils.getLogger();
 
     //? if neoforge {
-    public ExampleMod(IEventBus modBus) {
-        LOGGER.info("Example Mod initialized");
+    public DragonMineZCultivation(IEventBus modBus) {
+        LOGGER.info("DragonMine Z: Cultivation initialized");
     }
     //?} elif forge {
-    /*public ExampleMod() {
-        LOGGER.info("Example Mod initialized");
+    /*public DragonMineZCultivation() {
+        LOGGER.info("DragonMine Z: Cultivation initialized");
     }
      *///?} else {
     /*@Override
     public void onInitialize() {
-        LOGGER.info("Example Mod initialized");
+        LOGGER.info("DragonMine Z: Cultivation initialized");
     }
      *///?}
 }

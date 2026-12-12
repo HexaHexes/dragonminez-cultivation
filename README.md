@@ -1,12 +1,40 @@
-# Example Mod
+# DragonMine Z: Cultivation
 
-A short, player-facing pitch goes here: one or two sentences on what the mod adds
-or changes, written for someone deciding whether to install it.
+A Xianxia/Wuxia cultivation layer for DragonMine Z: grow three dantian realm
+tracks - physical, energy and spiritual - through meditation, world trickle
+and tribulation breakthroughs, and let your cultivation gate everything DragonMine
+Z has to offer. The stronger your realms, the further you sense, the harder you
+hit, and the more of DMZ's techniques, forms and places open to you.
 
 ## What it does
 
-- Describe the first mechanic in plain terms.
-- Describe the second mechanic in plain terms.
+- **Three realm ladders** (lower/middle/upper dantian): a physical track for
+  body and vitality, an energy track for ki, and a spiritual track that opens
+  alchemy research - each with its own breakthroughs, and heavenly tribulations
+  waiting at the top tiers.
+- **Meditation**: sit anywhere to cultivate, with a focus selector that directs
+  each session at a realm, a single aspect or a whole track - and feng shui
+  site scoring that rewards meditating in the right place, with the area's own
+  energy (amount and purity) shaping every gain.
+- **Cultivation gates DMZ content**: techniques, forms and high-end areas
+  require realm tiers, and growth comes from cultivation alone - no TP
+  purchases, no shortcuts.
+- **Direct stat growth**: breakthroughs write player attributes directly, in
+  decimals, with no upper bound - improvement never stops, it just gets harder.
+- **Spirit variants**: animals sometimes spawn as ancient beasts and plants as
+  spirit herbs, aura-lit and growing stronger with age and predation, dropping
+  spirit cores and harvests that feed alchemy.
+
+Development runs from the plan in this repository's issues; nothing above has
+shipped yet - see **Status** below.
+
+## Status
+
+Early development. The scaffold builds and tests green; the realm data model,
+meditation, gating, alchemy and tribulations land milestone by milestone
+([issue #1](https://github.com/HexaHexes/dragonminez-cultivation/issues/1) is
+the master plan, [issue #2](https://github.com/HexaHexes/dragonminez-cultivation/issues/2)
+covers spirit variants).
 
 ## Dependencies
 
@@ -14,7 +42,10 @@ or changes, written for someone deciding whether to install it.
 |---|---|---|
 | Required | Minecraft | — |
 | Required | NeoForge | — |
-| Optional | Example Library | What breaks or is missing without it |
+| Required | DragonMine Z | The mod this addon extends; declared when the first DMZ-touching code lands |
+| Optional | Apotheosis | Charms, enchanting and equipment-improvement seam for spirit research |
+| Optional | Curios | Charm slot |
+| Optional | Jade | Shows a spirit plant's grade and class on the block overlay |
 
 ## In-game config editing
 
@@ -24,76 +55,6 @@ it like any other mod; it adds no code to this one. Open the mod list, select a
 mod, press Config, and change values directly: Configured writes through
 NeoForge's config system, so a reload applies the new values without restarting
 the game.
-
-This template pre-wires the config-screen background in
-`src/main/templates/META-INF/neoforge.mods.toml`
-(`[modproperties.${mod_id}] configuredBackground`) - point it at any texture you
-like. Note Configured only shows a menu for mods that actually register a
-config: a template-derived mod with no registered settings has nothing to show.
-
-## Using this template
-
-This repository is a **template** for new NeoForge mods in this org. To start a
-mod from it: create a new repository from this template (or copy the folder),
-then work through the **rename checklist** below. Every step is mechanical.
-
-### Rename checklist
-
-The mod's identity is deliberately concentrated so a rename touches a handful of
-known places. Search the repo for each of these before you start.
-
-1. **`gradle.properties`**: set `mod_id`, `mod_name`, `mod_version`,
-   `mod_group_id`, `mod_authors`, `mod_description`. This is the single source
-   of truth: `build.gradle` reads these, and the `neoforge.mods.toml`
-   placeholders are filled from them at build time.
-2. **`settings.gradle`**: set `rootProject.name` to the same value as `mod_id`.
-3. **`build.gradle`**: `archivesName` reads `mod_id` plus the loader line
-   (`loader_id` + `minecraft_version`), giving the org-standard jar name
-   `<mod_id>-<loader>-<mc_version>-<version>.jar`. Leave it unless you want a
-   jar name that differs from that formula.
-4. **Default branch**: it is `main` - the one-tree rule. A repo created from
-   this template already has it; otherwise rename the branch (`gh api -X POST
-   repos/HexaHexes/<repo-name>/branches/<old>/rename -f new_name=main`) before
-   the first PR, and update the rulesets' ref patterns to `main` - ruleset
-   patterns do NOT follow a rename (observed in the 2026-12-08 rename).
-5. **Java package**: move `src/main/java/org/bitwisemadness/examplemod/` and
-   `src/gametest/java/org/bitwisemadness/examplemod/` to your new
-   `mod_group_id` path, and update the `package` declarations.
-6. **`ExampleMod.MOD_ID`**: set the constant to the new `mod_id`. It is the
-   value `@Mod` is annotated with, and it must match `mod_id` exactly.
-7. **Mixins config**: rename `src/main/resources/examplemod.mixins.json` to
-   `<mod_id>.mixins.json`, and set its `package` to your mixin package. The
-   `[[mixins]]` entry in `src/main/templates/META-INF/neoforge.mods.toml`
-   already references it by `${mod_id}.mixins.json`.
-   See [`docs/mixin-rules.md`](docs/mixin-rules.md) for the mixin rules:
-   no inherited-member `@Shadow`s, no refmap, and how to verify client mixins
-   (CI never loads the `client` array).
-8. **GameTest template structure**: if you keep the smoke test, the structure
-   lives at `src/gametest/resources/data/<mod_id>/structure/empty.nbt`; move it
-   under your new mod id. The smoke test's `@GameTest(template = "empty")`
-   resolves it.
-9. **`agents/REPO.md`**: fill in the repo header (repo, mod id, loader line,
-   jar name), the
-   description, the dependencies, the test line and the gotchas. Do not edit
-   `agents/AGENTS.md`: it is pulled verbatim from the template repo and only
-   changes there.
-10. **Publishing block in `build.gradle`**: set the GitHub Packages URL in the
-    `publishing` block to this repository
-    (`https://maven.pkg.github.com/HexaHexes/<repo-name>`); the artifactId and the
-    pom metadata already read from `gradle.properties`.
-11. **`NOTICE`**: replace `<project name>` with the mod name and add attribution
-    for anything the mod reads through public APIs or includes. The file is
-    mandatory and must never be deleted.
-
-Search for leftovers before your first build:
-
-```
-examplemod
-Example Mod
-org.bitwisemadness.examplemod
-```
-
-All three should return nothing once the rename is complete.
 
 ## Credits
 
