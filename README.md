@@ -42,7 +42,7 @@ covers spirit variants).
 |---|---|---|
 | Required | Minecraft | — |
 | Required | NeoForge | — |
-| Required | DragonMine Z | The mod this addon extends; declared when the first DMZ-touching code lands |
+| Required | DragonMine Z | The mod this addon extends - wired on the 1.20.1-forge node (Modrinth pin) |
 | Optional | Apotheosis | Charms, enchanting and equipment-improvement seam for spirit research |
 | Optional | Curios | Charm slot |
 | Optional | Jade | Shows a spirit plant's grade and class on the block overlay |

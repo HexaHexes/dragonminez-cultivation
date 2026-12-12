@@ -2,11 +2,11 @@ package org.bitwisemadness.dragonminezcultivation;
 
 import com.mojang.logging.LogUtils;
 //? if neoforge {
-import net.neoforged.bus.api.IEventBus;
+/*import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
-//?} elif forge {
-/*import net.minecraftforge.fml.common.Mod;
- *///?} else {
+*///?} elif forge {
+import net.minecraftforge.fml.common.Mod;
+ //?} else {
 /*import net.fabricmc.api.ModInitializer;
  *///?}
 import org.slf4j.Logger;
@@ -22,12 +22,12 @@ import org.slf4j.Logger;
  * {@link #MOD_ID} must match {@code mod_id} in {@code gradle.properties}.</p>
  */
 //? if neoforge {
-@Mod(DragonMineZCultivation.MOD_ID)
-public final class DragonMineZCultivation {
-//?} elif forge {
 /*@Mod(DragonMineZCultivation.MOD_ID)
 public final class DragonMineZCultivation {
-*///?} else {
+*///?} elif forge {
+@Mod(DragonMineZCultivation.MOD_ID)
+public final class DragonMineZCultivation {
+//?} else {
 /*public final class DragonMineZCultivation implements ModInitializer {
  *///?}
 
@@ -35,14 +35,14 @@ public final class DragonMineZCultivation {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     //? if neoforge {
-    public DragonMineZCultivation(IEventBus modBus) {
+    /*public DragonMineZCultivation(IEventBus modBus) {
         LOGGER.info("DragonMine Z: Cultivation initialized");
     }
-    //?} elif forge {
-    /*public DragonMineZCultivation() {
+    *///?} elif forge {
+    public DragonMineZCultivation() {
         LOGGER.info("DragonMine Z: Cultivation initialized");
     }
-     *///?} else {
+     //?} else {
     /*@Override
     public void onInitialize() {
         LOGGER.info("DragonMine Z: Cultivation initialized");
