@@ -35,6 +35,10 @@ sourceSets {
     }
 }
 
+// Datagen output ships in every node's jar (CI's jar assertion checks all of
+// them); the folder appears once runData has produced it.
+sourceSets.main.resources.srcDir rootProject.file('src/generated/resources')
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     // Minecraft 1.20.1's floor: release 17, compiled by the Java 21 toolchain.
@@ -61,6 +65,14 @@ legacyForge {
             type = "gameTestServer"
             gameDirectory = project.layout.projectDirectory.dir('run')
             systemProperty 'forge.enabledGameTestNamespaces', property('mod_id')
+        }
+
+        // Datagen: writes the committed output at src/generated/resources
+        // (CI's drift gate runs this task and fails on staleness).
+        data {
+            data()
+            programArguments.addAll('--mod', property('mod_id'), '--all',
+                    '--output', rootProject.file('src/generated/resources').absolutePath)
         }
     }
 
@@ -149,7 +161,7 @@ test {
 // signal. Keep expectedTests in sync with the @GameTest methods in the forge
 // variant of SmokeGameTests.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-    def expectedTests = 1
+    def expectedTests = 3
     doFirst {
         // 1.20.1's GameTest runner resolves template="empty" from
         // run/gameteststructures (1.21.1 falls back to a built-in), so the

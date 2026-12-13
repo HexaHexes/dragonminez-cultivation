@@ -1,0 +1,43 @@
+{
+  "tiers": [
+    {
+      "id": "qi_gathering",
+      "name": "Qi Gathering"
+    },
+    {
+      "id": "qi_condensation",
+      "name": "Qi Condensation"
+    },
+    {
+      "id": "foundation_establishment",
+      "name": "Foundation Establishment"
+    },
+    {
+      "id": "golden_core",
+      "name": "Golden Core"
+    },
+    {
+      "id": "nascent_soul",
+      "name": "Nascent Soul"
+    },
+    {
+      "id": "soul_transformation",
+      "name": "Soul Transformation"
+    },
+    {
+      "id": "tribulation_crossing",
+      "name": "Tribulation Crossing",
+      "tribulation": true
+    },
+    {
+      "id": "great_dao",
+      "name": "Great Dao",
+      "tribulation": true
+    },
+    {
+      "id": "ascension",
+      "name": "Ascension",
+      "tribulation": true
+    }
+  ]
+}

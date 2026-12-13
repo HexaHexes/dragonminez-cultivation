@@ -5,7 +5,14 @@ import com.mojang.logging.LogUtils;
 /*import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 *///?} elif forge {
+import net.minecraft.world.entity.Entity;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
+import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.datagen.RealmLadderProvider;
+import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderReload;
  //?} else {
 /*import net.fabricmc.api.ModInitializer;
  *///?}
@@ -40,6 +47,15 @@ public final class DragonMineZCultivation {
     }
     *///?} elif forge {
     public DragonMineZCultivation() {
+        CultivationConfig.register();
+        FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(CultivationData::onRegisterCapabilities);
+        FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(RealmLadderProvider::onGatherData);
+        MinecraftForge.EVENT_BUS.addGenericListener(
+                Entity.class, CultivationData::onAttachCapabilities);
+        MinecraftForge.EVENT_BUS.addListener(CultivationData::onPlayerClone);
+        MinecraftForge.EVENT_BUS.addListener(RealmLadderReload::onAddReloadListener);
         LOGGER.info("DragonMine Z: Cultivation initialized");
     }
      //?} else {
