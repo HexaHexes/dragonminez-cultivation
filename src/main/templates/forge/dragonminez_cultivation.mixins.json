@@ -6,6 +6,7 @@
   "refmap": "dragonminez_cultivation.mixins.refmap.json",
   "client": [
     "client.CreatorLockTooltipMixin",
+    "client.MastersSkillsMaterialCostMixin",
     "client.SkillsMenuUpgradeButtonMixin",
     "client.TechniqueDraftAffordMixin"
   ],
