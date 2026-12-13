@@ -13,6 +13,10 @@
       "name": "Divine Sense"
     },
     {
+      "id": "spirit_sea",
+      "name": "Spirit Sea"
+    },
+    {
       "id": "spirit_platform",
       "name": "Spirit Platform"
     },
@@ -22,17 +26,32 @@
     },
     {
       "id": "soul_splitting",
-      "name": "Soul Splitting",
-      "tribulation": true
+      "name": "Soul Splitting"
     },
     {
       "id": "dao_integration",
-      "name": "Dao Integration",
-      "tribulation": true
+      "name": "Dao Integration"
     },
     {
       "id": "primordial_spirit",
-      "name": "Primordial Spirit",
+      "name": "Primordial Spirit"
+    },
+    {
+      "divine": true,
+      "id": "dao_soul",
+      "name": "Dao Soul",
+      "tribulation": true
+    },
+    {
+      "divine": true,
+      "id": "divine_soul",
+      "name": "Divine Soul",
+      "tribulation": true
+    },
+    {
+      "divine": true,
+      "id": "god_soul",
+      "name": "God Soul",
       "tribulation": true
     }
   ]

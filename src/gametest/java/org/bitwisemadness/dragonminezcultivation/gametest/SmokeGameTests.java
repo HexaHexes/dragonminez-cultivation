@@ -73,16 +73,22 @@ public final class SmokeGameTests {
         RealmLadder energy = RealmLadderManager.INSTANCE.requireLadder(Track.ENERGY);
         RealmLadder physical = RealmLadderManager.INSTANCE.requireLadder(Track.PHYSICAL);
         RealmLadder spiritual = RealmLadderManager.INSTANCE.requireLadder(Track.SPIRITUAL);
-        if (energy.tiers().size() != 9 || physical.tiers().size() != 8
-                || spiritual.tiers().size() != 8) {
-            throw new IllegalStateException("ladder sizes must be 9/8/8, got "
+        if (energy.tiers().size() != 12 || physical.tiers().size() != 12
+                || spiritual.tiers().size() != 12) {
+            throw new IllegalStateException("ladder sizes must be 12/12/12 (9 mortal"
+                    + " + 3 divine, equal per track), got "
                     + energy.tiers().size() + "/" + physical.tiers().size() + "/"
                     + spiritual.tiers().size());
         }
         if (!"ascension".equals(energy.tier(8).id())
-                || !"immortal_physique".equals(physical.tier(7).id())
-                || !"primordial_spirit".equals(spiritual.tier(7).id())) {
-            throw new IllegalStateException("ladder tops do not match the plan");
+                || !"immortal_physique".equals(physical.tier(8).id())
+                || !"primordial_spirit".equals(spiritual.tier(8).id())) {
+            throw new IllegalStateException("mortal caps do not match the plan");
+        }
+        if (energy.tier(8).divine() || !energy.tier(9).divine()
+                || !physical.tier(9).divine() || !spiritual.tier(9).divine()) {
+            throw new IllegalStateException(
+                    "the divine band must start at index 9 on every track");
         }
         for (Track track : Track.values()) {
             RealmLadder ladder = RealmLadderManager.INSTANCE.requireLadder(track);
@@ -124,10 +130,27 @@ public final class SmokeGameTests {
         if (data.tier(Track.ENERGY) != 1 || data.layerProgress(Track.ENERGY) != 0.0D) {
             throw new IllegalStateException("breakthrough must advance the tier and reset");
         }
+        // Climb to the mortal cap, then prove the divine band stays closed.
+        while (data.tier(Track.ENERGY) < 8) {
+            data.addProgress(Track.ENERGY, 1000.0D);
+            if (!data.tryBreakthrough(Track.ENERGY)) {
+                throw new IllegalStateException(
+                        "mortal climb blocked at tier " + data.tier(Track.ENERGY));
+            }
+        }
+        data.addProgress(Track.ENERGY, 1000.0D);
+        if (data.canBreakthrough(Track.ENERGY)) {
+            throw new IllegalStateException(
+                    "the divine band must stay closed without divinity");
+        }
+        data.grantDivinity();
+        if (!data.tryBreakthrough(Track.ENERGY) || data.tier(Track.ENERGY) != 9) {
+            throw new IllegalStateException("divinity must open the divine band");
+        }
         CultivationData restored = new CultivationData();
         restored.load(data.save());
-        if (restored.tier(Track.ENERGY) != 1) {
-            throw new IllegalStateException("NBT round trip lost the tier");
+        if (restored.tier(Track.ENERGY) != 9 || !restored.isDivine()) {
+            throw new IllegalStateException("NBT round trip lost the tier or divinity");
         }
         helper.succeed();
     }
