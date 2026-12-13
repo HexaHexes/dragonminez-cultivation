@@ -73,6 +73,52 @@ methods are not a reliable injection point. Verify with:
 javap -p -classpath <dependency jar> <target class>
 ```
 
+### 6. Fields a mixin adds must be `private`
+
+Mixin merges non-private fields into the target class and rejects them at apply
+time (`contains non-private static field CEILING_MESSAGE:Ljava/lang/String;` -
+paid for by dragonminez-cultivation#4's WP4-B, where the bug shipped because
+rule 8's dev gap hid it: the production jar loaded the config from its manifest
+and would have crashed real launches). `@Shadow` fields keep their target's
+modifiers; every other field the mixin declares is `private`.
+
+### 7. `@ModifyVariable` handlers take the value FIRST, then the method args
+
+The expected signature is `(value, <all target method args>) -> value` - not
+`(args..., value)`:
+
+```java
+// gainMastery(String group, String form, double amount) - WRONG:
+private double h(String group, String form, double amount)
+// RIGHT (Mixin tells you the expected signature in the error):
+private double h(double value, String group, String form, double amount)
+```
+
+A wrong shape fails loudly at apply time (`invalid signature. Found unexpected
+argument type ... expected double`) - but only if rule 8 is in place, so the
+config actually loads in dev.
+
+### 8. Forge 1.20.1 dev runs need `mixin { config '<mod_id>.mixins.json' }`
+
+The `MixinConfigs` manifest attribute exists only on the **jar**; dev runs
+classpath the classes/resources directories, which have no manifest - so without
+`config(...)` in the `mixin { }` block, the config **never loads in dev**: every
+mixin silently no-ops, the gametest grading grep for mixin failures can never
+fire, and CI is a false green while production (jar manifest) applies everything.
+This hid rule 6's crash and four WP4-B redirects for a full PR cycle. Production
+still needs the manifest attribute - both are required:
+
+```groovy
+mixin {
+    add sourceSets.main, '<mod_id>.mixins.refmap.json'
+    config '<mod_id>.mixins.json'   // dev runs; the jar manifest covers prod
+}
+```
+
+Verify a mixin actually applies: run `runGameTestServer` with
+`systemProperty 'mixin.debug.verbose', 'true'` temporarily and grep
+`latest.log` for `from <mod_id>.mixins.json`.
+
 ## Verifying before release
 
 CI proves less than it looks like it does:
@@ -102,7 +148,10 @@ runtime mappings differ per loader, so the wiring does too:
 - **Forge 1.20.1** - SRG names at runtime: add the mixin annotation processor
   (`org.spongepowered:mixin:0.8.5:processor`), name the refmap with the
   `mixin { add sourceSets.main, '<mod_id>.mixins.refmap.json' }` block in
-  `build.forge.gradle`, and set the `MixinConfigs` manifest attribute on the
+  `build.forge.gradle`, **register the config for dev runs with
+  `mixin { config '<mod_id>.mixins.json' }` (rule 8 - dev runs classpath the
+  classes dir, which has no manifest, so without it every mixin silently
+  no-ops in dev and CI)**, and set the `MixinConfigs` manifest attribute on the
   jar. A forge-shaped config copy carrying the `refmap` key lives in the
   repo's `src/main/templates/forge/META-INF/`.
 - **Fabric** - Loom runs the mixin annotation processor and generates the

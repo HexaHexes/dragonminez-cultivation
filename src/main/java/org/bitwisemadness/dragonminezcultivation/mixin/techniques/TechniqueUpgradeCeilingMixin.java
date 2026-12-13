@@ -28,8 +28,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = UpgradeTechniqueC2S.class, remap = false)
 public final class TechniqueUpgradeCeilingMixin {
 
-    /** Refusal message key (our lang namespace). */
-    static final String CEILING_MESSAGE =
+    /** Refusal message key (our lang namespace). Mixin merges this into
+     *  the target, so it must be private (non-private mixin fields are
+     *  rejected at apply time). */
+    private static final String CEILING_MESSAGE =
             "message.dragonminez_cultivation.technique_upgrade.ceiling";
 
     @Shadow

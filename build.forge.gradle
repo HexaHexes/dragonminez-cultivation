@@ -161,7 +161,7 @@ test {
 // signal. Keep expectedTests in sync with the @GameTest methods in the forge
 // variant of SmokeGameTests.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-    def expectedTests = 5
+    def expectedTests = 7
     doFirst {
         // 1.20.1's GameTest runner resolves template="empty" from
         // run/gameteststructures (1.21.1 falls back to a built-in), so the
@@ -196,7 +196,8 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
             problems << 'server crashed during tests'
         }
         if (text.contains('Mixin apply for mod') || text.contains('Failed to apply mixin')
-                || text.contains('InvalidMixinException')) {
+                || text.contains('Mixin apply failed') || text.contains('InvalidMixinException')
+                || text.contains('InvalidInjectionException') || text.contains('MixinApplyError')) {
             problems << 'mixin apply failure in latest.log'
         }
         if (problems) {
@@ -214,6 +215,10 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
 // the injections carry `remap = false`.
 mixin {
     add sourceSets.main, 'dragonminez_cultivation.mixins.refmap.json'
+    // Registers the config with dev runs (MFG passes it to the launch; the
+    // jar manifest covers production). Without this, runs classpath the
+    // classes dir - no manifest - and every mixin silently no-ops.
+    config 'dragonminez_cultivation.mixins.json'
 }
 
 dependencies {

@@ -60,5 +60,39 @@ public final class CultivationRates {
                 .map(cultivation -> cultivation.usageRate("techniques"))
                 .orElse(1.0D);
     }
+
+    /**
+     * Scales a form-mastery grant (decision 7: cultivation sets the rate
+     * of form mastery too). Called from the {@code gainMastery} HEAD
+     * mixin, so one seam covers all six DMZ call sites (StatsEvents' hit
+     * dealt/received paths and TickHandler's regen path) and any future
+     * one. The player comes through the Character's StatsData
+     * back-reference - no local capture needed (no MixinExtras on the
+     * pack's Forge line).
+     *
+     * @param character the gaining character
+     * @param group the form group
+     * @param form the form id
+     * @param amount the raw mastery grant
+     * @return the scaled grant (unchanged for non-positive input)
+     */
+    public static double scaleFormMastery(
+            com.dragonminez.common.stats.character.Character character,
+            String group, String form, double amount) {
+        if (amount <= 0.0D) {
+            return amount;
+        }
+        StatsData data = character.getStatsData();
+        if (data == null) {
+            return amount;
+        }
+        Player player = data.getPlayer();
+        if (player == null) {
+            return amount;
+        }
+        return amount * player.getCapability(CultivationData.INSTANCE)
+                .map(cultivation -> cultivation.usageRate("forms", group + "." + form))
+                .orElse(1.0D);
+    }
 }
 //?}
