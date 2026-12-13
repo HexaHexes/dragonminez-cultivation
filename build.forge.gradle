@@ -161,7 +161,7 @@ test {
 // signal. Keep expectedTests in sync with the @GameTest methods in the forge
 // variant of SmokeGameTests.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-    def expectedTests = 4
+    def expectedTests = 5
     doFirst {
         // 1.20.1's GameTest runner resolves template="empty" from
         // run/gameteststructures (1.21.1 falls back to a built-in), so the
@@ -206,7 +206,28 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     }
 }
 
-// NOTE (mixins, docs/mixin-rules.md): forge 1.20.1 runs SRG names in
+// Mixins (docs/mixin-rules.md, multi-loader wiring section): forge 1.20.1
+// runs SRG names in production, so the mixin annotation processor generates
+// the refmap and the jar manifest advertises the config to FML. The config
+// ships from src/main/templates/forge; the mixin classes live in shared src
+// behind `//? if forge {`. Every target in this repo is DMZ/mod code, so
+// the injections carry `remap = false`.
+mixin {
+    add sourceSets.main, 'dragonminez_cultivation.mixins.refmap.json'
+}
+
+dependencies {
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+jar {
+    manifest {
+        attributes([
+                'MixinConfigs': 'dragonminez_cultivation.mixins.json'
+        ])
+    }
+}
+
 // production, so mixins here need the mixin annotation processor, a refmap
 // and the `MixinConfigs` manifest attribute - see the multi-loader mixin
 // wiring section in docs/mixin-rules.md. This node ships no mixins yet (M1's

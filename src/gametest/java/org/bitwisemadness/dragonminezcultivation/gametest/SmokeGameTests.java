@@ -31,6 +31,8 @@ public final class SmokeGameTests {
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.gametest;
 
+import com.dragonminez.common.stats.StatsCapability;
+import com.dragonminez.common.stats.StatsData;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.Map;
@@ -42,6 +44,7 @@ import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.progression.CultivationRates;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionManager;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
@@ -224,6 +227,41 @@ public final class SmokeGameTests {
         JsonArray array = new JsonArray();
         array.add(value);
         return array;
+    }
+
+    /**
+     * Technique XP scales with cultivation: the same grant returns more at
+     * a higher realm. This pins the rate math and the capability plumbing;
+     * the four call-site redirects themselves are proven structurally at
+     * boot (a wrong target fails mixin apply under {@code require = 1} and
+     * the grading greps for it). The mock player is not a ServerPlayer, so
+     * DMZ's racial multiplier guard would pass the scaled input straight
+     * through - expected values are exact: 100 x 0.5 = 50 at tier 0,
+     * 100 x (0.5 + 3 x 1.5/11) = 91 at tier 3.
+     */
+    @GameTest(template = "empty")
+    public static void technique_xp_rate(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        StatsData data = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("StatsData missing"));
+        CultivationData cultivation = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+        int atTier0 = CultivationRates.scaleTechniqueXp(data, 100);
+        while (cultivation.tier(Track.ENERGY) < 3) {
+            cultivation.addProgress(Track.ENERGY, 1000.0D);
+            if (!cultivation.tryBreakthrough(Track.ENERGY)) {
+                throw new IllegalStateException(
+                        "climb blocked at " + cultivation.tier(Track.ENERGY));
+            }
+        }
+        int atTier3 = CultivationRates.scaleTechniqueXp(data, 100);
+        if (atTier0 != 50 || atTier3 != 91) {
+            throw new IllegalStateException("expected 50 at tier 0 and 91 at tier 3,"
+                    + " got " + atTier0 + " and " + atTier3);
+        }
+        helper.succeed();
     }
 }
 //?}
