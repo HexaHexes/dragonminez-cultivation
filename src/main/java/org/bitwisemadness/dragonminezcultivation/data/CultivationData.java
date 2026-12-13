@@ -16,6 +16,8 @@ import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.progression.EntryProgress;
+import org.bitwisemadness.dragonminezcultivation.progression.ProgressionManager;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Tier;
@@ -85,6 +87,39 @@ public final class CultivationData {
         this.focus = focus;
     }
 
+    /**
+     * The usage-progress multiplier for one entry (decision 7: cultivation
+     * sets the rate). Indexes the entry's row by this player's tier on the
+     * row's track; disabled config returns 1.0 so DMZ usage stays stock.
+     *
+     * @param kind the progression kind (skills / techniques / forms)
+     * @param entryId the entry being progressed
+     * @return the multiplier to apply to gained usage progress
+     */
+    public double usageRate(String kind, String entryId) {
+        if (!CultivationConfig.enabled()) {
+            return 1.0D;
+        }
+        EntryProgress row = ProgressionManager.INSTANCE.lookup(kind, entryId);
+        return row.rateAt(tier(row.track()));
+    }
+
+    /**
+     * The highest entry level reachable now (decision 7: cultivation sets
+     * the ceiling; the entry's own max level still bounds it at the call
+     * site). Disabled config returns {@link Integer#MAX_VALUE}.
+     *
+     * @param kind the progression kind (skills / techniques / forms)
+     * @param entryId the entry being levelled
+     * @return the ceiling rung
+     */
+    public int levelCeiling(String kind, String entryId) {
+        if (!CultivationConfig.enabled()) {
+            return Integer.MAX_VALUE;
+        }
+        EntryProgress row = ProgressionManager.INSTANCE.lookup(kind, entryId);
+        return row.ceilingAt(tier(row.track()));
+    }
     /**
      * Adds realm progress for a track, scaled by config and clamped at the
      * current tier's layer ceiling.

@@ -3,7 +3,7 @@ package org.bitwisemadness.dragonminezcultivation.realm;
 import net.minecraft.resources.ResourceLocation;
 
 /** Namespace helper - everything content-shaped lives under our id. */
-final class DragonMineZNamespace {
+public final class DragonMineZNamespace {
 
     /** Our mod id / datapack namespace. */
     static final String ID = "dragonminez_cultivation";
@@ -15,7 +15,7 @@ final class DragonMineZNamespace {
      * @param id a resource id from a reload pass
      * @return true when the id belongs to this mod's namespace
      */
-    static boolean isOurs(ResourceLocation id) {
+    public static boolean isOurs(ResourceLocation id) {
         return ID.equals(id.getNamespace());
     }
 }
