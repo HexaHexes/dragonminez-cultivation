@@ -2,5 +2,8 @@
   "message.dragonminez_cultivation.technique_upgrade.ceiling": "Your cultivation cannot support further technique upgrades yet - keep practicing, or advance your realms.",
   "message.dragonminez_cultivation.teaching.cannot_afford": "Teaching costs %1$s x %2$s.",
   "message.dragonminez_cultivation.teaching.unavailable": "This teaching price is not available right now - a datapack must define it.",
-  "message.dragonminez_cultivation.skill_upgrade.usage_driven": "Skill levels now grow through usage and your cultivation - TP can no longer buy them."
+  "message.dragonminez_cultivation.skill_upgrade.usage_driven": "Skill levels now grow through usage and your cultivation - TP can no longer buy them.",
+  "message.dragonminez_cultivation.creation.unavailable": "This technique cannot be created right now - a datapack must define its price.",
+  "message.dragonminez_cultivation.creation.no_cultivation": "Your %1$s cultivation is not deep enough to pay this technique's creation cost.",
+  "message.dragonminez_cultivation.creation.no_resource": "You lack the %1$s to create this technique."
 }
