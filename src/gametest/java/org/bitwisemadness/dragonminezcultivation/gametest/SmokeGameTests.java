@@ -47,6 +47,7 @@ import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.progression.CultivationRates;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionManager;
 import org.bitwisemadness.dragonminezcultivation.progression.SkillProgress;
+import org.bitwisemadness.dragonminezcultivation.teaching.TeachingCosts;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
@@ -373,6 +374,83 @@ public final class SmokeGameTests {
         if (Math.abs(restored.skillXp("wp4b2_test") - expectedBank) > 1.0E-6D) {
             throw new IllegalStateException("NBT round trip lost the banked skill XP");
         }
+        helper.succeed();
+    }
+    /**
+     * Teaching prices: datapack rows with log-and-skip (unknown item
+     * entries fall back to the default), the shipped placeholder default,
+     * and the material payment round trip - pay removes exactly the
+     * priced count, an empty wallet is refused, count 0 teaches free.
+     */
+    @GameTest(template = "empty")
+    public static void teaching_costs(GameTestHelper helper) {
+        JsonObject file = new JsonObject();
+        JsonObject defaultRow = new JsonObject();
+        defaultRow.addProperty("item", "minecraft:nether_star");
+        defaultRow.addProperty("count", 2);
+        file.add("default", defaultRow);
+        JsonObject entries = new JsonObject();
+        JsonObject special = new JsonObject();
+        special.addProperty("item", "minecraft:diamond");
+        special.addProperty("count", 1);
+        entries.add("special", special);
+        JsonObject broken = new JsonObject();
+        broken.addProperty("item", "minecraft:not_a_real_item");
+        broken.addProperty("count", 9);
+        entries.add("broken", broken);
+        JsonObject free = new JsonObject();
+        free.addProperty("item", "minecraft:dirt");
+        free.addProperty("count", 0);
+        entries.add("free", free);
+        file.add("entries", entries);
+        TeachingCosts.INSTANCE.apply(Map.of(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, "costs"),
+                file));
+
+        TeachingCosts.MaterialCost fallback = TeachingCosts.INSTANCE.costFor("anything")
+                .orElseThrow(() -> new IllegalStateException("default price missing"));
+        if (!fallback.item().toString().equals("minecraft:nether_star")
+                || fallback.count() != 2) {
+            throw new IllegalStateException("default price must be nether_star x2, got "
+                    + fallback);
+        }
+        TeachingCosts.MaterialCost specialCost = TeachingCosts.INSTANCE
+                .costFor("special")
+                .orElseThrow(() -> new IllegalStateException("special price missing"));
+        if (!specialCost.item().toString().equals("minecraft:diamond")
+                || specialCost.count() != 1) {
+            throw new IllegalStateException("entry override must win, got " + specialCost);
+        }
+        TeachingCosts.MaterialCost brokenCost = TeachingCosts.INSTANCE.costFor("broken")
+                .orElseThrow(() -> new IllegalStateException(
+                        "broken entry must fall back to the default"));
+        if (brokenCost.count() != 2) {
+            throw new IllegalStateException(
+                    "unknown-item entry must be skipped (default applies), got "
+                            + brokenCost);
+        }
+        if (TeachingCosts.INSTANCE.costFor("free").orElseThrow().count() != 0) {
+            throw new IllegalStateException("count 0 must survive as a free entry");
+        }
+
+        // Payment round trip: 3 stars, price 2 -> 1 left; empty wallet refused.
+        Player rich = helper.makeMockPlayer();
+        rich.getInventory().add(new net.minecraft.world.item.ItemStack(
+                net.minecraft.world.item.Items.NETHER_STAR, 3));
+        if (!TeachingCosts.tryPay(rich, "anything")) {
+            throw new IllegalStateException("a funded payment must succeed");
+        }
+        if (rich.getInventory().countItem(net.minecraft.world.item.Items.NETHER_STAR)
+                != 1) {
+            throw new IllegalStateException("payment must remove exactly the priced"
+                    + " count, left "
+                    + rich.getInventory().countItem(net.minecraft.world.item.Items.NETHER_STAR));
+        }
+        Player poor = helper.makeMockPlayer();
+        if (TeachingCosts.tryPay(poor, "anything")) {
+            throw new IllegalStateException("an empty wallet must be refused");
+        }
+        TeachingCosts.INSTANCE.clear();
         helper.succeed();
     }
 }
