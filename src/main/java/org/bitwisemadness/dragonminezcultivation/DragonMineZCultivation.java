@@ -11,6 +11,7 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.datagen.ProgressionProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RealmLadderProvider;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionReload;
 import org.bitwisemadness.dragonminezcultivation.progression.SkillUsageHandler;
@@ -60,6 +61,8 @@ public final class DragonMineZCultivation {
                 .addListener(CultivationData::onRegisterCapabilities);
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(RealmLadderProvider::onGatherData);
+        FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(ProgressionProvider::onGatherData);
         MinecraftForge.EVENT_BUS.addGenericListener(
                 Entity.class, CultivationData::onAttachCapabilities);
         MinecraftForge.EVENT_BUS.addListener(CultivationData::onPlayerClone);
