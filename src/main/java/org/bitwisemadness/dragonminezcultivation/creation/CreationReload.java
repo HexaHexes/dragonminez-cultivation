@@ -32,6 +32,7 @@ public final class CreationReload extends SimpleJsonResourceReloadListener {
                          ResourceManager resourceManager,
                          ProfilerFiller profiler) {
         CreationCosts.INSTANCE.apply(map);
+        org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C.sendAll();
     }
 
     /**

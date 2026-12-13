@@ -32,6 +32,7 @@ public final class TeachingReload extends SimpleJsonResourceReloadListener {
                          ResourceManager resourceManager,
                          ProfilerFiller profiler) {
         TeachingCosts.INSTANCE.apply(map);
+        org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C.sendAll();
     }
 
     /**

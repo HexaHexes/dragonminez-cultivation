@@ -5,5 +5,6 @@
   "message.dragonminez_cultivation.skill_upgrade.usage_driven": "Skill levels now grow through usage and your cultivation - TP can no longer buy them.",
   "message.dragonminez_cultivation.creation.unavailable": "This technique cannot be created right now - a datapack must define its price.",
   "message.dragonminez_cultivation.creation.no_cultivation": "Your %1$s cultivation is not deep enough to pay this technique's creation cost.",
-  "message.dragonminez_cultivation.creation.no_resource": "You lack the %1$s to create this technique."
+  "message.dragonminez_cultivation.creation.no_resource": "You lack the %1$s to create this technique.",
+  "message.dragonminez_cultivation.creation.price_line": "Creating this technique costs %1$s %2$s cultivation progress and %3$s %4$s."
 }

@@ -143,6 +143,19 @@ public final class TeachingCosts {
         return Optional.ofNullable(row != null ? row : defaults);
     }
 
+    /**
+     * @return the loaded entry rows (sync snapshot)
+     */
+    public Map<String, MaterialCost> entriesSnapshot() {
+        return Map.copyOf(entries);
+    }
+
+    /**
+     * @return the default row (sync snapshot)
+     */
+    public MaterialCost defaultRow() {
+        return defaults;
+    }
     /** Drops all rows (gametest isolation). */
     public void clear() {
         entries.clear();

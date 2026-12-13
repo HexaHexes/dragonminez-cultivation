@@ -1,0 +1,42 @@
+//? if forge {
+package org.bitwisemadness.dragonminezcultivation.network;
+
+import net.minecraft.resources.ResourceLocation;
+import net.minecraftforge.network.NetworkRegistry;
+import net.minecraftforge.network.simple.SimpleChannel;
+import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+
+/**
+ * This mod's packet channel: one S2C price sync today (WP4-D2) - the
+ * datapack prices are server-only data the client must know to display
+ * and lock truthfully.
+ */
+public final class CultivationNetwork {
+
+    private static final String PROTOCOL_VERSION = "1";
+
+    /** The channel every cultivation packet travels on. */
+    public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
+            new ResourceLocation(DragonMineZCultivation.MOD_ID, "main"),
+            () -> PROTOCOL_VERSION,
+            PROTOCOL_VERSION::equals,
+            PROTOCOL_VERSION::equals);
+
+    private static int packetId;
+    private static boolean registered;
+
+    private CultivationNetwork() {
+    }
+
+    /** Registers every packet once (mod construction). */
+    public static void register() {
+        if (registered) {
+            return;
+        }
+        registered = true;
+        CHANNEL.registerMessage(packetId++, PricesSyncS2C.class,
+                PricesSyncS2C::encode, PricesSyncS2C::decode,
+                PricesSyncS2C::handle);
+    }
+}
+//?}

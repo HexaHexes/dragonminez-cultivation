@@ -49,6 +49,9 @@ import org.bitwisemadness.dragonminezcultivation.progression.ProgressionManager;
 import org.bitwisemadness.dragonminezcultivation.progression.SkillProgress;
 import org.bitwisemadness.dragonminezcultivation.teaching.TeachingCosts;
 import org.bitwisemadness.dragonminezcultivation.creation.CreationCosts;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.FriendlyByteBuf;
+import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
@@ -525,6 +528,76 @@ public final class SmokeGameTests {
                     + " progress, got spent=" + overdraw + " left="
                     + cultivation.layerProgress(Track.ENERGY));
         }
+        CreationCosts.INSTANCE.clear();
+        helper.succeed();
+    }
+    /**
+     * WP4-D2 price sync: the wire round-trips exactly - teaching rows,
+     * the teaching default, creation rows and the creation default all
+     * survive encode/decode byte-for-byte (the client cache builds its
+     * lookup semantics from this packet).
+     */
+    @GameTest(template = "empty")
+    public static void prices_sync(GameTestHelper helper) {
+        JsonObject teachFile = new JsonObject();
+        JsonObject teachDefault = new JsonObject();
+        teachDefault.addProperty("item", "minecraft:nether_star");
+        teachDefault.addProperty("count", 3);
+        teachFile.add("default", teachDefault);
+        JsonObject teachEntries = new JsonObject();
+        JsonObject heal = new JsonObject();
+        heal.addProperty("item", "minecraft:golden_apple");
+        heal.addProperty("count", 2);
+        teachEntries.add("heal", heal);
+        teachFile.add("entries", teachEntries);
+        TeachingCosts.INSTANCE.apply(Map.of(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, "costs"),
+                teachFile));
+
+        JsonObject createFile = new JsonObject();
+        JsonObject createDefault = new JsonObject();
+        createDefault.addProperty("track", "energy");
+        createDefault.addProperty("progress", 4.5D);
+        createDefault.addProperty("resource", "ki");
+        createDefault.addProperty("amount", 150.0D);
+        createFile.add("default", createDefault);
+        createFile.add("entries", new JsonObject());
+        CreationCosts.INSTANCE.apply(Map.of(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, "costs"),
+                createFile));
+
+        PricesSyncS2C original = PricesSyncS2C.fromManagers();
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        PricesSyncS2C.encode(original, buffer);
+        PricesSyncS2C decoded = PricesSyncS2C.decode(buffer);
+
+        if (decoded.teachingEntries().size() != 1) {
+            throw new IllegalStateException("expected one teaching entry, got "
+                    + decoded.teachingEntries().size());
+        }
+        PricesSyncS2C.TeachingRow entry = decoded.teachingEntries().get(0);
+        if (!"heal".equals(entry.key())
+                || !"minecraft:golden_apple".equals(entry.item())
+                || entry.count() != 2) {
+            throw new IllegalStateException("teaching entry must round-trip, got " + entry);
+        }
+        if (!"minecraft:nether_star".equals(decoded.teachingDefault().item())
+                || decoded.teachingDefault().count() != 3) {
+            throw new IllegalStateException("teaching default must round-trip, got "
+                    + decoded.teachingDefault());
+        }
+        PricesSyncS2C.CreationRow creation = decoded.creationDefault();
+        if (!"energy".equals(creation.track())
+                || Math.abs(creation.progress() - 4.5D) > 1.0E-9D
+                || !"ki".equals(creation.resource())
+                || Math.abs(creation.amount() - 150.0D) > 1.0E-9D) {
+            throw new IllegalStateException("creation default must round-trip, got "
+                    + creation);
+        }
+        if (!decoded.creationEntries().isEmpty()) {
+            throw new IllegalStateException("no creation entries were loaded");
+        }
+        TeachingCosts.INSTANCE.clear();
         CreationCosts.INSTANCE.clear();
         helper.succeed();
     }
