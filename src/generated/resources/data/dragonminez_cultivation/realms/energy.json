@@ -26,17 +26,32 @@
     },
     {
       "id": "tribulation_crossing",
-      "name": "Tribulation Crossing",
-      "tribulation": true
+      "name": "Tribulation Crossing"
     },
     {
       "id": "great_dao",
-      "name": "Great Dao",
-      "tribulation": true
+      "name": "Great Dao"
     },
     {
       "id": "ascension",
-      "name": "Ascension",
+      "name": "Ascension"
+    },
+    {
+      "divine": true,
+      "id": "true_immortal",
+      "name": "True Immortal",
+      "tribulation": true
+    },
+    {
+      "divine": true,
+      "id": "golden_immortal",
+      "name": "Golden Immortal",
+      "tribulation": true
+    },
+    {
+      "divine": true,
+      "id": "great_luo",
+      "name": "Great Luo",
       "tribulation": true
     }
   ]

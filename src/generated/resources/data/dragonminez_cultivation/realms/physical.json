@@ -21,18 +21,37 @@
       "name": "Silver Bones"
     },
     {
+      "id": "jade_marrow",
+      "name": "Jade Marrow"
+    },
+    {
       "id": "golden_body",
-      "name": "Golden Body",
-      "tribulation": true
+      "name": "Golden Body"
     },
     {
       "id": "vajra_indestructible",
-      "name": "Vajra Indestructible",
-      "tribulation": true
+      "name": "Vajra Indestructible"
     },
     {
       "id": "immortal_physique",
-      "name": "Immortal Physique",
+      "name": "Immortal Physique"
+    },
+    {
+      "divine": true,
+      "id": "dao_physique",
+      "name": "Dao Physique",
+      "tribulation": true
+    },
+    {
+      "divine": true,
+      "id": "divine_physique",
+      "name": "Divine Physique",
+      "tribulation": true
+    },
+    {
+      "divine": true,
+      "id": "god_physique",
+      "name": "God Physique",
       "tribulation": true
     }
   ]

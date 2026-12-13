@@ -16,9 +16,12 @@ import java.util.Optional;
  *     tiers of every ladder per the plan)
  * @param crossGate optional soft cross-gate (data shape now, enforcement
  *     in M3): crossing requires another track to reach a tier
+ * @param divine the divine band: entering this tier requires divinity
+ *     (divine ki enhancement or a god form - DMZ/Sparking), otherwise
+ *     breakthrough stalls at the mortal cap
  */
 public record Tier(String id, String name, int layers, boolean tribulation,
-                   Optional<CrossGate> crossGate) {
+                   Optional<CrossGate> crossGate, boolean divine) {
 
     /** Default layers per tier while owners retune per-tier values. */
     public static final int DEFAULT_LAYERS = 9;
@@ -30,7 +33,8 @@ public record Tier(String id, String name, int layers, boolean tribulation,
                     Codec.STRING.fieldOf("name").forGetter(Tier::name),
                     Codec.INT.optionalFieldOf("layers", DEFAULT_LAYERS).forGetter(Tier::layers),
                     Codec.BOOL.optionalFieldOf("tribulation", false).forGetter(Tier::tribulation),
-                    CrossGate.CODEC.optionalFieldOf("crossGate").forGetter(Tier::crossGate)
+                    CrossGate.CODEC.optionalFieldOf("crossGate").forGetter(Tier::crossGate),
+                    Codec.BOOL.optionalFieldOf("divine", false).forGetter(Tier::divine)
             ).apply(instance, Tier::new));
 
     /**

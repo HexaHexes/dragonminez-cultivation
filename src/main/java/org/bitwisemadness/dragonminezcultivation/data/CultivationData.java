@@ -41,12 +41,14 @@ public final class CultivationData {
     private static final String KEY_TIERS = "tiers";
     private static final String KEY_PROGRESS = "progress";
     private static final String KEY_FOCUS = "focus";
+    private static final String KEY_DIVINITY = "divinity";
 
     private static final int TRACKS = Track.values().length;
 
     private final int[] tiers = new int[TRACKS];
     private final double[] progress = new double[TRACKS];
     private String focus = "realm";
+    private boolean divinity;
 
     /** Fresh, empty cultivation state (capability construction / NBT load). */
     public CultivationData() {
@@ -116,9 +118,31 @@ public final class CultivationData {
     public boolean canBreakthrough(Track track) {
         return RealmLadderManager.INSTANCE.ladder(track).map(ladder -> {
             int tier = tiers[track.ordinal()];
-            return tier < ladder.lastIndex()
-                    && progress[track.ordinal()] >= ladder.tier(tier).layers();
+            if (tier >= ladder.lastIndex()
+                    || progress[track.ordinal()] < ladder.tier(tier).layers()) {
+                return false;
+            }
+            // The divine band opens only for divines (divine ki or a god
+            // form - detection hooks land with the DMZ integration).
+            Tier next = ladder.tier(tier + 1);
+            return !next.divine() || divinity;
         }).orElse(false);
+    }
+
+    /**
+     * @return whether this player has attained divinity (divine ki
+     *     enhancement or a god form - DMZ/Sparking)
+     */
+    public boolean isDivine() {
+        return divinity;
+    }
+
+    /**
+     * Grants divinity, opening every ladder's divine band (called by the
+     * detection hooks when divine ki is obtained or a god form unlocks).
+     */
+    public void grantDivinity() {
+        divinity = true;
     }
 
     /**
@@ -147,6 +171,7 @@ public final class CultivationData {
             tag.putDouble(KEY_PROGRESS + i, progress[i]);
         }
         tag.putString(KEY_FOCUS, focus);
+        tag.putBoolean(KEY_DIVINITY, divinity);
         return tag;
     }
 
@@ -169,6 +194,7 @@ public final class CultivationData {
         if (tag.contains(KEY_FOCUS)) {
             focus = tag.getString(KEY_FOCUS);
         }
+        divinity = tag.getBoolean(KEY_DIVINITY);
     }
 
     /**
@@ -180,6 +206,7 @@ public final class CultivationData {
         System.arraycopy(other.tiers, 0, tiers, 0, TRACKS);
         System.arraycopy(other.progress, 0, progress, 0, TRACKS);
         focus = other.focus;
+        divinity = other.divinity;
     }
 
     /** Registers the capability (mod bus). */
