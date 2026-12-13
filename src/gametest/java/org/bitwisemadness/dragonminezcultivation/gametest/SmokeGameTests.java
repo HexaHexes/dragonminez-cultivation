@@ -649,5 +649,50 @@ public final class SmokeGameTests {
         }
         helper.succeed();
     }
+    /**
+     * WP4 grandfathering (issue #4 acceptance): an existing level far
+     * above the current cultivation ceiling survives untouched - the
+     * ladder only ever increments, never clamps down - and it resumes
+     * climbing the moment cultivation's ceiling grows past it.
+     */
+    @GameTest(template = "empty")
+    public static void grandfathered_levels_survive(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData cultivation = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("StatsData missing"));
+
+        // A pre-existing character: level 7 while tier 0's ceiling is 2.
+        stats.getSkills().registerDefaultSkill("old_skill", 10);
+        stats.getSkills().setSkillLevel("old_skill", 7);
+        if (cultivation.levelCeiling("skills", "old_skill") != 2) {
+            throw new IllegalStateException("expected ceiling 2 at tier 0, got "
+                    + cultivation.levelCeiling("skills", "old_skill"));
+        }
+        SkillProgress.grant(player, "old_skill", 100000.0D);
+        if (stats.getSkills().getSkillLevel("old_skill") != 7) {
+            throw new IllegalStateException("a grandfathered level must never be"
+                    + " clamped down, got " + stats.getSkills().getSkillLevel("old_skill"));
+        }
+
+        // When cultivation's ceiling grows past it, climbing resumes.
+        while (cultivation.tier(Track.ENERGY) < 3) {
+            cultivation.addProgress(Track.ENERGY, 1000.0D);
+            if (!cultivation.tryBreakthrough(Track.ENERGY)) {
+                throw new IllegalStateException(
+                        "climb blocked at " + cultivation.tier(Track.ENERGY));
+            }
+        }
+        SkillProgress.grant(player, "old_skill", 100000.0D);
+        int resumed = stats.getSkills().getSkillLevel("old_skill");
+        if (resumed != 8) {
+            throw new IllegalStateException("climbing must resume at the new rung"
+                    + " (min(10, ceiling 8) = 8), got " + resumed);
+        }
+        helper.succeed();
+    }
 }
 //?}
