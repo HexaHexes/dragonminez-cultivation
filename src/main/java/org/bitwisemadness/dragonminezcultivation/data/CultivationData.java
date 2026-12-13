@@ -1,6 +1,8 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.data;
 
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -44,6 +46,7 @@ public final class CultivationData {
     private static final String KEY_PROGRESS = "progress";
     private static final String KEY_FOCUS = "focus";
     private static final String KEY_DIVINITY = "divinity";
+    private static final String KEY_SKILL_XP = "skillXp";
 
     private static final int TRACKS = Track.values().length;
 
@@ -51,6 +54,7 @@ public final class CultivationData {
     private final double[] progress = new double[TRACKS];
     private String focus = "realm";
     private boolean divinity;
+    private final Map<String, Double> skillXp = new HashMap<>();
 
     /** Fresh, empty cultivation state (capability construction / NBT load). */
     public CultivationData() {
@@ -134,6 +138,32 @@ public final class CultivationData {
         EntryProgress row = ProgressionManager.INSTANCE.lookup(kind, entryId);
         return row.ceilingAt(tier(row.track()));
     }
+    /**
+     * The banked usage XP for one skill (decision 7 + Option A: XP keeps
+     * banking at the ceiling and pops levels when cultivation grows).
+     *
+     * @param skillId the skill (lowercase, DMZ's map key)
+     * @return the XP banked for that skill (0 when none)
+     */
+    public double skillXp(String skillId) {
+        return skillXp.getOrDefault(skillId, 0.0D);
+    }
+
+    /**
+     * Writes a skill's banked XP; non-positive amounts drop the entry
+     * (an exhausted bank is the same as an empty one).
+     *
+     * @param skillId the skill (lowercase, DMZ's map key)
+     * @param amount the XP to bank
+     */
+    public void setSkillXp(String skillId, double amount) {
+        if (amount <= 0.0D) {
+            skillXp.remove(skillId);
+        } else {
+            skillXp.put(skillId, amount);
+        }
+    }
+
     /**
      * Adds realm progress for a track, scaled by config and clamped at the
      * current tier's layer ceiling.
@@ -221,6 +251,11 @@ public final class CultivationData {
         }
         tag.putString(KEY_FOCUS, focus);
         tag.putBoolean(KEY_DIVINITY, divinity);
+        CompoundTag xpTag = new CompoundTag();
+        for (Map.Entry<String, Double> entry : skillXp.entrySet()) {
+            xpTag.putDouble(entry.getKey(), entry.getValue());
+        }
+        tag.put(KEY_SKILL_XP, xpTag);
         return tag;
     }
 
@@ -244,6 +279,13 @@ public final class CultivationData {
             focus = tag.getString(KEY_FOCUS);
         }
         divinity = tag.getBoolean(KEY_DIVINITY);
+        skillXp.clear();
+        if (tag.contains(KEY_SKILL_XP, CompoundTag.TAG_COMPOUND)) {
+            CompoundTag xpTag = tag.getCompound(KEY_SKILL_XP);
+            for (String key : xpTag.getAllKeys()) {
+                skillXp.put(key, xpTag.getDouble(key));
+            }
+        }
     }
 
     /**
@@ -256,6 +298,8 @@ public final class CultivationData {
         System.arraycopy(other.progress, 0, progress, 0, TRACKS);
         focus = other.focus;
         divinity = other.divinity;
+        skillXp.clear();
+        skillXp.putAll(other.skillXp);
     }
 
     /** Registers the capability (mod bus). */

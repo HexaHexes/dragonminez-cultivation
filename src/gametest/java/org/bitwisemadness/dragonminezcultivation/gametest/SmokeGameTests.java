@@ -46,6 +46,7 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.progression.CultivationRates;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionManager;
+import org.bitwisemadness.dragonminezcultivation.progression.SkillProgress;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
@@ -260,6 +261,117 @@ public final class SmokeGameTests {
         if (atTier0 != 50 || atTier3 != 91) {
             throw new IllegalStateException("expected 50 at tier 0 and 91 at tier 3,"
                     + " got " + atTier0 + " and " + atTier3);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Form mastery scales with cultivation through the gainMastery HEAD
+     * mixin - called end-to-end (not through the helper) so the mixin's
+     * application is proven, not just its math: 40 raw grants bank 20 at
+     * tier 0 (0.5x) and 36.36... at tier 3 (0.5 + 3 x 1.5/11). The mock
+     * player is not a ServerPlayer, so DMZ's racial mastery multiplier
+     * guard passes the scaled input straight through (the same guard the
+     * technique test relies on); grants stay under the stock 100 cap for
+     * unconfigured forms so no clamp hides a regression.
+     */
+    @GameTest(template = "empty")
+    public static void forms_mastery_rate(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("StatsData missing"));
+        CultivationData cultivation = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+        com.dragonminez.common.stats.character.Character character = stats.getCharacter();
+        character.gainMastery("super", "ssj", 40.0D);
+        double atTier0 = character.getFormMasteries().getMastery("super", "ssj");
+        while (cultivation.tier(Track.ENERGY) < 3) {
+            cultivation.addProgress(Track.ENERGY, 1000.0D);
+            if (!cultivation.tryBreakthrough(Track.ENERGY)) {
+                throw new IllegalStateException(
+                        "climb blocked at " + cultivation.tier(Track.ENERGY));
+            }
+        }
+        character.gainMastery("super", "ssj", 40.0D);
+        double atTier3 = character.getFormMasteries().getMastery("super", "ssj");
+        double expectedTier3 = 20.0D + 40.0D * (0.5D + 3 * (1.5D / 11.0D));
+        if (Math.abs(atTier0 - 20.0D) > 1.0E-9D
+                || Math.abs(atTier3 - expectedTier3) > 1.0E-6D) {
+            throw new IllegalStateException("expected 20 at tier 0 and "
+                    + expectedTier3 + " at tier 3, got " + atTier0 + " and " + atTier3);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The skill ladder: usage banks rate-scaled XP, levels pop while banked
+     * XP covers one (threshold 100), the rung is min(entry max level,
+     * cultivation ceiling) - 2 at tier 0 (default row) even though this
+     * skill's own max is 3 - XP banks past the rung (Option A), pops the
+     * backlog when cultivation grows, and the skill's own max level stops
+     * it for good. Survives an NBT round trip.
+     */
+    @GameTest(template = "empty")
+    public static void skill_xp_levels(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("StatsData missing"));
+        CultivationData cultivation = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+        stats.getSkills().registerDefaultSkill("wp4b2_test", 3);
+
+        // Tier 0, rate 0.5: 100 base -> 50 banked, below the 100 threshold.
+        SkillProgress.grant(player, "wp4b2_test", 100.0D);
+        if (stats.getSkills().getSkillLevel("wp4b2_test") != 0
+                || Math.abs(cultivation.skillXp("wp4b2_test") - 50.0D) > 1.0E-9D) {
+            throw new IllegalStateException("expected level 0 with 50 banked, got level "
+                    + stats.getSkills().getSkillLevel("wp4b2_test") + " with "
+                    + cultivation.skillXp("wp4b2_test"));
+        }
+        // Another 50 banked pops exactly one level (100 covers one).
+        SkillProgress.grant(player, "wp4b2_test", 100.0D);
+        if (stats.getSkills().getSkillLevel("wp4b2_test") != 1
+                || Math.abs(cultivation.skillXp("wp4b2_test")) > 1.0E-9D) {
+            throw new IllegalStateException("expected level 1 with an empty bank, got level "
+                    + stats.getSkills().getSkillLevel("wp4b2_test") + " with "
+                    + cultivation.skillXp("wp4b2_test"));
+        }
+        // 500 banked stops at the tier-0 ceiling rung 2 (not max level 3)
+        // with 400 still banked for later.
+        SkillProgress.grant(player, "wp4b2_test", 1000.0D);
+        if (stats.getSkills().getSkillLevel("wp4b2_test") != 2
+                || Math.abs(cultivation.skillXp("wp4b2_test") - 400.0D) > 1.0E-9D) {
+            throw new IllegalStateException("expected level 2 at the ceiling rung with"
+                    + " 400 banked, got level "
+                    + stats.getSkills().getSkillLevel("wp4b2_test") + " with "
+                    + cultivation.skillXp("wp4b2_test"));
+        }
+        // Growing cultivation raises the rung to the skill's own max (3):
+        // the backlog pops immediately on the next grant.
+        while (cultivation.tier(Track.ENERGY) < 3) {
+            cultivation.addProgress(Track.ENERGY, 1000.0D);
+            if (!cultivation.tryBreakthrough(Track.ENERGY)) {
+                throw new IllegalStateException(
+                        "climb blocked at " + cultivation.tier(Track.ENERGY));
+            }
+        }
+        SkillProgress.grant(player, "wp4b2_test", 1.0D);
+        double expectedBank = 300.0D + 1.0D * (0.5D + 3 * (1.5D / 11.0D));
+        if (stats.getSkills().getSkillLevel("wp4b2_test") != 3
+                || Math.abs(cultivation.skillXp("wp4b2_test") - expectedBank) > 1.0E-6D) {
+            throw new IllegalStateException("expected level 3 (own max) with "
+                    + expectedBank + " banked, got level "
+                    + stats.getSkills().getSkillLevel("wp4b2_test") + " with "
+                    + cultivation.skillXp("wp4b2_test"));
+        }
+        CultivationData restored = new CultivationData();
+        restored.load(cultivation.save());
+        if (Math.abs(restored.skillXp("wp4b2_test") - expectedBank) > 1.0E-6D) {
+            throw new IllegalStateException("NBT round trip lost the banked skill XP");
         }
         helper.succeed();
     }

@@ -25,6 +25,9 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue PROGRESS_RATE_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue CURVE_EXPONENT;
     private static final ForgeConfigSpec.DoubleValue CURVE_KNEE;
+    private static final ForgeConfigSpec.DoubleValue SKILL_XP_PER_LEVEL;
+    private static final ForgeConfigSpec.IntValue SKILL_USAGE_INTERVAL;
+    private static final ForgeConfigSpec.DoubleValue SKILL_XP_PER_USE;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -50,6 +53,23 @@ public final class CultivationConfig {
         CURVE_KNEE = builder
                 .comment("The value where the curve starts biting (DMZ curveKnee pattern).")
                 .defineInRange("curveKnee", 100.0D, 1.0D, 1000000.0D);
+        builder.pop();
+
+        builder.comment("Skill usage ladder (decision 7: usage drives progress,",
+                "cultivation sets rate and ceiling - the rate/ceiling curves",
+                "themselves live in the progression skills.json datapack).").push("skills");
+        SKILL_XP_PER_LEVEL = builder
+                .comment("Usage XP needed per skill level; surplus banks at the",
+                        "ceiling (Option A) and pops levels when cultivation grows.")
+                .defineInRange("xpPerLevel", 100.0D, 1.0D, 1000000.0D);
+        SKILL_USAGE_INTERVAL = builder
+                .comment("Ticks between generic usage pings for each active skill",
+                        "(0 disables the generic meter; curated per-skill events",
+                        "still grant).")
+                .defineInRange("usageIntervalTicks", 20, 0, 12000);
+        SKILL_XP_PER_USE = builder
+                .comment("Base XP per usage ping before the cultivation rate scales it.")
+                .defineInRange("xpPerUse", 1.0D, 0.0D, 1000.0D);
         builder.pop();
 
         SPEC = builder.build();
@@ -98,6 +118,36 @@ public final class CultivationConfig {
             return 100.0D;
         }
         return CURVE_KNEE.get();
+    }
+
+    /**
+     * @return the usage XP needed to gain one skill level
+     */
+    public static double skillXpPerLevel() {
+        if (!SPEC.isLoaded()) {
+            return 100.0D;
+        }
+        return SKILL_XP_PER_LEVEL.get();
+    }
+
+    /**
+     * @return ticks between generic usage pings (0 = generic meter off)
+     */
+    public static int skillUsageIntervalTicks() {
+        if (!SPEC.isLoaded()) {
+            return 20;
+        }
+        return SKILL_USAGE_INTERVAL.get();
+    }
+
+    /**
+     * @return base XP per usage ping before the cultivation rate
+     */
+    public static double skillXpPerUse() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return SKILL_XP_PER_USE.get();
     }
 }
 //?}

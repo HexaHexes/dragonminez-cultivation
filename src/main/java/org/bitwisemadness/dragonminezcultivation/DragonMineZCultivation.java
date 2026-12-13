@@ -13,6 +13,7 @@ import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.datagen.RealmLadderProvider;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionReload;
+import org.bitwisemadness.dragonminezcultivation.progression.SkillUsageHandler;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderReload;
  //?} else {
 /*import net.fabricmc.api.ModInitializer;
@@ -58,6 +59,7 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(CultivationData::onPlayerClone);
         MinecraftForge.EVENT_BUS.addListener(RealmLadderReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(ProgressionReload::onAddReloadListener);
+        MinecraftForge.EVENT_BUS.addListener(SkillUsageHandler::onPlayerTick);
         LOGGER.info("DragonMine Z: Cultivation initialized");
     }
      //?} else {
