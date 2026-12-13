@@ -1,0 +1,39 @@
+{
+  "tiers": [
+    {
+      "id": "mortal_body",
+      "name": "Mortal Body"
+    },
+    {
+      "id": "tempering",
+      "name": "Tempering"
+    },
+    {
+      "id": "iron_sinews",
+      "name": "Iron Sinews"
+    },
+    {
+      "id": "bronze_skin",
+      "name": "Bronze Skin"
+    },
+    {
+      "id": "silver_bones",
+      "name": "Silver Bones"
+    },
+    {
+      "id": "golden_body",
+      "name": "Golden Body",
+      "tribulation": true
+    },
+    {
+      "id": "vajra_indestructible",
+      "name": "Vajra Indestructible",
+      "tribulation": true
+    },
+    {
+      "id": "immortal_physique",
+      "name": "Immortal Physique",
+      "tribulation": true
+    }
+  ]
+}

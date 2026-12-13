@@ -1,0 +1,235 @@
+//? if forge {
+package org.bitwisemadness.dragonminezcultivation.data;
+
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.CapabilityManager;
+import net.minecraftforge.common.capabilities.CapabilityToken;
+import net.minecraftforge.common.capabilities.ICapabilityProvider;
+import net.minecraftforge.common.capabilities.RegisterCapabilitiesEvent;
+import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.event.AttachCapabilitiesEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
+import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
+import org.bitwisemadness.dragonminezcultivation.realm.Tier;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
+
+/**
+ * Per-player cultivation state: realm tier and fractional layer progress
+ * per track, plus the focus stub the meditation system (M2) directs.
+ *
+ * <p>Attached as a capability (the DMZ StatsCapability pattern, our own
+ * namespace). Progress math is config-driven (tunability rule): gains are
+ * scaled by the rate multiplier, clamp at the current tier's layers, and
+ * wait at the ceiling until a breakthrough advances the tier. Breakthrough
+ * is a pure state advance here - attribute gains ride the stat surface in
+ * dragonminez-overhaul (decision 10).</p>
+ */
+public final class CultivationData {
+
+    /** Capability token for this data. */
+    public static final Capability<CultivationData> INSTANCE =
+            CapabilityManager.get(new CapabilityToken<>() { });
+
+    private static final String KEY_TIERS = "tiers";
+    private static final String KEY_PROGRESS = "progress";
+    private static final String KEY_FOCUS = "focus";
+
+    private static final int TRACKS = Track.values().length;
+
+    private final int[] tiers = new int[TRACKS];
+    private final double[] progress = new double[TRACKS];
+    private String focus = "realm";
+
+    /** Fresh, empty cultivation state (capability construction / NBT load). */
+    public CultivationData() {
+    }
+
+    /**
+     * @param track the track
+     * @return the zero-based tier index the player stands in
+     */
+    public int tier(Track track) {
+        return tiers[track.ordinal()];
+    }
+
+    /**
+     * @param track the track
+     * @return fractional progress inside the current tier's layers
+     */
+    public double layerProgress(Track track) {
+        return progress[track.ordinal()];
+    }
+
+    /** @return the current focus target id (M2 selector stub) */
+    public String focus() {
+        return focus;
+    }
+
+    /**
+     * Sets the focus target (M2 selector stub; ids come from the focus
+     * system - realm, aspect, group, general, infusion).
+     *
+     * @param focus the focus id
+     */
+    public void setFocus(String focus) {
+        this.focus = focus;
+    }
+
+    /**
+     * Adds realm progress for a track, scaled by config and clamped at the
+     * current tier's layer ceiling.
+     *
+     * @param track the track
+     * @param baseAmount the unscaled gain
+     * @return the progress actually applied (0 when disabled or saturated)
+     */
+    public double addProgress(Track track, double baseAmount) {
+        if (!CultivationConfig.enabled() || baseAmount <= 0.0D) {
+            return 0.0D;
+        }
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track).orElse(null);
+        if (ladder == null || tiers[track.ordinal()] > ladder.lastIndex()) {
+            return 0.0D;
+        }
+        Tier current = ladder.tier(tiers[track.ordinal()]);
+        double amount = baseAmount * CultivationConfig.progressRateMultiplier();
+        double room = current.layers() - progress[track.ordinal()];
+        double applied = Math.min(amount, room);
+        if (applied > 0.0D) {
+            progress[track.ordinal()] += applied;
+        }
+        return applied;
+    }
+
+    /**
+     * @param track the track
+     * @return true when the current tier is filled and a higher tier exists
+     */
+    public boolean canBreakthrough(Track track) {
+        return RealmLadderManager.INSTANCE.ladder(track).map(ladder -> {
+            int tier = tiers[track.ordinal()];
+            return tier < ladder.lastIndex()
+                    && progress[track.ordinal()] >= ladder.tier(tier).layers();
+        }).orElse(false);
+    }
+
+    /**
+     * Advances one tier and resets layer progress (pure state; attribute
+     * gains and tribulation events come with their own milestones).
+     *
+     * @param track the track
+     * @return true when the breakthrough happened
+     */
+    public boolean tryBreakthrough(Track track) {
+        if (!canBreakthrough(track)) {
+            return false;
+        }
+        tiers[track.ordinal()]++;
+        progress[track.ordinal()] = 0.0D;
+        return true;
+    }
+
+    /**
+     * @return the NBT snapshot of this state
+     */
+    public CompoundTag save() {
+        CompoundTag tag = new CompoundTag();
+        tag.putIntArray(KEY_TIERS, tiers.clone());
+        for (int i = 0; i < TRACKS; i++) {
+            tag.putDouble(KEY_PROGRESS + i, progress[i]);
+        }
+        tag.putString(KEY_FOCUS, focus);
+        return tag;
+    }
+
+    /**
+     * Restores state written by {@link #save()}; missing keys keep the
+     * current defaults (forward migration).
+     *
+     * @param tag the snapshot
+     */
+    public void load(CompoundTag tag) {
+        if (tag.contains(KEY_TIERS)) {
+            int[] saved = tag.getIntArray(KEY_TIERS);
+            System.arraycopy(saved, 0, tiers, 0, Math.min(saved.length, TRACKS));
+        }
+        for (int i = 0; i < TRACKS; i++) {
+            if (tag.contains(KEY_PROGRESS + i)) {
+                progress[i] = tag.getDouble(KEY_PROGRESS + i);
+            }
+        }
+        if (tag.contains(KEY_FOCUS)) {
+            focus = tag.getString(KEY_FOCUS);
+        }
+    }
+
+    /**
+     * Copies another player's state over this one (respawn / clone).
+     *
+     * @param other the source state
+     */
+    public void copyFrom(CultivationData other) {
+        System.arraycopy(other.tiers, 0, tiers, 0, TRACKS);
+        System.arraycopy(other.progress, 0, progress, 0, TRACKS);
+        focus = other.focus;
+    }
+
+    /** Registers the capability (mod bus). */
+    public static void onRegisterCapabilities(RegisterCapabilitiesEvent event) {
+        event.register(CultivationData.class);
+    }
+
+    /**
+     * Attaches the capability to players (game bus).
+     *
+     * @param event the attach event
+     */
+    public static void onAttachCapabilities(AttachCapabilitiesEvent<Entity> event) {
+        if (event.getObject() instanceof Player) {
+            event.addCapability(
+                    new ResourceLocation(DragonMineZCultivation.MOD_ID, "cultivation"),
+                    new Provider());
+        }
+    }
+
+    /**
+     * Keeps cultivation across death and respawn (game bus).
+     *
+     * @param event the clone event
+     */
+    public static void onPlayerClone(PlayerEvent.Clone event) {
+        CultivationData original = event.getOriginal().getCapability(INSTANCE)
+                .resolve().orElse(null);
+        CultivationData revived = event.getEntity().getCapability(INSTANCE)
+                .resolve().orElse(null);
+        if (original != null && revived != null) {
+            revived.copyFrom(original);
+        }
+    }
+
+    /** Standard capability provider. */
+    private static final class Provider implements ICapabilityProvider {
+
+        private final CultivationData data = new CultivationData();
+        private final LazyOptional<CultivationData> optional = LazyOptional.of(() -> data);
+
+        @Override
+        public <T> LazyOptional<T> getCapability(Capability<T> cap, Direction side) {
+            return INSTANCE.orEmpty(cap, optional);
+        }
+
+        /** Called by forge on invalidation. */
+        public void invalidateCaps() {
+            optional.invalidate();
+        }
+    }
+}
+//?}

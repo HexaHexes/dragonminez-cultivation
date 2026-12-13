@@ -1,0 +1,39 @@
+{
+  "tiers": [
+    {
+      "id": "spirit_awakening",
+      "name": "Spirit Awakening"
+    },
+    {
+      "id": "perception_opening",
+      "name": "Perception Opening"
+    },
+    {
+      "id": "divine_sense",
+      "name": "Divine Sense"
+    },
+    {
+      "id": "spirit_platform",
+      "name": "Spirit Platform"
+    },
+    {
+      "id": "nascent_spirit",
+      "name": "Nascent Spirit"
+    },
+    {
+      "id": "soul_splitting",
+      "name": "Soul Splitting",
+      "tribulation": true
+    },
+    {
+      "id": "dao_integration",
+      "name": "Dao Integration",
+      "tribulation": true
+    },
+    {
+      "id": "primordial_spirit",
+      "name": "Primordial Spirit",
+      "tribulation": true
+    }
+  ]
+}

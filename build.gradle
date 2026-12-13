@@ -29,6 +29,9 @@ sourceSets {
         runtimeClasspath += output + sourceSets.main.output + configurations.runtimeClasspath
     }
 }
+// Datagen output ships in every node's jar (CI's jar assertion checks all of
+// them); the folder appears once runData has produced it.
+sourceSets.main.resources.srcDir rootProject.file('src/generated/resources')
 
 neoForge {
     version = project.neo_version
