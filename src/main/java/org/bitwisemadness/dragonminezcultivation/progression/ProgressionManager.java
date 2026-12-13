@@ -85,7 +85,7 @@ public final class ProgressionManager {
         if (file == null) {
             return ProgressionTables.defaultEntry();
         }
-        EntryProgress entry = file.entries().get(entryId);
+        EntryProgress entry = entryId == null ? null : file.entries().get(entryId);
         return entry != null ? entry : file.defaults();
     }
 

@@ -105,6 +105,20 @@ public final class CultivationData {
     }
 
     /**
+     * The usage-rate multiplier for a whole kind (no entry override) -
+     * the technique XP seam, where the grant path carries no entry id.
+     *
+     * @param kind the progression kind (skills / techniques / forms)
+     * @return the kind-default multiplier
+     */
+    public double usageRate(String kind) {
+        if (!CultivationConfig.enabled()) {
+            return 1.0D;
+        }
+        EntryProgress row = ProgressionManager.INSTANCE.lookup(kind, null);
+        return row.rateAt(tier(row.track()));
+    }
+    /**
      * The highest entry level reachable now (decision 7: cultivation sets
      * the ceiling; the entry's own max level still bounds it at the call
      * site). Disabled config returns {@link Integer#MAX_VALUE}.
