@@ -31,13 +31,18 @@ public final class SmokeGameTests {
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.gametest;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import java.util.Map;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.progression.ProgressionManager;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
@@ -153,6 +158,72 @@ public final class SmokeGameTests {
             throw new IllegalStateException("NBT round trip lost the tier or divinity");
         }
         helper.succeed();
+    }
+
+    /**
+     * Usage modifiers: the shipped default row (0.5x rate / level-2
+     * ceiling at tier 0, growing with the realm) and per-entry overrides
+     * from a datapack row.
+     */
+    @GameTest(template = "empty")
+    public static void progression_modifiers(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+        double rate0 = data.usageRate("techniques", "anything");
+        int ceiling0 = data.levelCeiling("techniques", "anything");
+        if (Math.abs(rate0 - 0.5D) > 1.0E-9D || ceiling0 != 2) {
+            throw new IllegalStateException("default row must start at 0.5x / level 2,"
+                    + " got " + rate0 + " / " + ceiling0);
+        }
+        while (data.tier(Track.ENERGY) < 3) {
+            data.addProgress(Track.ENERGY, 1000.0D);
+            if (!data.tryBreakthrough(Track.ENERGY)) {
+                throw new IllegalStateException("climb blocked at " + data.tier(Track.ENERGY));
+            }
+        }
+        double rate3 = data.usageRate("techniques", "anything");
+        int ceiling3 = data.levelCeiling("techniques", "anything");
+        if (rate3 <= rate0 || Math.abs(rate3 - (0.5D + 3 * (1.5D / 11.0D))) > 1.0E-9D
+                || ceiling3 != 8) {
+            throw new IllegalStateException("tier 3 must read 0.5 + 3*1.5/11 rate and"
+                    + " ceiling 8, got " + rate3 + " / " + ceiling3);
+        }
+        // A synthetic datapack row overrides the default for one entry.
+        JsonObject file = new JsonObject();
+        JsonObject defaultRow = new JsonObject();
+        defaultRow.addProperty("track", "energy");
+        defaultRow.add("rate", singleArray(1.0D));
+        defaultRow.add("ceiling", singleIntArray(2));
+        file.add("default", defaultRow);
+        JsonObject special = new JsonObject();
+        special.addProperty("track", "physical");
+        special.add("rate", singleArray(9.0D));
+        special.add("ceiling", singleIntArray(42));
+        JsonObject entries = new JsonObject();
+        entries.add("special", special);
+        file.add("entries", entries);
+        ProgressionManager.INSTANCE.apply(Map.of(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, "techniques"), file));
+        if (Math.abs(data.usageRate("techniques", "special") - 9.0D) > 1.0E-9D
+                || data.levelCeiling("techniques", "special") != 42) {
+            throw new IllegalStateException("the entry row must beat the kind default");
+        }
+        ProgressionManager.INSTANCE.clear();
+        helper.succeed();
+    }
+
+    private static JsonArray singleArray(double value) {
+        JsonArray array = new JsonArray();
+        array.add(value);
+        return array;
+    }
+
+    private static JsonArray singleIntArray(int value) {
+        JsonArray array = new JsonArray();
+        array.add(value);
+        return array;
     }
 }
 //?}
