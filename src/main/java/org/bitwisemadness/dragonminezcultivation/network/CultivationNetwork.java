@@ -37,6 +37,9 @@ public final class CultivationNetwork {
         CHANNEL.registerMessage(packetId++, PricesSyncS2C.class,
                 PricesSyncS2C::encode, PricesSyncS2C::decode,
                 PricesSyncS2C::handle);
+        CHANNEL.registerMessage(packetId++, CultivationSyncS2C.class,
+                CultivationSyncS2C::encode, CultivationSyncS2C::decode,
+                CultivationSyncS2C::handle);
     }
 }
 //?}

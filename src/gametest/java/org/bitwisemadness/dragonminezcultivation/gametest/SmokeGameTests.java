@@ -52,6 +52,7 @@ import org.bitwisemadness.dragonminezcultivation.creation.CreationCosts;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
+import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
@@ -599,6 +600,53 @@ public final class SmokeGameTests {
         }
         TeachingCosts.INSTANCE.clear();
         CreationCosts.INSTANCE.clear();
+        helper.succeed();
+    }
+    /**
+     * Cultivation state sync (foundation for D2's lock and D3b's
+     * ladders): mutators mark the state dirty, the packet round-trips
+     * tiers/progress/divinity byte-for-byte, and applySync overwrites
+     * a client copy and clears the flag - never re-marking.
+     */
+    @GameTest(template = "empty")
+    public static void cultivation_sync(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData cultivation = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+        if (cultivation.isDirty()) {
+            throw new IllegalStateException("a fresh state owes no sync");
+        }
+        cultivation.addProgress(Track.ENERGY, 5.0D);
+        if (!cultivation.isDirty()) {
+            throw new IllegalStateException("a mutator must mark the state dirty");
+        }
+        CultivationSyncS2C packet = CultivationSyncS2C.from(cultivation);
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        CultivationSyncS2C.encode(packet, buffer);
+        CultivationSyncS2C decoded = CultivationSyncS2C.decode(buffer);
+        if (decoded.tiers().length != Track.values().length
+                || decoded.progress().length != Track.values().length) {
+            throw new IllegalStateException("track counts must round-trip");
+        }
+        if (Math.abs(decoded.progress()[Track.ENERGY.ordinal()] - 5.0D) > 1.0E-9D) {
+            throw new IllegalStateException("progress must round-trip, got "
+                    + decoded.progress()[Track.ENERGY.ordinal()]);
+        }
+        CultivationData clientCopy = new CultivationData();
+        clientCopy.applySync(decoded.tiers(), decoded.progress(), decoded.divinity());
+        if (Math.abs(clientCopy.layerProgress(Track.ENERGY) - 5.0D) > 1.0E-9D
+                || clientCopy.isDirty()) {
+            throw new IllegalStateException("applySync must overwrite and clear the"
+                    + " flag (got progress=" + clientCopy.layerProgress(Track.ENERGY)
+                    + " dirty=" + clientCopy.isDirty() + ")");
+        }
+        // A breakthrough marks again (respawn clone path included).
+        clientCopy.clearDirty();
+        clientCopy.addProgress(Track.ENERGY, 1000.0D);
+        if (!clientCopy.tryBreakthrough(Track.ENERGY) || !clientCopy.isDirty()) {
+            throw new IllegalStateException("a breakthrough must owe a sync");
+        }
         helper.succeed();
     }
 }
