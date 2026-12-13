@@ -54,6 +54,7 @@ public final class CultivationData {
     private final double[] progress = new double[TRACKS];
     private String focus = "realm";
     private boolean divinity;
+    private boolean dirty;
     private final Map<String, Double> skillXp = new HashMap<>();
 
     /** Fresh, empty cultivation state (capability construction / NBT load). */
@@ -165,6 +166,43 @@ public final class CultivationData {
     }
 
     /**
+     * Marks the state as changed so the server tick flushes a sync to
+     * the client (the client's copy is read by the creator's lock and
+     * the ladder displays).
+     */
+    public void markDirty() {
+        dirty = true;
+    }
+
+    /** @return whether a sync is owed to the client */
+    public boolean isDirty() {
+        return dirty;
+    }
+
+    /** Clears the sync flag (after a flush). */
+    public void clearDirty() {
+        dirty = false;
+    }
+
+    /**
+     * Overwrites this state from a server sync (client side); never
+     * re-marks dirty - it is the truth arriving.
+     *
+     * @param syncedTiers the tier per track
+     * @param syncedProgress the layer progress per track
+     * @param syncedDivinity the divinity flag
+     */
+    public void applySync(int[] syncedTiers, double[] syncedProgress,
+                          boolean syncedDivinity) {
+        System.arraycopy(syncedTiers, 0, tiers, 0,
+                Math.min(syncedTiers.length, TRACKS));
+        System.arraycopy(syncedProgress, 0, progress, 0,
+                Math.min(syncedProgress.length, TRACKS));
+        divinity = syncedDivinity;
+        dirty = false;
+    }
+
+    /**
      * Adds realm progress for a track, scaled by config and clamped at the
      * current tier's layer ceiling.
      *
@@ -186,6 +224,7 @@ public final class CultivationData {
         double applied = Math.min(amount, room);
         if (applied > 0.0D) {
             progress[track.ordinal()] += applied;
+            dirty = true;
         }
         return applied;
     }
@@ -211,6 +250,7 @@ public final class CultivationData {
         double applied = Math.min(amount, available);
         if (applied > 0.0D) {
             progress[track.ordinal()] -= applied;
+            dirty = true;
         }
         return applied;
     }
@@ -247,6 +287,7 @@ public final class CultivationData {
      */
     public void grantDivinity() {
         divinity = true;
+        dirty = true;
     }
 
     /**
@@ -262,6 +303,7 @@ public final class CultivationData {
         }
         tiers[track.ordinal()]++;
         progress[track.ordinal()] = 0.0D;
+        dirty = true;
         return true;
     }
 
@@ -323,6 +365,7 @@ public final class CultivationData {
         System.arraycopy(other.progress, 0, progress, 0, TRACKS);
         focus = other.focus;
         divinity = other.divinity;
+        dirty = true;
         skillXp.clear();
         skillXp.putAll(other.skillXp);
     }
