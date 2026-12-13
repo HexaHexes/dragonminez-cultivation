@@ -48,6 +48,7 @@ import org.bitwisemadness.dragonminezcultivation.progression.CultivationRates;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionManager;
 import org.bitwisemadness.dragonminezcultivation.progression.SkillProgress;
 import org.bitwisemadness.dragonminezcultivation.teaching.TeachingCosts;
+import org.bitwisemadness.dragonminezcultivation.creation.CreationCosts;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
@@ -451,6 +452,80 @@ public final class SmokeGameTests {
             throw new IllegalStateException("an empty wallet must be refused");
         }
         TeachingCosts.INSTANCE.clear();
+        helper.succeed();
+    }
+    /**
+     * Technique creation prices (C2 ruling): datapack rows keyed by
+     * KiType with log-and-skip (invalid rows fall back to the default),
+     * and CultivationData.spendProgress draining the current tier's
+     * progress - exact when funded, floored at zero when not.
+     */
+    @GameTest(template = "empty")
+    public static void creation_costs(GameTestHelper helper) {
+        JsonObject file = new JsonObject();
+        JsonObject defaultRow = new JsonObject();
+        defaultRow.addProperty("track", "energy");
+        defaultRow.addProperty("progress", 2.0D);
+        defaultRow.addProperty("resource", "ki");
+        defaultRow.addProperty("amount", 200.0D);
+        file.add("default", defaultRow);
+        JsonObject entries = new JsonObject();
+        JsonObject beam = new JsonObject();
+        beam.addProperty("track", "physical");
+        beam.addProperty("progress", 1.0D);
+        beam.addProperty("resource", "hp");
+        beam.addProperty("amount", 50.0D);
+        entries.add("BEAM", beam);
+        JsonObject bad = new JsonObject();
+        bad.addProperty("track", "energy");
+        bad.addProperty("progress", 1.0D);
+        bad.addProperty("resource", "stamina");
+        bad.addProperty("amount", 10.0D);
+        entries.add("bad", bad);
+        file.add("entries", entries);
+        CreationCosts.INSTANCE.apply(Map.of(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, "costs"), file));
+
+        CreationCosts.CreationCost fallback = CreationCosts.INSTANCE
+                .costFor("SMALL_BALL")
+                .orElseThrow(() -> new IllegalStateException("default price missing"));
+        if (fallback.track() != Track.ENERGY || fallback.progress() != 2.0D
+                || !"ki".equals(fallback.resource()) || fallback.amount() != 200.0D) {
+            throw new IllegalStateException("default price must be energy/2.0/ki/200,"
+                    + " got " + fallback);
+        }
+        CreationCosts.CreationCost beamCost = CreationCosts.INSTANCE.costFor("beam")
+                .orElseThrow(() -> new IllegalStateException("beam price missing"));
+        if (beamCost.track() != Track.PHYSICAL || beamCost.amount() != 50.0D) {
+            throw new IllegalStateException("KiType entry override must win (keys are"
+                    + " uppercased), got " + beamCost);
+        }
+        if (CreationCosts.INSTANCE.costFor("bad").orElseThrow().progress() != 2.0D) {
+            throw new IllegalStateException("invalid-resource entry must be skipped"
+                    + " (default applies)");
+        }
+
+        // spendProgress: funded draw is exact, overdraw floors at zero.
+        Player player = helper.makeMockPlayer();
+        CultivationData cultivation = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+        cultivation.addProgress(Track.ENERGY, 5.0D);
+        double spent = cultivation.spendProgress(Track.ENERGY, 2.0D);
+        if (Math.abs(spent - 2.0D) > 1.0E-9D
+                || Math.abs(cultivation.layerProgress(Track.ENERGY) - 3.0D) > 1.0E-9D) {
+            throw new IllegalStateException("funded spend must be exact (2 of 5), got"
+                    + " spent=" + spent + " left="
+                    + cultivation.layerProgress(Track.ENERGY));
+        }
+        double overdraw = cultivation.spendProgress(Track.ENERGY, 10.0D);
+        if (Math.abs(overdraw - 3.0D) > 1.0E-9D
+                || cultivation.layerProgress(Track.ENERGY) != 0.0D) {
+            throw new IllegalStateException("overdraw must floor at the available"
+                    + " progress, got spent=" + overdraw + " left="
+                    + cultivation.layerProgress(Track.ENERGY));
+        }
+        CreationCosts.INSTANCE.clear();
         helper.succeed();
     }
 }

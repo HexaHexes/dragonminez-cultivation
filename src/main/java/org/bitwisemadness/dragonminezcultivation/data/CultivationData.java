@@ -191,6 +191,31 @@ public final class CultivationData {
     }
 
     /**
+     * Spends realm progress from a track (technique creation's price,
+     * the owner's C2 ruling: creation draws on the player's cultivation).
+     *
+     * @param track the track to draw from
+     * @param amount the progress to spend
+     * @return the progress actually spent (0 when disabled, saturated
+     *     track edge, or non-positive amount)
+     */
+    public double spendProgress(Track track, double amount) {
+        if (!CultivationConfig.enabled() || amount <= 0.0D) {
+            return 0.0D;
+        }
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track).orElse(null);
+        if (ladder == null || tiers[track.ordinal()] > ladder.lastIndex()) {
+            return 0.0D;
+        }
+        double available = progress[track.ordinal()];
+        double applied = Math.min(amount, available);
+        if (applied > 0.0D) {
+            progress[track.ordinal()] -= applied;
+        }
+        return applied;
+    }
+
+    /**
      * @param track the track
      * @return true when the current tier is filled and a higher tier exists
      */
