@@ -4,6 +4,7 @@ package org.bitwisemadness.dragonminezcultivation.client;
 import com.dragonminez.client.gui.UtilityMenuScreen;
 import com.dragonminez.client.gui.radial.AbstractRadialNode;
 import com.dragonminez.client.gui.radial.RadialNode;
+import com.dragonminez.client.gui.radial.nodes.CategoryNode;
 import com.dragonminez.client.gui.utilitymenu.ButtonInfo;
 import com.dragonminez.client.gui.utilitymenu.IUtilityMenuSlot;
 import com.dragonminez.common.stats.StatsData;
@@ -33,15 +34,23 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * cultivation track, and hovering a track reveals that track's valid
  * focus options - picking one sends {@link FocusC2S}.
  *
- * <p>The slot rides DMZ's public {@code addMenuSlot} API and Sparking's
- * published {@link SparkingRadialSlot} children seam (their mixin on
- * the adapter - the same integration their own absorption slot uses),
- * so no mixin of ours touches the radial menu.</p>
+ * <p>Shaped after DragonMineZ's own form buttons (owner ruling): the
+ * track buttons are {@link CategoryNode}s exactly like the form groups
+ * (label, icon, children revealed on hover, plain white label), and the
+ * option buttons follow {@code FormSelectNode} - green while they are
+ * the pick, red otherwise, a toggle sound on selection, a stable
+ * {@code orderKey}. The slot rides DMZ's public {@code addMenuSlot} API
+ * and Sparking's published {@link SparkingRadialSlot} children seam
+ * (their mixin on the adapter - the same integration their absorption
+ * slot uses), so no mixin of ours touches the radial menu.</p>
  */
 @Mod.EventBusSubscriber(modid = DragonMineZCultivation.MOD_ID,
         bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class MeditationRadialSlot
         implements IUtilityMenuSlot, SparkingRadialSlot {
+
+    /** The default focus id - the plain qi sit, before any pick. */
+    private static final String DEFAULT_FOCUS = "realm";
 
     private MeditationRadialSlot() {
     }
@@ -59,10 +68,13 @@ public final class MeditationRadialSlot
 
     @Override
     public ButtonInfo render(StatsData stats) {
+        String focus = currentFocus();
+        boolean picked = !focus.isEmpty() && !DEFAULT_FOCUS.equals(focus);
         return new ButtonInfo(
                 MenuPaint.tr("gui.dragonminez_cultivation.focus.meditation"),
                 MenuPaint.tr("message.dragonminez_cultivation.meditation.focus",
-                        MeditationYield.focusLabel(currentFocus())));
+                        MeditationYield.focusLabel(focus)),
+                picked);
     }
 
     @Override
@@ -99,32 +111,21 @@ public final class MeditationRadialSlot
     }
 
     /**
-     * One cultivation track's radial button; hovering it opens the
-     * track's focus options (the child band).
+     * One cultivation track's radial button - DMZ's form-group shape
+     * ({@link CategoryNode}): label and icon up front, the focus options
+     * revealed as child sectors on hover, plain white label like every
+     * other category.
      */
-    private static final class TrackNode extends AbstractRadialNode {
+    private static final class TrackNode extends CategoryNode {
 
         private final Track track;
+        private final int tint;
 
         private TrackNode(Track track) {
+            super(MenuPaint.tr("gui.dragonminez_cultivation.focus.track."
+                    + track.id()), icon("godforms"));
             this.track = track;
-        }
-
-        @Override
-        public Component label(StatsData stats) {
-            return MenuPaint.tr("gui.dragonminez_cultivation.focus.track."
-                    + track.id());
-        }
-
-        @Override
-        public ResourceLocation icon(StatsData stats) {
-            // The white ki burst - tinted per track below.
-            return icon("godforms");
-        }
-
-        @Override
-        public int iconTint(StatsData stats) {
-            return switch (track) {
+            this.tint = switch (track) {
                 case PHYSICAL -> 0xFFFF8A7A;
                 case ENERGY -> 0xFF6BD5FF;
                 case SPIRITUAL -> 0xFFC99AFF;
@@ -137,50 +138,28 @@ public final class MeditationRadialSlot
             List<RadialNode> options = new ArrayList<>();
             for (FocusOptions.Option option
                     : FocusOptions.optionsFor(track)) {
-                options.add(new OptionNode(option.id(), option.labelKey()));
+                options.add(new OptionNode(option.id(), option.labelKey(),
+                        tint));
             }
             return List.copyOf(options);
-        }
-
-        @Override
-        public boolean active(StatsData stats) {
-            String current = currentFocus();
-            if (current.isEmpty() || "general".equals(current)
-                    || "infusion".equals(current)) {
-                return false;
-            }
-            for (FocusOptions.Option option
-                    : FocusOptions.optionsFor(track)) {
-                if (option.id().equals(current)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        @Override
-        public int labelColor(StatsData stats) {
-            return active(stats) ? GREEN : 0xFFFFFF;
-        }
-
-        @Override
-        public void onSelect(StatsData stats) {
-            // Expandable: the ring opens the child band on its own.
         }
     }
 
     /**
-     * One pickable focus option; selecting it sends the pick to the
-     * server and lights up while it is the active focus.
+     * One pickable focus option - {@code FormSelectNode}'s shape: green
+     * while it is the active pick, red otherwise, a toggle sound on
+     * selection, and a stable order key.
      */
     private static final class OptionNode extends AbstractRadialNode {
 
         private final String focusId;
         private final String labelKey;
+        private final int tint;
 
-        private OptionNode(String focusId, String labelKey) {
+        private OptionNode(String focusId, String labelKey, int tint) {
             this.focusId = focusId;
             this.labelKey = labelKey;
+            this.tint = tint;
         }
 
         @Override
@@ -194,13 +173,23 @@ public final class MeditationRadialSlot
         }
 
         @Override
+        public int iconTint(StatsData stats) {
+            return tint;
+        }
+
+        @Override
         public boolean active(StatsData stats) {
             return focusId.equals(currentFocus());
         }
 
         @Override
         public int labelColor(StatsData stats) {
-            return active(stats) ? GREEN : 0xFFFFFF;
+            return active(stats) ? GREEN : RED;
+        }
+
+        @Override
+        public String orderKey() {
+            return "focus:" + focusId;
         }
 
         @Override
@@ -208,7 +197,7 @@ public final class MeditationRadialSlot
             CultivationNetwork.CHANNEL.send(
                     PacketDistributor.SERVER.with(() -> null),
                     new FocusC2S(focusId));
-            playClick();
+            playToggle(true);
         }
     }
 }

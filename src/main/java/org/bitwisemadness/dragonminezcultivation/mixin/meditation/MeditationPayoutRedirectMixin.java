@@ -175,7 +175,10 @@ public final class MeditationPayoutRedirectMixin {
                 CultivationConfig.meditationTopFactor(), group,
                 cultivation$currentPlaceFactor);
         if (yield > 0.0D) {
-            data.addProgress(focus.track(), yield);
+            // The yield is grade-progress points (0-100 per grade, the
+            // unit the popup prints) while layerProgress counts layers,
+            // so the stream converts here - SitGain keeps raw points.
+            data.addProgress(focus.track(), yield / 100.0D);
             SitGain.record(player.getUUID(), yield);
         }
         return yield;
