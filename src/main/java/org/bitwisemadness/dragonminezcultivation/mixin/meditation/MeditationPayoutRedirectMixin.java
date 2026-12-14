@@ -11,6 +11,7 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
+import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -175,6 +176,7 @@ public final class MeditationPayoutRedirectMixin {
                 cultivation$currentPlaceFactor);
         if (yield > 0.0D) {
             data.addProgress(focus.track(), yield);
+            SitGain.record(player.getUUID(), yield);
         }
         return yield;
     }
