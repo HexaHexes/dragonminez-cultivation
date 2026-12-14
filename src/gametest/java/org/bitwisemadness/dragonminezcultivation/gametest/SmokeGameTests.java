@@ -53,6 +53,7 @@ import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
+import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
@@ -761,6 +762,11 @@ public final class SmokeGameTests {
         if (gained <= 0.0D) {
             throw new IllegalStateException("the redirect must write realm progress"
                     + " (gained " + gained + ")");
+        }
+        double sitGain = SitGain.of(player.getUUID());
+        if (sitGain <= 0.0D) {
+            throw new IllegalStateException("the payout must feed the status"
+                    + " popup's sit total (got " + sitGain + ")");
         }
         double tpAfter = stats.getResources().getTrainingPointsExact();
         if (Math.abs(tpAfter - tpBefore) > 1.0E-6D) {
