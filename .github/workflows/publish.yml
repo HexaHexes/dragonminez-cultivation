@@ -64,5 +64,8 @@ jobs:
       - name: Publish to GitHub Packages
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Cross-repo resolution (the overhaul API dependency) needs a
+          # read token; the workflow token above stays the publisher.
+          PACKAGE_READ_TOKEN: ${{ secrets.PACKAGE_READ_TOKEN }}
           GITHUB_ACTOR: ${{ github.actor }}
         run: ./gradlew publish --no-daemon --stacktrace
