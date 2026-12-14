@@ -1,5 +1,6 @@
 package org.bitwisemadness.dragonminezcultivation.meditation;
 
+import java.util.Locale;
 import java.util.Optional;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
@@ -28,7 +29,13 @@ public final class MeditationYield {
         /** A group of related aspects. */
         GROUP,
         /** Everything equally - the spread target. */
-        GENERAL
+        GENERAL,
+        /** One alchemy family's research ladder (spirit's focus). */
+        RESEARCH,
+        /** The held or worn item's growth (infusion). */
+        INFUSION,
+        /** Form mastery for the current forms (spirit's focus). */
+        FORM
     }
 
     /**
@@ -88,7 +95,8 @@ public final class MeditationYield {
     /**
      * Parses a focus id from {@code CultivationData}: {@code "realm"} (the
      * default - the qi sit), {@code "realm:<track>"}, {@code "aspect:<stat>"},
-     * {@code "group:<name>"} or {@code "general"}. Unknown track tokens fall
+     * {@code "group:<name>"}, {@code "general"}, {@code "research:<family>"},
+     * {@code "form"} or {@code "infusion"}. Unknown track tokens fall
      * back to the default dantian so a stale id never locks the stream.
      *
      * @param focusId the stored focus id (null reads as the default)
@@ -112,6 +120,47 @@ public final class MeditationYield {
         if ("group".equals(kind)) {
             return new Focus(FocusKind.GROUP, null, target);
         }
+        if ("research".equals(kind)) {
+            return new Focus(FocusKind.RESEARCH, null, target);
+        }
+        if ("form".equals(kind)) {
+            return new Focus(FocusKind.FORM, null, "");
+        }
+        if ("infusion".equals(kind)) {
+            return new Focus(FocusKind.INFUSION, null, "");
+        }
         return new Focus(FocusKind.GENERAL, null, id);
+    }
+
+    /**
+     * The focus as a short display label: the dantian for realm foci
+     * (Energy ...), the raw target for aspect/group, the family for a
+     * research focus, and the kind otherwise. Shared by the meditation
+     * status popup and the cultivation menu.
+     *
+     * @param focusId the stored focus id
+     * @return the label
+     */
+    public static String focusLabel(String focusId) {
+        Focus focus = parseFocus(focusId);
+        if (focus.track() != null) {
+            String id = focus.track().id();
+            return Character.toUpperCase(id.charAt(0)) + id.substring(1);
+        }
+        if (focus.kind() == FocusKind.RESEARCH
+                && focus.target() != null && !focus.target().isEmpty()) {
+            String target = focus.target();
+            return Character.toUpperCase(target.charAt(0)) + target.substring(1);
+        }
+        if (focus.kind() == FocusKind.FORM) {
+            return "Form Mastery";
+        }
+        if (focus.kind() == FocusKind.INFUSION) {
+            return "Infusion";
+        }
+        if (focus.target() != null && !focus.target().isEmpty()) {
+            return focus.target();
+        }
+        return focus.kind().name().toLowerCase(Locale.ROOT);
     }
 }

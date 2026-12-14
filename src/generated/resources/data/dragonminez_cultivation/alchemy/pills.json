@@ -1,0 +1,26 @@
+{
+  "id": "pills",
+  "order": 0,
+  "tiers": [
+    {
+      "id": "apprentice_mixture",
+      "name": "Apprentice Mixture"
+    },
+    {
+      "id": "adept_tonic",
+      "name": "Adept Tonic"
+    },
+    {
+      "id": "master_elixir",
+      "name": "Master Elixir"
+    },
+    {
+      "id": "grandmaster_pill",
+      "name": "Grandmaster Pill"
+    },
+    {
+      "id": "immortal_pill",
+      "name": "Immortal Pill"
+    }
+  ]
+}

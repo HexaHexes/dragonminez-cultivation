@@ -1,0 +1,26 @@
+{
+  "id": "charms",
+  "order": 3,
+  "tiers": [
+    {
+      "id": "paper_charm",
+      "name": "Paper Charm"
+    },
+    {
+      "id": "jade_charm",
+      "name": "Jade Charm"
+    },
+    {
+      "id": "talisman",
+      "name": "Talisman"
+    },
+    {
+      "id": "grand_talisman",
+      "name": "Grand Talisman"
+    },
+    {
+      "id": "celestial_charm",
+      "name": "Celestial Charm"
+    }
+  ]
+}

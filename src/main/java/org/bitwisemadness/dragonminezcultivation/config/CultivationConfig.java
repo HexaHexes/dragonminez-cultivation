@@ -1,6 +1,7 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.config;
 
+import java.util.List;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.config.ModConfig;
@@ -30,6 +31,15 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue SKILL_XP_PER_USE;
     private static final ForgeConfigSpec.DoubleValue MEDITATION_BASE_YIELD;
     private static final ForgeConfigSpec.DoubleValue MEDITATION_TOP_FACTOR;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends Integer>>
+            AURA_STAGE_PRIMARY;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends Integer>>
+            AURA_STAGE_SECONDARY;
+    private static final ForgeConfigSpec.DoubleValue AURA_INTENSITY_FLOOR;
+    private static final ForgeConfigSpec.DoubleValue AURA_MAX_THICKNESS;
+    private static final ForgeConfigSpec.DoubleValue AURA_MAX_FIRE;
+    private static final ForgeConfigSpec.DoubleValue AURA_MAX_GLOW;
+    private static final ForgeConfigSpec.DoubleValue AURA_FADE_SECONDS;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -87,6 +97,45 @@ public final class CultivationConfig {
                         "factor climbs linearly from 1.0 at Calm (Sparking's",
                         "factor() shape, our number).")
                 .defineInRange("topFactor", 2.0D, 1.0D, 100.0D);
+        builder.pop();
+
+        builder.comment("Meditation aura (owner ruling): the ki outline around",
+                "the sit - its colour follows the meditation stage, its",
+                "intensity ramps from a barely-there rim at Calm to Super",
+                "Saiyan God's god-ki outline at Transcendent (the max values",
+                "default to SSG's own outlineShader numbers).").push("aura");
+        AURA_STAGE_PRIMARY = builder
+                .comment("Primary outline colour per stage (Calm..Transcendent).")
+                .defineList("stagePrimaryColors",
+                        List.of(0xFFB8E4FF, 0xFF4FA8FF, 0xFFA87BFF,
+                                0xFFFFC94F, 0xFFFFD336),
+                        value -> value instanceof Integer);
+        AURA_STAGE_SECONDARY = builder
+                .comment("Secondary outline colour per stage (gradient partner).")
+                .defineList("stageSecondaryColors",
+                        List.of(0xFF4A7FD4, 0xFF1C4FA8, 0xFF4B2FA8,
+                                0xFFB87A14, 0xFFFF3636),
+                        value -> value instanceof Integer);
+        AURA_INTENSITY_FLOOR = builder
+                .comment("Fraction of the maximum outline intensity shown at",
+                        "the Calm stage (0 = invisible until the sit deepens).")
+                .defineInRange("intensityFloor", 0.05D, 0.0D, 1.0D);
+        AURA_MAX_THICKNESS = builder
+                .comment("Outline thickness at the Transcendent stage",
+                        "(Super Saiyan God's outlineShader value).")
+                .defineInRange("maxThickness", 2.5D, 0.0D, 10.0D);
+        AURA_MAX_FIRE = builder
+                .comment("Fire intensity at the Transcendent stage",
+                        "(Super Saiyan God's outlineShader value).")
+                .defineInRange("maxFire", 1.0D, 0.0D, 3.0D);
+        AURA_MAX_GLOW = builder
+                .comment("Body glow at the Transcendent stage (Super Saiyan",
+                        "God's outlineShader value).")
+                .defineInRange("maxGlow", 0.6D, 0.0D, 1.0D);
+        AURA_FADE_SECONDS = builder
+                .comment("Seconds the outline takes to fade in when a sit",
+                        "begins and to fade out when it ends.")
+                .defineInRange("fadeSeconds", 3.0D, 0.0D, 60.0D);
         builder.pop();
 
         SPEC = builder.build();
@@ -188,6 +237,80 @@ public final class CultivationConfig {
             return 2.0D;
         }
         return MEDITATION_TOP_FACTOR.get();
+    }
+
+    /**
+     * @param stage the meditation stage (0..4, clamped)
+     * @return the aura's primary colour for that stage
+     */
+    public static int auraStagePrimary(int stage) {
+        List<? extends Integer> colors = SPEC.isLoaded()
+                ? AURA_STAGE_PRIMARY.get()
+                : List.of(0xFFB8E4FF, 0xFF4FA8FF, 0xFFA87BFF,
+                        0xFFFFC94F, 0xFFFFD336);
+        return colors.get(Math.max(0, Math.min(stage, colors.size() - 1)));
+    }
+
+    /**
+     * @param stage the meditation stage (0..4, clamped)
+     * @return the aura's secondary (gradient partner) colour
+     */
+    public static int auraStageSecondary(int stage) {
+        List<? extends Integer> colors = SPEC.isLoaded()
+                ? AURA_STAGE_SECONDARY.get()
+                : List.of(0xFF4A7FD4, 0xFF1C4FA8, 0xFF4B2FA8,
+                        0xFFB87A14, 0xFFFF3636);
+        return colors.get(Math.max(0, Math.min(stage, colors.size() - 1)));
+    }
+
+    /**
+     * @return the fraction of maximum outline intensity at the Calm stage
+     */
+    public static double auraIntensityFloor() {
+        if (!SPEC.isLoaded()) {
+            return 0.05D;
+        }
+        return AURA_INTENSITY_FLOOR.get();
+    }
+
+    /**
+     * @return the Transcendent-stage outline thickness (SSG's value)
+     */
+    public static double auraMaxThickness() {
+        if (!SPEC.isLoaded()) {
+            return 2.5D;
+        }
+        return AURA_MAX_THICKNESS.get();
+    }
+
+    /**
+     * @return the Transcendent-stage fire intensity (SSG's value)
+     */
+    public static double auraMaxFire() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return AURA_MAX_FIRE.get();
+    }
+
+    /**
+     * @return the Transcendent-stage body glow (SSG's value)
+     */
+    public static double auraMaxGlow() {
+        if (!SPEC.isLoaded()) {
+            return 0.6D;
+        }
+        return AURA_MAX_GLOW.get();
+    }
+
+    /**
+     * @return the aura's fade in/out duration in seconds
+     */
+    public static double auraFadeSeconds() {
+        if (!SPEC.isLoaded()) {
+            return 3.0D;
+        }
+        return AURA_FADE_SECONDS.get();
     }
 }
 //?}

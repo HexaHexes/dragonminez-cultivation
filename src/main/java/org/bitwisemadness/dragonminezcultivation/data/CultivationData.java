@@ -13,6 +13,7 @@ import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.CapabilityManager;
 import net.minecraftforge.common.capabilities.CapabilityToken;
 import net.minecraftforge.common.capabilities.ICapabilityProvider;
+import net.minecraftforge.common.capabilities.ICapabilitySerializable;
 import net.minecraftforge.common.capabilities.RegisterCapabilitiesEvent;
 import net.minecraftforge.common.util.LazyOptional;
 import net.minecraftforge.event.AttachCapabilitiesEvent;
@@ -50,6 +51,7 @@ public final class CultivationData {
     private static final String KEY_FOCUS = "focus";
     private static final String KEY_DIVINITY = "divinity";
     private static final String KEY_SKILL_XP = "skillXp";
+    private static final String KEY_RESEARCH = "research";
 
     private static final int TRACKS = Track.values().length;
 
@@ -59,6 +61,8 @@ public final class CultivationData {
     private boolean divinity;
     private boolean dirty;
     private final Map<String, Double> skillXp = new HashMap<>();
+    private final Map<String, Integer> research = new HashMap<>();
+    private int meditationStage = -1;
 
     /** Fresh, empty cultivation state (capability construction / NBT load). */
     public CultivationData() {
@@ -86,13 +90,68 @@ public final class CultivationData {
     }
 
     /**
-     * Sets the focus target (M2 selector stub; ids come from the focus
-     * system - realm, aspect, group, general, infusion).
+     * Sets the focus target (the selector's write; ids come from the
+     * focus system - realm, aspect, group, research, form, infusion,
+     * general) and owes a sync.
      *
      * @param focus the focus id
      */
     public void setFocus(String focus) {
         this.focus = focus;
+        dirty = true;
+    }
+
+    /**
+     * @param familyId the alchemy family id ({@code pills} ...)
+     * @return the unlocked research tier index (0 = nothing researched)
+     */
+    public int researchTier(String familyId) {
+        return research.getOrDefault(familyId, 0);
+    }
+
+    /**
+     * Sets a family's unlocked research tier (M4's research writer);
+     * non-positive drops the entry - nothing researched is the default.
+     *
+     * @param familyId the alchemy family id
+     * @param tier the unlocked tier index
+     */
+    public void setResearch(String familyId, int tier) {
+        if (tier <= 0) {
+            research.remove(familyId);
+        } else {
+            research.put(familyId, tier);
+        }
+        dirty = true;
+    }
+
+    /** @return an immutable copy of the research state (sync + display) */
+    public Map<String, Integer> research() {
+        return Map.copyOf(research);
+    }
+
+    /**
+     * The meditation stage this player's sit has reached ({@code -1}
+     * when not meditating): the session-only state the aura outline
+     * renders from - synced, never saved.
+     *
+     * @return the stage index (0 Calm .. 4 Transcendent, -1 none)
+     */
+    public int meditationStage() {
+        return meditationStage;
+    }
+
+    /**
+     * Records the sit's current stage (the popup's head line, every
+     * 20 ticks); only a change owes a sync.
+     *
+     * @param stage the stage index ({@code -1} when the sit ends)
+     */
+    public void setMeditationStage(int stage) {
+        if (this.meditationStage != stage) {
+            this.meditationStage = stage;
+            dirty = true;
+        }
     }
 
     /**
@@ -194,14 +253,27 @@ public final class CultivationData {
      * @param syncedTiers the tier per track
      * @param syncedProgress the layer progress per track
      * @param syncedDivinity the divinity flag
+     * @param syncedFocus the focus target id (ignored when empty)
+     * @param syncedResearch the alchemy research tier per family
+     * @param syncedStage the meditation stage (-1 when not meditating)
      */
     public void applySync(int[] syncedTiers, double[] syncedProgress,
-                          boolean syncedDivinity) {
+                          boolean syncedDivinity, String syncedFocus,
+                          Map<String, Integer> syncedResearch,
+                          int syncedStage) {
         System.arraycopy(syncedTiers, 0, tiers, 0,
                 Math.min(syncedTiers.length, TRACKS));
         System.arraycopy(syncedProgress, 0, progress, 0,
                 Math.min(syncedProgress.length, TRACKS));
         divinity = syncedDivinity;
+        if (syncedFocus != null && !syncedFocus.isEmpty()) {
+            focus = syncedFocus;
+        }
+        research.clear();
+        if (syncedResearch != null) {
+            research.putAll(syncedResearch);
+        }
+        meditationStage = syncedStage;
         dirty = false;
     }
 
@@ -348,6 +420,11 @@ public final class CultivationData {
             xpTag.putDouble(entry.getKey(), entry.getValue());
         }
         tag.put(KEY_SKILL_XP, xpTag);
+        CompoundTag researchTag = new CompoundTag();
+        for (Map.Entry<String, Integer> entry : research.entrySet()) {
+            researchTag.putInt(entry.getKey(), entry.getValue());
+        }
+        tag.put(KEY_RESEARCH, researchTag);
         return tag;
     }
 
@@ -378,6 +455,13 @@ public final class CultivationData {
                 skillXp.put(key, xpTag.getDouble(key));
             }
         }
+        research.clear();
+        if (tag.contains(KEY_RESEARCH, CompoundTag.TAG_COMPOUND)) {
+            CompoundTag researchTag = tag.getCompound(KEY_RESEARCH);
+            for (String key : researchTag.getAllKeys()) {
+                research.put(key, researchTag.getInt(key));
+            }
+        }
     }
 
     /**
@@ -393,6 +477,8 @@ public final class CultivationData {
         dirty = true;
         skillXp.clear();
         skillXp.putAll(other.skillXp);
+        research.clear();
+        research.putAll(other.research);
     }
 
     /** Registers the capability (mod bus). */
@@ -428,8 +514,15 @@ public final class CultivationData {
         }
     }
 
-    /** Standard capability provider. */
-    private static final class Provider implements ICapabilityProvider {
+    /**
+     * Standard capability provider - serializable, so the cultivation
+     * state (tiers, layer progress, focus, research, skill banks) is
+     * written into the player's NBT and restored on load. Without the
+     * serialization the state would vanish on every restart (the
+     * owner's "progress is not being saved" report).
+     */
+    private static final class Provider implements ICapabilityProvider,
+            ICapabilitySerializable<CompoundTag> {
 
         private final CultivationData data = new CultivationData();
         private final LazyOptional<CultivationData> optional = LazyOptional.of(() -> data);
@@ -442,6 +535,16 @@ public final class CultivationData {
         /** Called by forge on invalidation. */
         public void invalidateCaps() {
             optional.invalidate();
+        }
+
+        @Override
+        public CompoundTag serializeNBT() {
+            return data.save();
+        }
+
+        @Override
+        public void deserializeNBT(CompoundTag nbt) {
+            data.load(nbt);
         }
     }
 }

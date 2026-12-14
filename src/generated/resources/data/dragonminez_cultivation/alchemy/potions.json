@@ -1,0 +1,26 @@
+{
+  "id": "potions",
+  "order": 2,
+  "tiers": [
+    {
+      "id": "simple_brew",
+      "name": "Simple Brew"
+    },
+    {
+      "id": "strong_draught",
+      "name": "Strong Draught"
+    },
+    {
+      "id": "fine_philter",
+      "name": "Fine Philter"
+    },
+    {
+      "id": "grand_potion",
+      "name": "Grand Potion"
+    },
+    {
+      "id": "mythic_potion",
+      "name": "Mythic Potion"
+    }
+  ]
+}
