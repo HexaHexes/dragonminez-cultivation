@@ -1,0 +1,26 @@
+{
+  "id": "improvements",
+  "order": 1,
+  "tiers": [
+    {
+      "id": "tempered",
+      "name": "Tempered"
+    },
+    {
+      "id": "refined",
+      "name": "Refined"
+    },
+    {
+      "id": "enchanted",
+      "name": "Enchanted"
+    },
+    {
+      "id": "artifact_forged",
+      "name": "Artifact-Forged"
+    },
+    {
+      "id": "ascendant",
+      "name": "Ascendant"
+    }
+  ]
+}

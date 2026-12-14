@@ -5,12 +5,15 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "dragonminez_cultivation.mixins.refmap.json",
   "client": [
-    "client.CharacterStatsLadderMixin",
     "client.CreatorLockTooltipMixin",
-    "client.ScaledScreenInvoker",
+    "client.FrameNavCultivationMixin",
     "client.MastersSkillsMaterialCostMixin",
+    "client.MeditationOutlineMixin",
     "client.SkillsMenuUpgradeButtonMixin",
-    "client.TechniqueDraftAffordMixin"
+    "client.SparkingNavCultivationMixin",
+    "client.StatsPageMixin",
+    "client.TechniqueDraftAffordMixin",
+    "client.UtilityMenuScreenArcMixin"
   ],
   "mixins": [
     "meditation.MeditationPayoutRedirectMixin",

@@ -62,7 +62,8 @@ public final class MeditationStatusMixin {
      * A new sit drops the previous sit's total, so the popup never shows
      * a stale harvest. {@code start} returns its refusal code, so the
      * handler carries the required CallbackInfoReturnable (its value is
-     * untouched).
+     * untouched). The aura stage resets with it - a fresh sit restarts
+     * at Calm.
      *
      * @param player the player starting the sit
      * @param cir the injection callback
@@ -71,6 +72,26 @@ public final class MeditationStatusMixin {
     private static void cultivation$resetSitGain(ServerPlayer player,
                                                 CallbackInfoReturnable<Integer> cir) {
         SitGain.reset(player.getUUID());
+        player.getCapability(CultivationData.INSTANCE).ifPresent(
+                data -> data.setMeditationStage(-1));
+    }
+
+    /**
+     * Every sit ending (moved, hurt, logout, stop) clears the aura
+     * stage, so the outline fades with the sit.
+     *
+     * @param player the player whose sit ends
+     * @param reason Sparking's stop reason
+     * @param silent whether the end is announced
+     * @param ci the injection callback
+     */
+    @Inject(method = "stop", at = @At("HEAD"))
+    private static void cultivation$clearStageOnStop(ServerPlayer player,
+                                                    String reason,
+                                                    boolean silent,
+                                                    CallbackInfo ci) {
+        player.getCapability(CultivationData.INSTANCE).ifPresent(
+                data -> data.setMeditationStage(-1));
     }
 
     /**
@@ -84,6 +105,9 @@ public final class MeditationStatusMixin {
     @Redirect(method = "showLine", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/network/chat/Component;translatable(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"))
     private static MutableComponent cultivation$statusLine(String key, Object[] args) {
+        if ("message.dmzsparking.meditation.line.head".equals(key)) {
+            cultivation$recordStage(args);
+        }
         if ("message.dmzsparking.meditation.line.tp".equals(key)) {
             return Component.translatable(
                     "message.dragonminez_cultivation.meditation.gain",
@@ -96,6 +120,55 @@ public final class MeditationStatusMixin {
                     cultivation$focusLabel());
         }
         return Component.translatable(key, args);
+    }
+
+    /**
+     * The popup's head line carries the sit's stage (Sparking builds it
+     * from {@code MeditationRules.stage} every 20 ticks): record it on
+     * the capability so the aura outline can render from the synced
+     * copy. Accepts both a translatable stage key and the plain stage
+     * name - Sparking's {@code stageName} hands either over.
+     *
+     * @param args the head line's prepared translation args
+     */
+    private static void cultivation$recordStage(Object[] args) {
+        ServerPlayer player = cultivation$currentPlayer;
+        if (player == null || args.length == 0
+                || !(args[0] instanceof Component stageComponent)) {
+            return;
+        }
+        int stage = -1;
+        if (stageComponent.getContents()
+                instanceof net.minecraft.network.chat.contents.TranslatableContents
+                        contents) {
+            String key = contents.getKey();
+            stage = cultivation$stageOf(
+                    key.substring(key.lastIndexOf('.') + 1));
+        }
+        if (stage < 0) {
+            stage = cultivation$stageOf(
+                    stageComponent.getString().toLowerCase(Locale.ROOT));
+        }
+        if (stage >= 0) {
+            final int found = stage;
+            player.getCapability(CultivationData.INSTANCE).ifPresent(
+                    data -> data.setMeditationStage(found));
+        }
+    }
+
+    /**
+     * @param token the stage token ({@code calm} ... {@code transcendent})
+     * @return the stage index, or -1 when unknown
+     */
+    private static int cultivation$stageOf(String token) {
+        return switch (token) {
+            case "calm" -> 0;
+            case "focused" -> 1;
+            case "centered" -> 2;
+            case "deep" -> 3;
+            case "transcendent" -> 4;
+            default -> -1;
+        };
     }
 
     /**
@@ -124,8 +197,7 @@ public final class MeditationStatusMixin {
     }
 
     /**
-     * The sit's focus as a short label: the dantian for realm foci
-     * (Energy ...), the raw target for aspect/group, the kind otherwise.
+     * The sit's focus as a short label, through the shared formatter.
      *
      * @return the focus label (empty without a stashed player)
      */
@@ -139,15 +211,7 @@ public final class MeditationStatusMixin {
         if (data == null) {
             return "";
         }
-        MeditationYield.Focus focus = MeditationYield.parseFocus(data.focus());
-        if (focus.track() != null) {
-            String id = focus.track().id();
-            return Character.toUpperCase(id.charAt(0)) + id.substring(1);
-        }
-        if (focus.target() != null && !focus.target().isEmpty()) {
-            return focus.target();
-        }
-        return focus.kind().name().toLowerCase(Locale.ROOT);
+        return MeditationYield.focusLabel(data.focus());
     }
 }
 //?}

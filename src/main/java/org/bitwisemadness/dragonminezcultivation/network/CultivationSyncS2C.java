@@ -1,6 +1,8 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.network;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.FriendlyByteBuf;
@@ -18,10 +20,13 @@ import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
  * fix for WP4-D2's lock and WP4-D3b's ladder displays: the client's
  * capability copy is otherwise permanently empty). Sent on login and flushed
  * whenever a mutator marks the state dirty - a server tick listener
- * drains the flag right after the change lands.
+ * drains the flag right after the change lands. Carries the focus target
+ * and the alchemy research too (the menu reads all of it).
  */
 public record CultivationSyncS2C(int[] tiers, double[] progress,
-                                 boolean divinity) {
+                                 boolean divinity, String focus,
+                                 Map<String, Integer> research,
+                                 int meditationStage) {
 
     /**
      * @param packet the packet
@@ -37,6 +42,13 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
             buffer.writeDouble(value);
         }
         buffer.writeBoolean(packet.divinity);
+        buffer.writeUtf(packet.focus == null ? "" : packet.focus, 100);
+        buffer.writeVarInt(packet.research.size());
+        for (Map.Entry<String, Integer> entry : packet.research.entrySet()) {
+            buffer.writeUtf(entry.getKey(), 100);
+            buffer.writeVarInt(entry.getValue());
+        }
+        buffer.writeVarInt(packet.meditationStage);
     }
 
     /**
@@ -54,7 +66,16 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
         for (int i = 0; i < progressCount; i++) {
             progress[i] = buffer.readDouble();
         }
-        return new CultivationSyncS2C(tiers, progress, buffer.readBoolean());
+        boolean divinity = buffer.readBoolean();
+        String focus = buffer.readUtf(100);
+        int researchCount = buffer.readVarInt();
+        Map<String, Integer> research = new HashMap<>();
+        for (int i = 0; i < researchCount; i++) {
+            research.put(buffer.readUtf(100), buffer.readVarInt());
+        }
+        int stage = buffer.readVarInt();
+        return new CultivationSyncS2C(tiers, progress, divinity, focus,
+                research, stage);
     }
 
     /**
@@ -70,7 +91,9 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
                         Minecraft.getInstance().player
                                 .getCapability(CultivationData.INSTANCE)
                                 .ifPresent(data -> data.applySync(packet.tiers,
-                                        packet.progress, packet.divinity));
+                                        packet.progress, packet.divinity,
+                                        packet.focus, packet.research,
+                                        packet.meditationStage));
                     }
                 }));
         context.setPacketHandled(true);
@@ -93,7 +116,8 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
             progress[i] = data.layerProgress(
                     org.bitwisemadness.dragonminezcultivation.realm.Track.values()[i]);
         }
-        return new CultivationSyncS2C(tiers, progress, data.isDivine());
+        return new CultivationSyncS2C(tiers, progress, data.isDivine(),
+                data.focus(), data.research(), data.meditationStage());
     }
 
     /**
@@ -112,7 +136,8 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
 
     /**
      * Drains dirty flags after mutations (server tick END): the client
-     * copy must follow breakthroughs, spends and meditation gains.
+     * copy must follow breakthroughs, spends, meditation gains and focus
+     * picks.
      *
      * @param event the player tick
      */

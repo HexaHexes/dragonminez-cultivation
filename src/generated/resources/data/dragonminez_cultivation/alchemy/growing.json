@@ -1,0 +1,26 @@
+{
+  "id": "growing",
+  "order": 4,
+  "tiers": [
+    {
+      "id": "seedling_gear",
+      "name": "Seedling Gear"
+    },
+    {
+      "id": "growing_gear",
+      "name": "Growing Gear"
+    },
+    {
+      "id": "mature_gear",
+      "name": "Mature Gear"
+    },
+    {
+      "id": "perfect_gear",
+      "name": "Perfect Gear"
+    },
+    {
+      "id": "immortal_gear",
+      "name": "Immortal Gear"
+    }
+  ]
+}

@@ -7,9 +7,10 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 
 /**
- * This mod's packet channel: one S2C price sync today (WP4-D2) - the
- * datapack prices are server-only data the client must know to display
- * and lock truthfully.
+ * This mod's packet channel: the price sync (WP4-D2) - the datapack
+ * prices are server-only data the client must know to display and lock
+ * truthfully - the cultivation state sync, and the focus pick travelling
+ * back from the menu's selector.
  */
 public final class CultivationNetwork {
 
@@ -40,6 +41,8 @@ public final class CultivationNetwork {
         CHANNEL.registerMessage(packetId++, CultivationSyncS2C.class,
                 CultivationSyncS2C::encode, CultivationSyncS2C::decode,
                 CultivationSyncS2C::handle);
+        CHANNEL.registerMessage(packetId++, FocusC2S.class,
+                FocusC2S::encode, FocusC2S::decode, FocusC2S::handle);
     }
 }
 //?}

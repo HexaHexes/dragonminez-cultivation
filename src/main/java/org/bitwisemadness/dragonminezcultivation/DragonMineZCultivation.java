@@ -9,8 +9,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
+import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyReload;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.datagen.AlchemyProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.ProgressionProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RealmLadderProvider;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionReload;
@@ -62,11 +64,14 @@ public final class DragonMineZCultivation {
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(RealmLadderProvider::onGatherData);
         FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(AlchemyProvider::onGatherData);
+        FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(ProgressionProvider::onGatherData);
         MinecraftForge.EVENT_BUS.addGenericListener(
                 Entity.class, CultivationData::onAttachCapabilities);
         MinecraftForge.EVENT_BUS.addListener(CultivationData::onPlayerClone);
         MinecraftForge.EVENT_BUS.addListener(RealmLadderReload::onAddReloadListener);
+        MinecraftForge.EVENT_BUS.addListener(AlchemyReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(ProgressionReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(SkillUsageHandler::onPlayerTick);
         MinecraftForge.EVENT_BUS.addListener(TeachingReload::onAddReloadListener);

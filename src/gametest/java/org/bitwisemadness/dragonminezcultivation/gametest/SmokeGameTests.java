@@ -61,6 +61,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.yami.dmzsparking.meditation.Meditation;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -72,6 +73,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.TickEvent;
+import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyFamily;
+import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyManager;
+import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
 
 /**
  * Smoke test (forge variant): proves the mod loads and the GameTest harness
@@ -634,6 +638,9 @@ public final class SmokeGameTests {
             throw new IllegalStateException("a fresh state owes no sync");
         }
         cultivation.addProgress(Track.ENERGY, 5.0D);
+        cultivation.setFocus("aspect:ki");
+        cultivation.setResearch("pills", 2);
+        cultivation.setMeditationStage(3);
         if (!cultivation.isDirty()) {
             throw new IllegalStateException("a mutator must mark the state dirty");
         }
@@ -649,13 +656,29 @@ public final class SmokeGameTests {
             throw new IllegalStateException("progress must round-trip, got "
                     + decoded.progress()[Track.ENERGY.ordinal()]);
         }
+        if (!"aspect:ki".equals(decoded.focus())
+                || decoded.research().getOrDefault("pills", 0) != 2
+                || decoded.meditationStage() != 3) {
+            throw new IllegalStateException("focus, research and stage must"
+                    + " round-trip, got " + decoded.focus() + " / "
+                    + decoded.research() + " / " + decoded.meditationStage());
+        }
         CultivationData clientCopy = new CultivationData();
-        clientCopy.applySync(decoded.tiers(), decoded.progress(), decoded.divinity());
+        clientCopy.applySync(decoded.tiers(), decoded.progress(), decoded.divinity(),
+                decoded.focus(), decoded.research(), decoded.meditationStage());
         if (Math.abs(clientCopy.layerProgress(Track.ENERGY) - 5.0D) > 1.0E-9D
                 || clientCopy.isDirty()) {
             throw new IllegalStateException("applySync must overwrite and clear the"
                     + " flag (got progress=" + clientCopy.layerProgress(Track.ENERGY)
                     + " dirty=" + clientCopy.isDirty() + ")");
+        }
+        if (!"aspect:ki".equals(clientCopy.focus())
+                || clientCopy.researchTier("pills") != 2
+                || clientCopy.meditationStage() != 3) {
+            throw new IllegalStateException("applySync must carry focus, research"
+                    + " and stage (got focus=" + clientCopy.focus() + " pills="
+                    + clientCopy.researchTier("pills") + " stage="
+                    + clientCopy.meditationStage() + ")");
         }
         // A breakthrough marks again (respawn clone path included).
         clientCopy.clearDirty();
@@ -826,6 +849,54 @@ public final class SmokeGameTests {
             throw new IllegalStateException("overhaul's breakthrough gains must move"
                     + " max health (gained " + gained + ") - is dragonminez_overhaul"
                     + " on the GameTest graph and the track id physical?");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The alchemy pane's data backbone (cultivation#1's M4 design, the
+     * pane directive): five families load from the datapack in pane
+     * order with five-tier ladders, the research state round-trips
+     * through NBT, and the focus picker validates against the loaded
+     * families.
+     */
+    @GameTest(template = "empty")
+    public static void alchemy_families_load(GameTestHelper helper) {
+        List<AlchemyFamily> families = AlchemyManager.INSTANCE.families();
+        String[] expected = {"pills", "improvements", "potions", "charms",
+                "growing"};
+        if (families.size() != expected.length) {
+            throw new IllegalStateException("five alchemy families must load, got "
+                    + families.size());
+        }
+        for (int i = 0; i < expected.length; i++) {
+            AlchemyFamily family = families.get(i);
+            if (!expected[i].equals(family.id())) {
+                throw new IllegalStateException("family order must follow the"
+                        + " datapack order, got " + family.id() + " at " + i);
+            }
+            if (family.tiers().size() != 5) {
+                throw new IllegalStateException("family " + family.id()
+                        + " must carry five research tiers, got "
+                        + family.tiers().size());
+            }
+        }
+        CultivationData data = new CultivationData();
+        data.setResearch("pills", 3);
+        CultivationData restored = new CultivationData();
+        restored.load(data.save());
+        if (restored.researchTier("pills") != 3
+                || restored.researchTier("charms") != 0) {
+            throw new IllegalStateException("research must round-trip through NBT"
+                    + " (pills=" + restored.researchTier("pills") + " charms="
+                    + restored.researchTier("charms") + ")");
+        }
+        if (!FocusOptions.known("research:pills")
+                || !FocusOptions.known("realm:spiritual")
+                || !FocusOptions.known("aspect:ki_density")
+                || FocusOptions.known("research:not_a_family")) {
+            throw new IllegalStateException("the focus picker must validate against"
+                    + " the loaded families and the plan's option lists");
         }
         helper.succeed();
     }

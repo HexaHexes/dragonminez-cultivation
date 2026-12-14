@@ -83,4 +83,37 @@ class MeditationYieldTest {
         Focus general = MeditationYield.parseFocus("general");
         assertEquals(FocusKind.GENERAL, general.kind());
     }
+
+    @Test
+    void focusLabelFormatsEveryKind() {
+        assertEquals("Energy", MeditationYield.focusLabel("realm"),
+                "the default sit labels its dantian");
+        assertEquals("Physical", MeditationYield.focusLabel("realm:physical"),
+                "a named dantian capitalizes");
+        assertEquals("Spiritual", MeditationYield.focusLabel("realm:spiritual"));
+        assertEquals("hp", MeditationYield.focusLabel("aspect:hp"),
+                "an aspect shows its raw target");
+        assertEquals("hp_regen", MeditationYield.focusLabel("group:hp_regen"));
+        assertEquals("general", MeditationYield.focusLabel("general"),
+                "the general focus shows its kind");
+    }
+
+    @Test
+    void focusParserKnowsTheSelectorKinds() {
+        Focus research = MeditationYield.parseFocus("research:pills");
+        assertEquals(FocusKind.RESEARCH, research.kind());
+        assertEquals("pills", research.target());
+        assertNull(research.track(), "research is not track-scoped");
+        assertEquals(FocusKind.FORM, MeditationYield.parseFocus("form").kind());
+        assertEquals(FocusKind.INFUSION,
+                MeditationYield.parseFocus("infusion").kind());
+    }
+
+    @Test
+    void focusLabelFormatsTheSelectorKinds() {
+        assertEquals("Pills", MeditationYield.focusLabel("research:pills"),
+                "a research focus capitalizes its family");
+        assertEquals("Form Mastery", MeditationYield.focusLabel("form"));
+        assertEquals("Infusion", MeditationYield.focusLabel("infusion"));
+    }
 }
