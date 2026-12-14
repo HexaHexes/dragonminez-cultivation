@@ -1,0 +1,182 @@
+//? if forge {
+package org.bitwisemadness.dragonminezcultivation.mixin.meditation;
+
+import com.dragonminez.common.stats.character.Resources;
+import com.yami.dmzsparking.meditation.Meditation;
+import com.yami.dmzsparking.meditation.MeditationRules;
+import java.util.Locale;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
+import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
+
+/**
+ * Sparking's meditation payouts become focus-directed cultivation progress
+ * (cultivation#6 M2a). Sparking is All Rights Reserved, so this is pure
+ * runtime integration: no code is copied, only its payout seams are
+ * redirected - exactly the division of labor #6 prescribes.
+ *
+ * <p>The seams, all inside {@code Meditation.cycle} (one server thread, so
+ * the two static captures are written and read within a single cycle): the
+ * TP write ({@code Resources.addTrainingPoints}) and the form-mastery write
+ * ({@code MeditationRules.mastery}) die - decision 7 bans both as payout
+ * channels - and the yield {@code base x stage x place x group} lands on
+ * the sit's focus in {@link CultivationData} instead. Sparking's budget
+ * gate ({@code pays}), its session bookkeeping and its named-place bonus
+ * keep running untouched; with our config off every handler calls the
+ * original through, so Sparking pays its stock rewards again (the
+ * supported rollback).</p>
+ */
+@Mixin(value = Meditation.class, remap = false)
+public final class MeditationPayoutRedirectMixin {
+
+    /** The player whose cycle is running (server thread; one cycle at a time). */
+    private static ServerPlayer cultivation$currentPlayer;
+
+    /** The cycle's named-place factor, captured for the points branch. */
+    private static double cultivation$currentPlaceFactor = 1.0D;
+
+    /** One-time notice for focuses whose writers land with a later PR. */
+    private static boolean cultivation$focusWarned;
+
+    private MeditationPayoutRedirectMixin() {
+    }
+
+    /**
+     * Captures the cycle's player (Sparking keeps its session state
+     * package-private, so the yield writer reaches the player through this
+     * public call site instead).
+     */
+    @Redirect(method = "cycle", remap = false, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerPlayer;getPersistentData()Lnet/minecraft/nbt/CompoundTag;"))
+    private static CompoundTag cultivation$stashPlayer(ServerPlayer player) {
+        cultivation$currentPlayer = player;
+        return player.getPersistentData();
+    }
+
+    /**
+     * Captures Sparking's named-place factor (one multiplier inside our
+     * yield product per #6; the {@code points} branch does not receive it
+     * as an argument, the {@code statPoints} branch does).
+     */
+    @Redirect(method = "cycle", remap = false, at = @At(value = "INVOKE",
+            target = "Lcom/yami/dmzsparking/meditation/MeditationRules;placeFactor(Lcom/yami/dmzsparking/meditation/MeditationRules$Place;I)D"))
+    private static double cultivation$stashPlaceFactor(MeditationRules.Place place,
+                                                      int bonus) {
+        double factor = MeditationRules.placeFactor(place, bonus);
+        cultivation$currentPlaceFactor = factor;
+        return factor;
+    }
+
+    /**
+     * The TP-per-minute branch: the composed yield goes to the focus, and
+     * the returned value only rides Sparking's {@code points > 0} guard and
+     * session accounting (the TP write itself is redirected below, so the
+     * session's TP delta stays zero).
+     */
+    @Redirect(method = "cycle", remap = false, at = @At(value = "INVOKE",
+            target = "Lcom/yami/dmzsparking/meditation/MeditationRules;points(DDIDD)I"))
+    private static int cultivation$pointsToCultivation(double tpPerMinute, double share,
+                                                       int stage, double topFactor,
+                                                       double group) {
+        if (!CultivationConfig.enabled()) {
+            return MeditationRules.points(tpPerMinute, share, stage, topFactor, group);
+        }
+        return cultivation$grant(stage, group) > 0.0D ? 1 : 0;
+    }
+
+    /**
+     * The stat-points branch: same redirection; this branch already
+     * receives the place factor as an argument, but the stash holds the
+     * identical value captured earlier in the cycle.
+     */
+    @Redirect(method = "cycle", remap = false, at = @At(value = "INVOKE",
+            target = "Lcom/yami/dmzsparking/meditation/MeditationRules;statPoints(DDIDDD)I"))
+    private static int cultivation$statPointsToCultivation(double costPerPoint,
+                                                           double statPointRate,
+                                                           int stage, double topFactor,
+                                                           double group,
+                                                           double placeFactor) {
+        if (!CultivationConfig.enabled()) {
+            return MeditationRules.statPoints(costPerPoint, statPointRate, stage,
+                    topFactor, group, placeFactor);
+        }
+        return cultivation$grant(stage, group) > 0.0D ? 1 : 0;
+    }
+
+    /**
+     * The TP write dies (decision 7: no stat grows through TP). The yield
+     * was already granted by the points redirect; config-off calls the
+     * original so Sparking pays TP again.
+     */
+    @Redirect(method = "cycle", remap = false, at = @At(value = "INVOKE",
+            target = "Lcom/dragonminez/common/stats/character/Resources;addTrainingPoints(FZ)V"))
+    private static void cultivation$noTrainingPoints(Resources resources, float amount,
+                                                     boolean boosted) {
+        if (!CultivationConfig.enabled()) {
+            resources.addTrainingPoints(amount, boosted);
+        }
+    }
+
+    /**
+     * The form-mastery payout dies (decision 7: ladders are usage-driven,
+     * meditation feeds realms and aspects). Returning zero skips Sparking's
+     * whole {@code gainMastery} block; the deep-stage bonus arrives through
+     * our stage curve instead. Config-off calls the original.
+     */
+    @Redirect(method = "cycle", remap = false, at = @At(value = "INVOKE",
+            target = "Lcom/yami/dmzsparking/meditation/MeditationRules;mastery(IDDD)D"))
+    private static double cultivation$masteryToCultivation(int stage, double deepFactor,
+                                                           double transcendentFactor,
+                                                           double group) {
+        if (!CultivationConfig.enabled()) {
+            return MeditationRules.mastery(stage, deepFactor, transcendentFactor, group);
+        }
+        return 0.0D;
+    }
+
+    /**
+     * Composes the cycle's yield and writes it to the sit's focus.
+     *
+     * @param stage the session stage Sparking computed
+     * @param group Sparking's group bonus
+     * @return the granted progress (0 when disabled or unfocusable)
+     */
+    private static double cultivation$grant(int stage, double group) {
+        ServerPlayer player = cultivation$currentPlayer;
+        if (player == null) {
+            return 0.0D;
+        }
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve().orElse(null);
+        if (data == null) {
+            return 0.0D;
+        }
+        MeditationYield.Focus focus = MeditationYield.parseFocus(data.focus());
+        if (focus.kind() != MeditationYield.FocusKind.REALM) {
+            if (!cultivation$focusWarned) {
+                cultivation$focusWarned = true;
+                DragonMineZCultivation.LOGGER.info(
+                        "Meditation focus '{}' pays nothing yet: realm focus is live,"
+                                + " aspect/group/general land with the focus selector"
+                                + " and the no-cap curve (cultivation#6).",
+                        focus.kind().name().toLowerCase(Locale.ROOT));
+            }
+            return 0.0D;
+        }
+        double yield = MeditationYield.compose(
+                CultivationConfig.meditationBaseYield(), stage,
+                CultivationConfig.meditationTopFactor(), group,
+                cultivation$currentPlaceFactor);
+        if (yield > 0.0D) {
+            data.addProgress(focus.track(), yield);
+        }
+        return yield;
+    }
+}
+//?}

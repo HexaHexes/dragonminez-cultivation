@@ -1,0 +1,86 @@
+package org.bitwisemadness.dragonminezcultivation.meditation;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield.Focus;
+import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield.FocusKind;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Unit suite for the meditation payout's pure math (cultivation#6 M2a):
+ * the stage curve, the yield composition and the focus id parser. No
+ * Minecraft runtime - these grade the exact functions the redirect calls.
+ */
+class MeditationYieldTest {
+
+    private static final double EPSILON = 1.0E-9D;
+
+    @Test
+    void stageFactorClimbsFromOneToTheTopFactor() {
+        assertEquals(1.0D, MeditationYield.stageFactor(0, 2.0D), EPSILON,
+                "Calm must sit at 1.0");
+        assertEquals(2.0D, MeditationYield.stageFactor(4, 2.0D), EPSILON,
+                "Transcendent must reach the top factor");
+        double previous = 1.0D;
+        for (int stage = 0; stage < MeditationYield.STAGE_COUNT; stage++) {
+            double factor = MeditationYield.stageFactor(stage, 3.0D);
+            if (factor < previous) {
+                throw new IllegalStateException("stage factor must never drop");
+            }
+            previous = factor;
+        }
+        assertEquals(1.0D, MeditationYield.stageFactor(-3, 2.0D), EPSILON,
+                "stages below the ladder clamp to Calm");
+        assertEquals(2.0D, MeditationYield.stageFactor(99, 2.0D), EPSILON,
+                "stages above the ladder clamp to Transcendent");
+        assertEquals(1.0D, MeditationYield.stageFactor(4, 0.5D), EPSILON,
+                "a top factor below 1.0 floors at a flat 1.0");
+    }
+
+    @Test
+    void composeMultipliesEveryTermAndCollapsesOnZeroBase() {
+        assertEquals(20.0D,
+                MeditationYield.compose(2.0D, 4, 2.0D, 1.5D, 2.0D), EPSILON,
+                "base x stage 2.0 x (1 + group 1.5) x place 2.0 must be 20");
+        assertEquals(0.0D,
+                MeditationYield.compose(0.0D, 4, 2.0D, 1.0D, 1.0D), EPSILON,
+                "a zero base disables the stream");
+        assertEquals(1.0D,
+                MeditationYield.compose(1.0D, 0, 2.0D, -1.0D, 1.0D), EPSILON,
+                "a negative group bonus floors at no bonus (Sparking's max(0, g))");
+        assertEquals(0.05D,
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D), EPSILON,
+                "a solo sit at Calm with no place pays the base exactly");
+    }
+
+    @Test
+    void focusParserDefaultsToTheQiSit() {
+        Focus bare = MeditationYield.parseFocus("realm");
+        assertEquals(FocusKind.REALM, bare.kind());
+        assertEquals(Track.ENERGY, bare.track(), "the default dantian is the qi sit");
+        Focus nul = MeditationYield.parseFocus(null);
+        assertEquals(FocusKind.REALM, nul.kind());
+        assertEquals(Track.ENERGY, nul.track(), "a null focus reads as the default");
+        Focus named = MeditationYield.parseFocus("realm:physical");
+        assertEquals(FocusKind.REALM, named.kind());
+        assertEquals(Track.PHYSICAL, named.track());
+        Focus stale = MeditationYield.parseFocus("realm:banana");
+        assertEquals(Track.ENERGY, stale.track(),
+                "a stale track token falls back instead of locking the stream");
+    }
+
+    @Test
+    void focusParserRecognizesTheUnbuiltKinds() {
+        Focus aspect = MeditationYield.parseFocus("aspect:hp");
+        assertEquals(FocusKind.ASPECT, aspect.kind());
+        assertEquals("hp", aspect.target());
+        assertNull(aspect.track(), "aspect targets are not track-scoped");
+        Focus group = MeditationYield.parseFocus("group:hp_regen");
+        assertEquals(FocusKind.GROUP, group.kind());
+        assertEquals("hp_regen", group.target());
+        Focus general = MeditationYield.parseFocus("general");
+        assertEquals(FocusKind.GENERAL, general.kind());
+    }
+}

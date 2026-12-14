@@ -122,6 +122,13 @@ repositories {
         url = 'https://api.modrinth.com/maven'
         content { includeGroup 'maven.modrinth' }
     }
+    // CurseMaven - DMZ Sparking (the M2a meditation engine) is not on
+    // Modrinth; its file id is the pack's installed build.
+    maven {
+        name = 'CurseMaven'
+        url = 'https://cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
 }
 
 dependencies {
@@ -143,6 +150,11 @@ dependencies {
     modCompileOnly "maven.modrinth:dragonminez:${dragonMineZVersionId}"
     modCompileOnly "maven.modrinth:geckolib:${geckoLibVersionId}"
 
+    // M2a: DMZ Sparking's meditation engine is the runtime integration
+    // target (cultivation#6 - All Rights Reserved, so compile against it,
+    // never ship it). File id = the pack's installed dmzsparking-1.5.1.
+    modCompileOnly 'curse.maven:dmzsparking-1663613:9657085'
+
     // GameTest runtime: the exact mod graph the pack runs - DMZ with its
     // three mandatory dependencies (not transitive under MDG, so they are
     // listed). modRuntimeOnly lands them on the run classpath, where FML
@@ -151,6 +163,9 @@ dependencies {
     modRuntimeOnly "maven.modrinth:geckolib:${geckoLibVersionId}"
     modRuntimeOnly "maven.modrinth:curios:${curiosVersionId}"
     modRuntimeOnly "maven.modrinth:terrablender:${terrablenderVersionId}"
+    // Sparking joins the GameTest graph with M2a: its payout mixins and
+    // our redirect apply against the real engine, headless.
+    modRuntimeOnly 'curse.maven:dmzsparking-1663613:9657085'
 }
 
 test {
@@ -161,7 +176,7 @@ test {
 // signal. Keep expectedTests in sync with the @GameTest methods in the forge
 // variant of SmokeGameTests.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-    def expectedTests = 12
+    def expectedTests = 13
     doFirst {
         // 1.20.1's GameTest runner resolves template="empty" from
         // run/gameteststructures (1.21.1 falls back to a built-in), so the

@@ -13,6 +13,7 @@
     "client.TechniqueDraftAffordMixin"
   ],
   "mixins": [
+    "meditation.MeditationPayoutRedirectMixin",
     "techniques.KiAttackDataInvoker",
     "techniques.TechniqueUpgradeCeilingMixin",
     "creation.CreateTechniqueCreationMixin",

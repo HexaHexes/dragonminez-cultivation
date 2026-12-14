@@ -56,6 +56,20 @@ import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.yami.dmzsparking.meditation.Meditation;
+import java.util.UUID;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.event.TickEvent;
 
 /**
  * Smoke test (forge variant): proves the mod loads and the GameTest harness
@@ -693,6 +707,93 @@ public final class SmokeGameTests {
                     + " (min(10, ceiling 8) = 8), got " + resumed);
         }
         helper.succeed();
+    }
+
+    /**
+     * M2a: a meditation sit pays focus-directed cultivation progress, not
+     * TP (cultivation#6). The session starts through Sparking's own
+     * command - the keybind's server entry - and is driven through its
+     * real tick loop (Phase.END, one cycle per 100 ticks); after a full
+     * cycle realm progress must have moved while TP stayed put, with the
+     * budget gate and interruption rules running untouched around it.
+     */
+    @GameTest(template = "empty")
+    public static void meditation_payout_redirects(GameTestHelper helper) {
+        // Sparking refuses airborne starts; stand a fake player (no-op
+        // connection, no chat) on the test floor and let collision set the
+        // grounded flag the way the game does.
+        helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
+        ServerPlayer player = new FakePlayer(helper.getLevel(),
+                new GameProfile(UUID.randomUUID(), "meditation-test"));
+        BlockPos feet = helper.absolutePos(new BlockPos(0, 1, 0));
+        player.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+        player.move(MoverType.SELF, new Vec3(0.0D, -0.5D, 0.0D));
+
+        CultivationData cultivation = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("StatsData missing"));
+        double tpBefore = stats.getResources().getTrainingPointsExact();
+        double progressBefore = cultivation.layerProgress(Track.ENERGY);
+
+        CommandDispatcher<CommandSourceStack> dispatcher =
+                helper.getLevel().getServer().getCommands().getDispatcher();
+        dispatchMeditate(dispatcher, player);
+        if (!Meditation.meditating(player.getUUID())) {
+            throw new IllegalStateException("the sit did not start (Sparking refused)");
+        }
+
+        // The mock player is never ticked by the world, so drive Sparking's
+        // loop ourselves: 105 END phases = one full 100-tick cycle.
+        TickEvent.PlayerTickEvent endPhase = new TickEvent.PlayerTickEvent(
+                TickEvent.Phase.END, player);
+        for (int i = 0; i < 105; i++) {
+            Meditation.tick(endPhase);
+        }
+        if (!Meditation.meditating(player.getUUID())) {
+            throw new IllegalStateException("the sit ended early (interruption fired)");
+        }
+
+        double gained = cultivation.layerProgress(Track.ENERGY) - progressBefore;
+        if (gained <= 0.0D) {
+            throw new IllegalStateException("the redirect must write realm progress"
+                    + " (gained " + gained + ")");
+        }
+        double tpAfter = stats.getResources().getTrainingPointsExact();
+        if (Math.abs(tpAfter - tpBefore) > 1.0E-6D) {
+            throw new IllegalStateException("TP must not move while meditating: "
+                    + tpBefore + " -> " + tpAfter);
+        }
+
+        // Toggle off again so the session does not outlive the test.
+        dispatchMeditate(dispatcher, player);
+        helper.succeed();
+    }
+
+    /**
+     * Runs {@code /dmzsparking meditate} for the player, registering the
+     * subtree first when this headless graph has no dmzsparking command
+     * root yet.
+     *
+     * @param dispatcher the server's command dispatcher
+     * @param player the sitting player
+     */
+    private static void dispatchMeditate(CommandDispatcher<CommandSourceStack> dispatcher,
+                                         ServerPlayer player) {
+        try {
+            dispatcher.execute("dmzsparking meditate", player.createCommandSourceStack());
+        } catch (CommandSyntaxException first) {
+            dispatcher.register(Commands.literal("dmzsparking").then(Meditation.node()));
+            try {
+                dispatcher.execute("dmzsparking meditate",
+                        player.createCommandSourceStack());
+            } catch (CommandSyntaxException second) {
+                throw new IllegalStateException("dmzsparking meditate failed to parse: "
+                        + second.getMessage());
+            }
+        }
     }
 }
 //?}
