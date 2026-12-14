@@ -29,10 +29,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <p>The player is stashed at {@code tick} HEAD: {@code showLine} is
  * always called from inside that same dispatch, so the redirect pairs
  * with the right player even with several sits running (one server
- * thread, sequential events). These redirects target
- * {@code Component.translatable} - an MC method - so they keep the
- * default remap (the AP rewrites it to the SRG name; Sparking's own
- * method names pass through untouched).</p>
+ * thread, sequential events). The two redirects target
+ * {@code Component.translatable} - an MC method whose production name
+ * is an SRG symbol - so each carries an explicit {@code remap = true}:
+ * the annotation processor only honours remap values written in the
+ * class file, and the class-level {@code remap = false} (which protects
+ * Sparking's own {@code showLine}/{@code hintOnce} selectors) would
+ * otherwise silence them - the injection then matches nothing on a
+ * production launch, as the first live run proved.</p>
  */
 @Mixin(value = Meditation.class, remap = false)
 public final class MeditationStatusMixin {
@@ -102,7 +106,7 @@ public final class MeditationStatusMixin {
      * @param args the translation args Sparking prepared
      * @return our line for the two redirected keys, Sparking's otherwise
      */
-    @Redirect(method = "showLine", at = @At(value = "INVOKE",
+    @Redirect(method = "showLine", remap = true, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/network/chat/Component;translatable(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"))
     private static MutableComponent cultivation$statusLine(String key, Object[] args) {
         if ("message.dmzsparking.meditation.line.head".equals(key)) {
@@ -178,7 +182,7 @@ public final class MeditationStatusMixin {
      * @param args the translation args Sparking prepared (the keybind)
      * @return our hint for Sparking's key, Sparking's otherwise
      */
-    @Redirect(method = "hintOnce", at = @At(value = "INVOKE",
+    @Redirect(method = "hintOnce", remap = true, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/network/chat/Component;translatable(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"))
     private static MutableComponent cultivation$hintWording(String key, Object[] args) {
         if ("message.dmzsparking.meditation.hint".equals(key)) {
