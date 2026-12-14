@@ -28,6 +28,8 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue SKILL_XP_PER_LEVEL;
     private static final ForgeConfigSpec.IntValue SKILL_USAGE_INTERVAL;
     private static final ForgeConfigSpec.DoubleValue SKILL_XP_PER_USE;
+    private static final ForgeConfigSpec.DoubleValue MEDITATION_BASE_YIELD;
+    private static final ForgeConfigSpec.DoubleValue MEDITATION_TOP_FACTOR;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -70,6 +72,21 @@ public final class CultivationConfig {
         SKILL_XP_PER_USE = builder
                 .comment("Base XP per usage ping before the cultivation rate scales it.")
                 .defineInRange("xpPerUse", 1.0D, 0.0D, 1000.0D);
+        builder.pop();
+
+        builder.comment("Meditation payout (M2a): Sparking's TP and form-mastery",
+                "payouts are redirected into focus-directed cultivation progress;",
+                "yield = base x stage factor x place factor x group bonus.",
+                "With general.enabled=false the redirect stands down and Sparking",
+                "pays its stock rewards again (the supported rollback).").push("meditation");
+        MEDITATION_BASE_YIELD = builder
+                .comment("Realm progress per 5-second cycle at the Calm stage.")
+                .defineInRange("baseYield", 0.05D, 0.0D, 1000.0D);
+        MEDITATION_TOP_FACTOR = builder
+                .comment("Yield multiplier at the Transcendent stage; the stage",
+                        "factor climbs linearly from 1.0 at Calm (Sparking's",
+                        "factor() shape, our number).")
+                .defineInRange("topFactor", 2.0D, 1.0D, 100.0D);
         builder.pop();
 
         SPEC = builder.build();
@@ -143,11 +160,34 @@ public final class CultivationConfig {
     /**
      * @return base XP per usage ping before the cultivation rate
      */
+    /**
+     * @return base XP per usage ping before the cultivation rate
+     */
     public static double skillXpPerUse() {
         if (!SPEC.isLoaded()) {
             return 1.0D;
         }
         return SKILL_XP_PER_USE.get();
+    }
+
+    /**
+     * @return base meditation progress per cycle at the Calm stage
+     */
+    public static double meditationBaseYield() {
+        if (!SPEC.isLoaded()) {
+            return 0.05D;
+        }
+        return MEDITATION_BASE_YIELD.get();
+    }
+
+    /**
+     * @return the Transcendent-stage meditation yield multiplier
+     */
+    public static double meditationTopFactor() {
+        if (!SPEC.isLoaded()) {
+            return 2.0D;
+        }
+        return MEDITATION_TOP_FACTOR.get();
     }
 }
 //?}
