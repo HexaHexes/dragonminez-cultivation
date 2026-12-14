@@ -66,6 +66,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
@@ -153,7 +154,7 @@ public final class SmokeGameTests {
                     + " (progress " + data.layerProgress(Track.ENERGY)
                     + ", applied " + saturating + ")");
         }
-        if (!data.canBreakthrough(Track.ENERGY) || !data.tryBreakthrough(Track.ENERGY)) {
+        if (!data.canBreakthrough(Track.ENERGY) || !data.tryBreakthrough(player, Track.ENERGY)) {
             throw new IllegalStateException("a filled tier must break through");
         }
         if (data.tier(Track.ENERGY) != 1 || data.layerProgress(Track.ENERGY) != 0.0D) {
@@ -162,7 +163,7 @@ public final class SmokeGameTests {
         // Climb to the mortal cap, then prove the divine band stays closed.
         while (data.tier(Track.ENERGY) < 8) {
             data.addProgress(Track.ENERGY, 1000.0D);
-            if (!data.tryBreakthrough(Track.ENERGY)) {
+            if (!data.tryBreakthrough(player, Track.ENERGY)) {
                 throw new IllegalStateException(
                         "mortal climb blocked at tier " + data.tier(Track.ENERGY));
             }
@@ -173,7 +174,7 @@ public final class SmokeGameTests {
                     "the divine band must stay closed without divinity");
         }
         data.grantDivinity();
-        if (!data.tryBreakthrough(Track.ENERGY) || data.tier(Track.ENERGY) != 9) {
+        if (!data.tryBreakthrough(player, Track.ENERGY) || data.tier(Track.ENERGY) != 9) {
             throw new IllegalStateException("divinity must open the divine band");
         }
         CultivationData restored = new CultivationData();
@@ -203,7 +204,7 @@ public final class SmokeGameTests {
         }
         while (data.tier(Track.ENERGY) < 3) {
             data.addProgress(Track.ENERGY, 1000.0D);
-            if (!data.tryBreakthrough(Track.ENERGY)) {
+            if (!data.tryBreakthrough(player, Track.ENERGY)) {
                 throw new IllegalStateException("climb blocked at " + data.tier(Track.ENERGY));
             }
         }
@@ -272,7 +273,7 @@ public final class SmokeGameTests {
         int atTier0 = CultivationRates.scaleTechniqueXp(data, 100);
         while (cultivation.tier(Track.ENERGY) < 3) {
             cultivation.addProgress(Track.ENERGY, 1000.0D);
-            if (!cultivation.tryBreakthrough(Track.ENERGY)) {
+            if (!cultivation.tryBreakthrough(player, Track.ENERGY)) {
                 throw new IllegalStateException(
                         "climb blocked at " + cultivation.tier(Track.ENERGY));
             }
@@ -309,7 +310,7 @@ public final class SmokeGameTests {
         double atTier0 = character.getFormMasteries().getMastery("super", "ssj");
         while (cultivation.tier(Track.ENERGY) < 3) {
             cultivation.addProgress(Track.ENERGY, 1000.0D);
-            if (!cultivation.tryBreakthrough(Track.ENERGY)) {
+            if (!cultivation.tryBreakthrough(player, Track.ENERGY)) {
                 throw new IllegalStateException(
                         "climb blocked at " + cultivation.tier(Track.ENERGY));
             }
@@ -374,7 +375,7 @@ public final class SmokeGameTests {
         // the backlog pops immediately on the next grant.
         while (cultivation.tier(Track.ENERGY) < 3) {
             cultivation.addProgress(Track.ENERGY, 1000.0D);
-            if (!cultivation.tryBreakthrough(Track.ENERGY)) {
+            if (!cultivation.tryBreakthrough(player, Track.ENERGY)) {
                 throw new IllegalStateException(
                         "climb blocked at " + cultivation.tier(Track.ENERGY));
             }
@@ -658,7 +659,7 @@ public final class SmokeGameTests {
         // A breakthrough marks again (respawn clone path included).
         clientCopy.clearDirty();
         clientCopy.addProgress(Track.ENERGY, 1000.0D);
-        if (!clientCopy.tryBreakthrough(Track.ENERGY) || !clientCopy.isDirty()) {
+        if (!clientCopy.tryBreakthrough(null, Track.ENERGY) || !clientCopy.isDirty()) {
             throw new IllegalStateException("a breakthrough must owe a sync");
         }
         helper.succeed();
@@ -695,7 +696,7 @@ public final class SmokeGameTests {
         // When cultivation's ceiling grows past it, climbing resumes.
         while (cultivation.tier(Track.ENERGY) < 3) {
             cultivation.addProgress(Track.ENERGY, 1000.0D);
-            if (!cultivation.tryBreakthrough(Track.ENERGY)) {
+            if (!cultivation.tryBreakthrough(player, Track.ENERGY)) {
                 throw new IllegalStateException(
                         "climb blocked at " + cultivation.tier(Track.ENERGY));
             }
@@ -794,6 +795,33 @@ public final class SmokeGameTests {
                         + second.getMessage());
             }
         }
+    }
+
+    /**
+     * The cross-repo breakthrough seam (overhaul#1 WP3): a breakthrough
+     * calls BreakthroughGains through the runtime API, so max health must
+     * move - proving dragonminez_overhaul is on the GameTest graph, the
+     * ModList guard passed and the track id contract lines up.
+     */
+    @GameTest(template = "empty")
+    public static void breakthrough_writes_attributes(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+        double hpBefore = player.getAttribute(Attributes.MAX_HEALTH).getValue();
+
+        data.addProgress(Track.PHYSICAL, 1000.0D);
+        if (!data.tryBreakthrough(player, Track.PHYSICAL)) {
+            throw new IllegalStateException("a filled physical tier must break through");
+        }
+        double gained = player.getAttribute(Attributes.MAX_HEALTH).getValue() - hpBefore;
+        if (gained <= 0.0D) {
+            throw new IllegalStateException("overhaul's breakthrough gains must move"
+                    + " max health (gained " + gained + ") - is dragonminez_overhaul"
+                    + " on the GameTest graph and the track id physical?");
+        }
+        helper.succeed();
     }
 }
 //?}

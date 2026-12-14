@@ -7,6 +7,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.CapabilityManager;
@@ -16,6 +17,7 @@ import net.minecraftforge.common.capabilities.RegisterCapabilitiesEvent;
 import net.minecraftforge.common.util.LazyOptional;
 import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.fml.ModList;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.progression.EntryProgress;
@@ -24,6 +26,7 @@ import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Tier;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezoverhaul.growth.BreakthroughGains;
 
 /**
  * Per-player cultivation state: realm tier and fractional layer progress
@@ -291,20 +294,42 @@ public final class CultivationData {
     }
 
     /**
-     * Advances one tier and resets layer progress (pure state; attribute
-     * gains and tribulation events come with their own milestones).
+     * Advances one tier, resets layer progress, and - when a real holder
+     * is present - pays overhaul's configured breakthrough gains onto
+     * their attributes through the cross-repo runtime API (overhaul#1
+     * WP3; decision 10 - API use only, guarded so cultivation runs fine
+     * without dragonminez_overhaul installed).
      *
+     * @param holder the player breaking through; {@code null} for
+     *     detached state (client sync copies) - gains need a holder
      * @param track the track
      * @return true when the breakthrough happened
      */
-    public boolean tryBreakthrough(Track track) {
+    public boolean tryBreakthrough(LivingEntity holder, Track track) {
         if (!canBreakthrough(track)) {
             return false;
         }
         tiers[track.ordinal()]++;
         progress[track.ordinal()] = 0.0D;
         dirty = true;
+        if (holder != null && CultivationConfig.enabled()) {
+            applyOverhaulGains(holder, track);
+        }
         return true;
+    }
+
+    /**
+     * Isolated so the overhaul class is only ever resolved when this
+     * method actually executes the call: the {@link ModList} guard keeps
+     * a cultivation-only install free of NoClassDefFoundError.
+     *
+     * @param holder the breakthrough's holder
+     * @param track the track that advanced
+     */
+    private static void applyOverhaulGains(LivingEntity holder, Track track) {
+        if (ModList.get().isLoaded("dragonminez_overhaul")) {
+            BreakthroughGains.apply(holder, track.id());
+        }
     }
 
     /**
