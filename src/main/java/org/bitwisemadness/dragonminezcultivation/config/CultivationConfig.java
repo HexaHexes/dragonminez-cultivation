@@ -90,7 +90,8 @@ public final class CultivationConfig {
                 "With general.enabled=false the redirect stands down and Sparking",
                 "pays its stock rewards again (the supported rollback).").push("meditation");
         MEDITATION_BASE_YIELD = builder
-                .comment("Realm progress per 5-second cycle at the Calm stage.")
+                .comment("Realm progress points per 5-second cycle at the",
+                        "Calm stage (0-100 points fill one grade).")
                 .defineInRange("baseYield", 0.05D, 0.0D, 1000.0D);
         MEDITATION_TOP_FACTOR = builder
                 .comment("Yield multiplier at the Transcendent stage; the stage",
