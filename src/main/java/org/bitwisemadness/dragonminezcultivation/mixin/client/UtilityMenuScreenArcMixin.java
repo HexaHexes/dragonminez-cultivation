@@ -40,14 +40,16 @@ public final class UtilityMenuScreenArcMixin {
     }
 
     /**
-     * Drawn child sectors use the capped arc.
+     * Drawn child sectors use the capped arc. Instance handlers: mixin
+     * requires a redirect handler's static modifier to match the
+     * enclosing method, and these three targets are instance methods.
      *
      * @param level the child band level
      * @return the arc in degrees
      */
     @Redirect(method = "drawChildSectors", at = @At(value = "INVOKE",
             target = "Lcom/dragonminez/client/gui/UtilityMenuScreen;childArcDeg(I)F"))
-    private static float cultivation$arcWhenDrawing(int level) {
+    private float cultivation$arcWhenDrawing(int level) {
         return cultivation$childArc(level);
     }
 
@@ -59,7 +61,7 @@ public final class UtilityMenuScreenArcMixin {
      */
     @Redirect(method = "resolveHover", at = @At(value = "INVOKE",
             target = "Lcom/dragonminez/client/gui/UtilityMenuScreen;childArcDeg(I)F"))
-    private static float cultivation$arcWhenHovering(int level) {
+    private float cultivation$arcWhenHovering(int level) {
         return cultivation$childArc(level);
     }
 
@@ -71,7 +73,7 @@ public final class UtilityMenuScreenArcMixin {
      */
     @Redirect(method = "pickChildByAngle", at = @At(value = "INVOKE",
             target = "Lcom/dragonminez/client/gui/UtilityMenuScreen;childArcDeg(I)F"))
-    private static float cultivation$arcWhenPicking(int level) {
+    private float cultivation$arcWhenPicking(int level) {
         return cultivation$childArc(level);
     }
 
