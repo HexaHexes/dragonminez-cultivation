@@ -5,9 +5,11 @@ import com.dragonminez.common.stats.StatsData;
 import com.yami.dmzsparking.client.menu.MenuPaint;
 import java.util.List;
 import java.util.Locale;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -40,7 +42,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * which no attribute row shows), rows with nothing gained show no
  * line, and the line exists only while shift is held - the section
  * it joins is built exactly that way (their {@code advancedHint}
- * carries the "press SHIFT" note otherwise).</p>
+ * carries the "press SHIFT" note otherwise; on rows where the
+ * advanced content is only ours, this mixin offers that same note
+ * itself, never twice).</p>
  *
  * <p>{@code StatsTexts} is package-private, hence the string
  * {@code @Mixin} form and the fully-disambiguated {@code statistic}
@@ -61,6 +65,13 @@ public final class StatsCultivationBonusMixin {
     private static final String ADD_KEY = PREFIX + "add";
     private static final String MULTIPLY_KEY = PREFIX + "multiply";
     private static final String BONUS_KEY = PREFIX + "bonus.";
+
+    /**
+     * Their own "press SHIFT" note ({@code StatsTexts.advancedHint}),
+     * offered on rows whose only advanced content is ours.
+     */
+    private static final String HINT_KEY =
+            "gui.dragonminez.character_stats.shift_hint";
 
     /** The row whose tooltip is being built (client render thread). */
     private static int cultivation$row = -1;
@@ -141,12 +152,14 @@ public final class StatsCultivationBonusMixin {
      * descriptions that show when hovering a statistic with shift
      * pressed. Their extras list only carries that section's content
      * while {@link Screen#hasShiftDown()} (otherwise it carries the
-     * "press SHIFT" hint), so the gate mirrors theirs; appended last,
-     * the line sits at the bottom of the advanced block.
+     * "press SHIFT" hint), so the line rides shift; without shift the
+     * row still offers their hint whenever THIS row's bonus is the
+     * reason the section exists (owner ruling: the hint must appear
+     * when cultivation has boosted the value) - and never twice, their
+     * {@code advancedHint} may already have added it.
      *
      * @param extras the row's advanced-description lines
-     * @return the same list, with the line appended when shift is
-     *     down and anything was gained
+     * @return the same list, with the line or the offer appended
      */
     @ModifyArg(method = "statistic(Lcom/dragonminez/common/stats/StatsData;I)"
             + "Lcom/yami/dmzsparking/client/menu/frame/StatsTexts$Tip;",
@@ -158,17 +171,12 @@ public final class StatsCultivationBonusMixin {
             index = 2)
     private static List<Component> cultivation$cultivationBonus(
             List<Component> extras) {
-        if (!Screen.hasShiftDown()) {
-            return extras;
-        }
         int row = cultivation$row;
         if (row < 0 || row >= ROW_ADDS.length) {
             return extras;
         }
-        Component line = cultivation$line(ROW_ADDS[row], ROW_MULTIPLIES[row]);
-        if (line != null) {
-            extras.add(line);
-        }
+        cultivation$place(extras,
+                cultivation$line(ROW_ADDS[row], ROW_MULTIPLIES[row]));
         return extras;
     }
 
@@ -180,8 +188,7 @@ public final class StatsCultivationBonusMixin {
      * place needs no copy.
      *
      * @param extras the attribute row's advanced-description lines
-     * @return the same list, with the line appended when shift is
-     *     down and anything was gained
+     * @return the same list, with the line or the offer appended
      */
     @ModifyArg(method = "stat(Lcom/dragonminez/common/stats/StatsData;I)"
             + "Lcom/yami/dmzsparking/client/menu/frame/StatsTexts$Tip;",
@@ -193,18 +200,40 @@ public final class StatsCultivationBonusMixin {
             index = 2)
     private static List<Component> cultivation$attributeBonus(
             List<Component> extras) {
-        if (!Screen.hasShiftDown()) {
-            return extras;
-        }
         int row = cultivation$attrRow;
         if (row < 0 || row >= ATTR_ADDS.length) {
             return extras;
         }
-        Component line = cultivation$line(ATTR_ADDS[row], NO_MULTIPLIES);
-        if (line != null) {
-            extras.add(line);
-        }
+        cultivation$place(extras,
+                cultivation$line(ATTR_ADDS[row], NO_MULTIPLIES));
         return extras;
+    }
+
+    /**
+     * Places the row's bonus: the line itself while shift is held,
+     * their "press SHIFT" hint otherwise (skipped when they already
+     * carry it), and nothing when the row has no bonus at all.
+     *
+     * @param extras the row's advanced-description lines
+     * @param line the bonus line, or null when nothing was gained
+     */
+    private static void cultivation$place(List<Component> extras,
+                                          Component line) {
+        if (line == null) {
+            return;
+        }
+        if (Screen.hasShiftDown()) {
+            extras.add(line);
+            return;
+        }
+        for (Component extra : extras) {
+            if (extra.getContents() instanceof TranslatableContents contents
+                    && HINT_KEY.equals(contents.getKey())) {
+                return;
+            }
+        }
+        extras.add(Component.translatable(HINT_KEY)
+                .withStyle(ChatFormatting.DARK_GRAY));
     }
 
     /**
