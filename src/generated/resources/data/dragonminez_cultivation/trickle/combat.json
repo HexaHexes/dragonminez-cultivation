@@ -1,0 +1,8 @@
+{
+  "id": "combat",
+  "rate": 0.001,
+  "tracks": [
+    "physical",
+    "energy"
+  ]
+}

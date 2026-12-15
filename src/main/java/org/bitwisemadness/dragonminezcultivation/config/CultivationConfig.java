@@ -34,6 +34,8 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue SKILL_XP_PER_USE;
     private static final ForgeConfigSpec.DoubleValue MEDITATION_BASE_YIELD;
     private static final ForgeConfigSpec.DoubleValue MEDITATION_TOP_FACTOR;
+    private static final ForgeConfigSpec.BooleanValue TRICKLE_ENABLED;
+    private static final ForgeConfigSpec.DoubleValue TRICKLE_RATE_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue FOCUS_RESEARCH_COST;
     private static final ForgeConfigSpec.DoubleValue FOCUS_FORM_YIELD;
     private static final Map<String, ForgeConfigSpec.DoubleValue>
@@ -105,6 +107,20 @@ public final class CultivationConfig {
                         "factor climbs linearly from 1.0 at Calm (Sparking's",
                         "factor() shape, our number).")
                 .defineInRange("topFactor", 2.0D, 1.0D, 100.0D);
+        builder.pop();
+
+        builder.comment("World trickle (decision 2): combat, mining,",
+                "building, travel and quest activity pays realm progress",
+                "between sits - the per-source rates and the dantian each",
+                "source feeds live in data/<ns>/trickle/<source>.json.").push("trickle");
+        TRICKLE_ENABLED = builder
+                .comment("Master switch for the world trickle sources (the",
+                        "datapack rows stay loaded; they just pay nothing).")
+                .define("enabled", true);
+        TRICKLE_RATE_MULTIPLIER = builder
+                .comment("Multiplier on every trickle payout - the rows carry",
+                        "the per-source rates, this scales them all at once.")
+                .defineInRange("rateMultiplier", 1.0D, 0.0D, 100.0D);
         builder.pop();
 
         builder.comment("Focus writers (M2): where a directed sit's yield",
@@ -266,6 +282,23 @@ public final class CultivationConfig {
             return 2.0D;
         }
         return MEDITATION_TOP_FACTOR.get();
+    }
+
+    /**
+     * @return whether the world trickle sources pay
+     */
+    public static boolean trickleEnabled() {
+        return !SPEC.isLoaded() || TRICKLE_ENABLED.get();
+    }
+
+    /**
+     * @return the multiplier on every trickle payout
+     */
+    public static double trickleRateMultiplier() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return TRICKLE_RATE_MULTIPLIER.get();
     }
 
     /**

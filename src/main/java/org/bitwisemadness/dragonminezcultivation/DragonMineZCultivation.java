@@ -15,6 +15,7 @@ import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.datagen.AlchemyProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.ProgressionProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RealmLadderProvider;
+import org.bitwisemadness.dragonminezcultivation.datagen.TrickleProvider;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionReload;
 import org.bitwisemadness.dragonminezcultivation.progression.SkillUsageHandler;
 import org.bitwisemadness.dragonminezcultivation.creation.CreationReload;
@@ -23,6 +24,9 @@ import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.teaching.TeachingReload;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderReload;
+import org.bitwisemadness.dragonminezcultivation.trickle.TrickleEvents;
+import org.bitwisemadness.dragonminezcultivation.trickle.TrickleReload;
+import org.bitwisemadness.dragonminezcultivation.trickle.TrickleTravel;
  //?} else {
 /*import net.fabricmc.api.ModInitializer;
  *///?}
@@ -67,12 +71,22 @@ public final class DragonMineZCultivation {
                 .addListener(AlchemyProvider::onGatherData);
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(ProgressionProvider::onGatherData);
+        FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(TrickleProvider::onGatherData);
         MinecraftForge.EVENT_BUS.addGenericListener(
                 Entity.class, CultivationData::onAttachCapabilities);
         MinecraftForge.EVENT_BUS.addListener(CultivationData::onPlayerClone);
         MinecraftForge.EVENT_BUS.addListener(RealmLadderReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(AlchemyReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(ProgressionReload::onAddReloadListener);
+        MinecraftForge.EVENT_BUS.addListener(TrickleReload::onAddReloadListener);
+        MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onDamageDealt);
+        MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onDamageMitigated);
+        MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onBlockBreak);
+        MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onBlockPlace);
+        MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onQuestCompleted);
+        MinecraftForge.EVENT_BUS.addListener(TrickleTravel::onPlayerTick);
+        MinecraftForge.EVENT_BUS.addListener(TrickleTravel::onPlayerLoggedOut);
         MinecraftForge.EVENT_BUS.addListener(SkillUsageHandler::onPlayerTick);
         MinecraftForge.EVENT_BUS.addListener(TeachingReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(CreationReload::onAddReloadListener);

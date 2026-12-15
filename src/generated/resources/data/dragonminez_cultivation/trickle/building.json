@@ -1,0 +1,7 @@
+{
+  "id": "building",
+  "rate": 0.005,
+  "tracks": [
+    "physical"
+  ]
+}
