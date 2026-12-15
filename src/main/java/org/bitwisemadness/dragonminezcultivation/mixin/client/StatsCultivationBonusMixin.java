@@ -10,12 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
-import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -33,18 +28,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <p>Each row appends one line to its advanced section: the
  * accumulated focus gains that land on that row's stats as additions
  * (the figures the cultivation menu's left plate used to carry,
- * moved here by the same ruling), plus, where an aspect multiplies
- * the number instead, its live factor - ki density and ki purity
- * read straight off the player's attributes, which cultivation is
- * the only writer of. The statistics list and the left plate's six
- * attribute rows both take the line (the attribute rows only ever
- * carry additions - the multipliers belong to the ki sub-stats,
- * which no attribute row shows), rows with nothing gained show no
- * line, and the line exists only while shift is held - the section
- * it joins is built exactly that way (their {@code advancedHint}
- * carries the "press SHIFT" note otherwise; on rows where the
- * advanced content is only ours, this mixin offers that same note
- * itself, never twice).</p>
+ * moved here by the same ruling). No aspect multiplies a number any
+ * more - the ki sub-stats unified into ki efficiency, a cost discount
+ * no statistics row shows - so the line is additions only, and the
+ * rows with nothing gained show no line. The line exists only while
+ * shift is held - the section it joins is built exactly that way
+ * (their {@code advancedHint} carries the "press SHIFT" note
+ * otherwise; on rows where the advanced content is only ours, this
+ * mixin offers that same note itself, never twice).</p>
  *
  * <p>{@code StatsTexts} is package-private, hence the string
  * {@code @Mixin} form and the fully-disambiguated {@code statistic}
@@ -63,7 +54,6 @@ public final class StatsCultivationBonusMixin {
             "gui.dragonminez_cultivation.stats.";
     private static final String CULTIVATION_KEY = PREFIX + "cultivation";
     private static final String ADD_KEY = PREFIX + "add";
-    private static final String MULTIPLY_KEY = PREFIX + "multiply";
     private static final String BONUS_KEY = PREFIX + "bonus.";
 
     /**
@@ -82,32 +72,23 @@ public final class StatsCultivationBonusMixin {
     /**
      * The statistics rows in order (their {@code STATISTICS}): the
      * aspects whose accumulated focus gain is an addition on that row.
+     * RES drives stamina, defense and speed, SKP the strike row (and
+     * overhaul's SPD row), and ki efficiency rides the ENE row - its
+     * effect shows where technique costs are shown.
      */
     private static final String[][] ROW_ADDS = {
-        {"damage"}, {}, {"stamina", "stamina_regen"}, {"defense"},
-        {"hp", "hp_regen"}, {"ki_damage"}, {"ki", "ki_regen"}, {"speed"}
-    };
-
-    /**
-     * The aspects whose live attribute multiplies that row's number:
-     * purity hardens ki damage and, with density, fills the ki pool;
-     * density also refills it (the overhaul's ki sub-stats).
-     */
-    private static final String[][] ROW_MULTIPLIES = {
-        {}, {}, {}, {}, {}, {"ki_purity"}, {"ki_density", "ki_purity"}, {}
+        {"str"}, {"skp"}, {"res"}, {"res"}, {"vit"}, {"pwr"},
+        {"ene", "ki_efficiency"}, {"res", "skp"}
     };
 
     /**
      * The left plate's six attribute rows (their {@code STATS} order):
-     * the aspect that grows that attribute through cultivation - STR
-     * and SKP take no cultivation write, so those rows carry nothing.
+     * the aspect that grows that attribute through cultivation - a
+     * clean 1:1 since focus re-homed to DMZ's main stats.
      */
     private static final String[][] ATTR_ADDS = {
-        {}, {}, {"stamina_regen"}, {"hp_regen"}, {"ki_damage"}, {"ki_regen"}
+        {"str"}, {"skp"}, {"res"}, {"vit"}, {"pwr"}, {"ene"}
     };
-
-    /** No multiplier aspects (the attribute rows have none). */
-    private static final String[] NO_MULTIPLIES = {};
 
     private StatsCultivationBonusMixin() {
     }
@@ -175,8 +156,7 @@ public final class StatsCultivationBonusMixin {
         if (row < 0 || row >= ROW_ADDS.length) {
             return extras;
         }
-        cultivation$place(extras,
-                cultivation$line(ROW_ADDS[row], ROW_MULTIPLIES[row]));
+        cultivation$place(extras, cultivation$line(ROW_ADDS[row]));
         return extras;
     }
 
@@ -204,8 +184,7 @@ public final class StatsCultivationBonusMixin {
         if (row < 0 || row >= ATTR_ADDS.length) {
             return extras;
         }
-        cultivation$place(extras,
-                cultivation$line(ATTR_ADDS[row], NO_MULTIPLIES));
+        cultivation$place(extras, cultivation$line(ATTR_ADDS[row]));
         return extras;
     }
 
@@ -238,11 +217,9 @@ public final class StatsCultivationBonusMixin {
 
     /**
      * @param adds the aspects whose focus gain is an addition here
-     * @param multiplies the aspects whose live attribute multiplies
      * @return the joined cultivation line, or null when nothing applies
      */
-    private static Component cultivation$line(String[] adds,
-                                              String[] multiplies) {
+    private static Component cultivation$line(String[] adds) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) {
             return null;
@@ -260,15 +237,6 @@ public final class StatsCultivationBonusMixin {
             }
             cultivation$append(entries, ADD_KEY,
                     cultivation$value(gain), cultivation$label(aspect));
-        }
-        for (String aspect : multiplies) {
-            double factor = cultivation$factor(minecraft, aspect);
-            if (Math.abs(factor - 1.0D) < 1.0E-4D) {
-                continue;
-            }
-            cultivation$append(entries, MULTIPLY_KEY,
-                    String.format(Locale.ROOT, "%.2f", factor),
-                    cultivation$label(aspect));
         }
         if (entries.length() == 0) {
             return null;
@@ -309,27 +277,6 @@ public final class StatsCultivationBonusMixin {
             return String.valueOf(Math.round(gain));
         }
         return String.format(Locale.ROOT, "%.2f", gain);
-    }
-
-    /**
-     * @param minecraft the client
-     * @param aspect the aspect id
-     * @return the live attribute value behind that aspect (1.0 when
-     *     unregistered - the neutral multiplier)
-     */
-    private static double cultivation$factor(Minecraft minecraft,
-                                             String aspect) {
-        AspectCatalog.Aspect entry = AspectCatalog.get(aspect);
-        if (entry == null) {
-            return 1.0D;
-        }
-        Attribute attribute = ForgeRegistries.ATTRIBUTES.getValue(
-                new ResourceLocation(entry.attributeId()));
-        if (attribute == null || minecraft.player == null) {
-            return 1.0D;
-        }
-        AttributeInstance instance = minecraft.player.getAttribute(attribute);
-        return instance == null ? 1.0D : instance.getValue();
     }
 }
 //?}

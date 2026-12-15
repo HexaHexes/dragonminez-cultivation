@@ -10,28 +10,28 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.registries.ForgeRegistries;
-import org.bitwisemadness.dragonminezoverhaul.config.OverhaulConfig;
-import org.bitwisemadness.dragonminezoverhaul.growth.AttributeWrites;
-import org.bitwisemadness.dragonminezoverhaul.util.NoCapCurve;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.util.NoCapCurve;
 
 /**
- * The focus system's aspect vocabulary (cultivation#1's focus lists,
- * M2's aspect writers): every aspect id the picker offers maps to the
- * attribute that drives it in DMZ today, and every write runs through
- * overhaul's no-cap curve and write discipline (runtime API, one-way
- * layering).
+ * The focus system's aspect vocabulary (owner ruling: the focus
+ * re-homes to DMZ's six main stats plus the unified ki sub-stat):
+ * every aspect id the picker offers maps to the attribute that drives
+ * it in DMZ today, and every write runs through our no-cap curve and
+ * write discipline (one-way layering).
  *
- * <p>The regen aspects have no attribute of their own yet - the stat
- * rework will give them handles - so they ride the stat their formula
- * reads: vitality drives the hp5 and the resistance the sp5 stamina
- * line, energy the ki ep5. DMZ's main stats (vitality, resistance,
- * energy, ki power) are read from their base value only, so those
- * writes accumulate onto the base; every other aspect composes as an
- * additive modifier. An unknown or unregistered id logs once and pays
- * nothing (decision 9's log-and-skip).</p>
+ * <p>Physical aspects are STR, SKP, RES and VIT; energy aspects are
+ * PWR, ENE and KI EFFICIENCY - the additive discount layer the ki
+ * density/purity pair used to split across (density and purity aspects
+ * cease to exist). DMZ's main stats are read from their base value
+ * only, so those writes accumulate onto the base; ki efficiency
+ * composes as an additive modifier instead. An unknown or
+ * unregistered id logs once and pays nothing (decision 9's
+ * log-and-skip).</p>
  */
 public final class AspectCatalog {
 
@@ -44,61 +44,37 @@ public final class AspectCatalog {
 
     /** Every aspect id, in picker order (config keys follow this list). */
     public static final List<String> IDS = List.of(
-            "hp", "hp_regen", "stamina", "stamina_regen", "damage",
-            "defense", "speed", "ki", "ki_regen", "ki_damage",
-            "ki_density", "ki_purity");
+            "str", "skp", "res", "vit", "pwr", "ene", "ki_efficiency");
 
     private static final Map<String, Aspect> ASPECTS = Map.ofEntries(
-            Map.entry("hp",
-                    new Aspect("hp", "minecraft:generic.max_health", false)),
-            Map.entry("hp_regen",
-                    new Aspect("hp_regen", "dragonminez:vitality", true)),
-            Map.entry("stamina",
-                    new Aspect("stamina", "dragonminez:max_stamina", false)),
-            Map.entry("stamina_regen", new Aspect("stamina_regen",
-                    "dragonminez:resistance", true)),
-            Map.entry("damage", new Aspect("damage",
-                    "minecraft:generic.attack_damage", false)),
-            Map.entry("defense",
-                    new Aspect("defense", "dragonminez:defense", false)),
-            Map.entry("speed", new Aspect("speed",
-                    "minecraft:generic.movement_speed", false)),
-            Map.entry("ki",
-                    new Aspect("ki", "dragonminez:max_energy", false)),
-            Map.entry("ki_regen",
-                    new Aspect("ki_regen", "dragonminez:energy", true)),
-            Map.entry("ki_damage",
-                    new Aspect("ki_damage", "dragonminez:ki_power", true)),
-            Map.entry("ki_density", new Aspect("ki_density",
-                    "dragonminez_overhaul:ki_density", false)),
-            Map.entry("ki_purity", new Aspect("ki_purity",
-                    "dragonminez_overhaul:ki_purity", false)));
+            Map.entry("str",
+                    new Aspect("str", "dragonminez:strength", true)),
+            Map.entry("skp",
+                    new Aspect("skp", "dragonminez:strike_power", true)),
+            Map.entry("res",
+                    new Aspect("res", "dragonminez:resistance", true)),
+            Map.entry("vit",
+                    new Aspect("vit", "dragonminez:vitality", true)),
+            Map.entry("pwr",
+                    new Aspect("pwr", "dragonminez:ki_power", true)),
+            Map.entry("ene",
+                    new Aspect("ene", "dragonminez:energy", true)),
+            Map.entry("ki_efficiency", new Aspect("ki_efficiency",
+                    "dragonminez_cultivation:ki_efficiency", false)));
 
     private static final Map<Track, List<String>> TRACK_ASPECTS = Map.of(
-            Track.PHYSICAL, List.of("hp", "hp_regen", "stamina",
-                    "stamina_regen", "damage", "defense", "speed"),
-            Track.ENERGY, List.of("ki", "ki_regen", "ki_damage",
-                    "ki_density", "ki_purity"),
+            Track.PHYSICAL, List.of("str", "skp", "res", "vit"),
+            Track.ENERGY, List.of("pwr", "ene", "ki_efficiency"),
             Track.SPIRITUAL, List.of());
 
-    private static final Map<Track, List<String>> TRACK_GROUPS = Map.of(
-            Track.PHYSICAL, List.of("vitality", "stamina"),
-            Track.ENERGY, List.of("ki"),
-            Track.SPIRITUAL, List.of());
-
-    private static final Map<String, List<String>> GROUPS = Map.of(
-            "vitality", List.of("hp", "hp_regen"),
-            "stamina", List.of("stamina", "stamina_regen"),
-            "ki", List.of("ki", "ki_regen"));
-
-    /** Attribute ids already reported missing (log once). */
+    /** Aspect ids and attributes already reported (log once). */
     private static final Set<String> REPORTED = ConcurrentHashMap.newKeySet();
 
     private AspectCatalog() {
     }
 
     /**
-     * @param id the aspect id ({@code hp} ... {@code ki_purity})
+     * @param id the aspect id ({@code str} ... {@code ki_efficiency})
      * @return the aspect, or null for an unknown id
      */
     public static Aspect get(String id) {
@@ -114,20 +90,16 @@ public final class AspectCatalog {
     }
 
     /**
-     * @param track the cultivation track
-     * @return that track's group ids, in picker order
-     */
-    public static List<String> groupIds(Track track) {
-        return TRACK_GROUPS.getOrDefault(track, List.of());
-    }
-
-    /**
-     * @param groupId the group id ({@code vitality}, {@code stamina},
-     *     {@code ki})
-     * @return the group's member aspect ids (empty when unknown)
+     * Groups are gone (owner ruling: single aspects only) - the
+     * catalog answers every id with an empty list, so a stale
+     * {@code group:} save pays nothing and FocusWriters logs its
+     * unknown-group warning once.
+     *
+     * @param groupId the group id from a stored focus
+     * @return an empty list, always
      */
     public static List<String> group(String groupId) {
-        return groupId == null ? null : GROUPS.getOrDefault(groupId, List.of());
+        return List.of();
     }
 
     /**
@@ -141,25 +113,37 @@ public final class AspectCatalog {
      */
     public static boolean pay(Player player, String aspectId, double amount) {
         Aspect aspect = get(aspectId);
-        if (aspect == null || player == null || amount <= 0.0D) {
+        if (aspect == null) {
+            reportOnce("aspect:" + aspectId,
+                    "Unknown focus aspect '{}' - the payout is skipped"
+                            + " (repick the focus).", aspectId);
+            return false;
+        }
+        if (player == null || amount <= 0.0D) {
             return false;
         }
         Attribute attribute = ForgeRegistries.ATTRIBUTES.getValue(
                 new ResourceLocation(aspect.attributeId()));
         if (attribute == null) {
-            reportOnce(aspect.attributeId());
+            reportOnce(aspect.attributeId(),
+                    "Focus aspect attribute {} is not registered - the"
+                            + " payout is skipped until a datapack or a"
+                            + " later mod provides it.", aspect.attributeId());
             return false;
         }
         AttributeInstance instance = player.getAttribute(attribute);
         if (instance == null) {
-            reportOnce(aspect.attributeId());
+            reportOnce(aspect.attributeId(),
+                    "Focus aspect attribute {} is missing on this player"
+                            + " - the payout is skipped.",
+                    aspect.attributeId());
             return false;
         }
         double current = aspect.mainStat()
                 ? instance.getBaseValue() : instance.getValue();
         double delta = NoCapCurve.apply(amount, current,
-                OverhaulConfig.breakthroughCurveExponent(),
-                OverhaulConfig.breakthroughCurveKnee());
+                CultivationConfig.curveExponent(),
+                CultivationConfig.curveKnee());
         if (delta <= 0.0D) {
             return false;
         }
@@ -176,14 +160,13 @@ public final class AspectCatalog {
     }
 
     /**
-     * @param attributeId the missing attribute (log once per id)
+     * @param key the once-per-reason key
+     * @param message the log line
+     * @param args the message arguments
      */
-    private static void reportOnce(String attributeId) {
-        if (REPORTED.add(attributeId)) {
-            DragonMineZCultivation.LOGGER.warn(
-                    "Focus aspect attribute {} is not registered - the"
-                            + " payout is skipped until a datapack or a"
-                            + " later mod provides it.", attributeId);
+    private static void reportOnce(String key, String message, Object... args) {
+        if (REPORTED.add(key)) {
+            DragonMineZCultivation.LOGGER.warn(message, args);
         }
     }
 }

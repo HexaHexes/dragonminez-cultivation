@@ -92,7 +92,11 @@ import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiTerms;
 import com.mojang.serialization.JsonOps;
 import java.util.HashMap;
 import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraftforge.registries.ForgeRegistries;
+import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
+import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
+import org.bitwisemadness.dragonminezcultivation.growth.BreakthroughGains;
 
 /**
  * Smoke test (forge variant): proves the mod loads and the GameTest harness
@@ -860,10 +864,10 @@ public final class SmokeGameTests {
     }
 
     /**
-     * The cross-repo breakthrough seam (overhaul#1 WP3): a breakthrough
-     * calls BreakthroughGains through the runtime API, so max health must
-     * move - proving dragonminez_overhaul is on the GameTest graph, the
-     * ModList guard passed and the track id contract lines up.
+     * The breakthrough seam: a filled tier calls BreakthroughGains
+     * directly (cultivation's own since the focus re-home), so max
+     * health must move - proving the track id contract lines up and
+     * the gains land on a real holder.
      */
     @GameTest(template = "empty")
     public static void breakthrough_writes_attributes(GameTestHelper helper) {
@@ -879,10 +883,125 @@ public final class SmokeGameTests {
         }
         double gained = player.getAttribute(Attributes.MAX_HEALTH).getValue() - hpBefore;
         if (gained <= 0.0D) {
-            throw new IllegalStateException("overhaul's breakthrough gains must move"
-                    + " max health (gained " + gained + ") - is dragonminez_overhaul"
-                    + " on the GameTest graph and the track id physical?");
+            throw new IllegalStateException("our breakthrough gains must move"
+                    + " max health (gained " + gained + ") - is the track id"
+                    + " physical?");
         }
+        helper.succeed();
+    }
+
+    /**
+     * Breakthrough gains: a breakthrough writes the configured amounts
+     * as additive modifiers on the expected attributes, re-application
+     * accumulates into one modifier, and a second identical
+     * breakthrough yields less - the no-cap curve bites and never caps.
+     * The knobs are CultivationConfig's [breakthrough.*] section and
+     * its [growth.*] curve shape, read through their unloaded-config
+     * fallbacks.
+     */
+    @GameTest(template = "empty")
+    public static void breakthrough_gains_curve(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        double hpBefore = player.getAttribute(Attributes.MAX_HEALTH)
+                .getValue();
+        double armorBefore = player.getAttribute(Attributes.ARMOR)
+                .getValue();
+        double speedBefore = player.getAttribute(Attributes.MOVEMENT_SPEED)
+                .getValue();
+        double damageBefore = player.getAttribute(Attributes.ATTACK_DAMAGE)
+                .getValue();
+
+        BreakthroughGains.apply(player, "physical");
+        double hpFirst = player.getAttribute(Attributes.MAX_HEALTH)
+                .getValue() - hpBefore;
+        double armorFirst = player.getAttribute(Attributes.ARMOR)
+                .getValue() - armorBefore;
+        double speedFirst = player.getAttribute(Attributes.MOVEMENT_SPEED)
+                .getValue() - speedBefore;
+        double damageFirst = player.getAttribute(Attributes.ATTACK_DAMAGE)
+                .getValue() - damageBefore;
+        if (hpFirst <= 0.0D || armorFirst <= 0.0D
+                || speedFirst <= 0.0D || damageFirst <= 0.0D) {
+            throw new IllegalStateException("a physical breakthrough must"
+                    + " move all four configured attributes, got hp="
+                    + hpFirst + " armor=" + armorFirst + " speed="
+                    + speedFirst + " damage=" + damageFirst);
+        }
+
+        BreakthroughGains.apply(player, "physical");
+        double hpSecond = player.getAttribute(Attributes.MAX_HEALTH)
+                .getValue() - hpBefore - hpFirst;
+        double armorSecond = player.getAttribute(Attributes.ARMOR)
+                .getValue() - armorBefore - armorFirst;
+        if (hpSecond <= 0.0D || armorSecond <= 0.0D) {
+            throw new IllegalStateException("the second breakthrough must"
+                    + " still gain (no cap), got hp=" + hpSecond
+                    + " armor=" + armorSecond);
+        }
+        if (!(hpSecond < hpFirst) || !(armorSecond < armorFirst)) {
+            throw new IllegalStateException("the no-cap curve must bite:"
+                    + " first hp=" + hpFirst + " second=" + hpSecond
+                    + ", first armor=" + armorFirst + " second="
+                    + armorSecond);
+        }
+        double accumulated = AttributeWrites.gainAmount(
+                player.getAttribute(Attributes.MAX_HEALTH),
+                BreakthroughGains.SOURCE);
+        if (Math.abs(accumulated - (hpFirst + hpSecond)) > 1.0E-9D) {
+            throw new IllegalStateException("re-application must"
+                    + " accumulate into one modifier, got " + accumulated
+                    + " expected " + (hpFirst + hpSecond));
+        }
+
+        // The spiritual track writes no attribute: its gain IS the
+        // ladder advance (owner ruling) - everything spiritual reads
+        // realm and grade instead.
+        BreakthroughGains.apply(player, "spiritual");
+
+        // The energy track moves the PWR main stat's BASE (DMZ reads
+        // main stats base-only) plus the ki pool.
+        Attribute kiPower = ForgeRegistries.ATTRIBUTES.getValue(
+                new ResourceLocation("dragonminez", "ki_power"));
+        Attribute maxEnergy = ForgeRegistries.ATTRIBUTES.getValue(
+                new ResourceLocation("dragonminez", "max_energy"));
+        if (kiPower == null || maxEnergy == null) {
+            throw new IllegalStateException("DMZ registers ki_power and"
+                    + " max_energy on players");
+        }
+        AttributeInstance pwr = player.getAttribute(kiPower);
+        AttributeInstance pool = player.getAttribute(maxEnergy);
+        if (pwr == null || pool == null) {
+            throw new IllegalStateException("DMZ main stats must sit on"
+                    + " players");
+        }
+        double pwrBaseBefore = pwr.getBaseValue();
+        double poolBefore = pool.getValue();
+        BreakthroughGains.apply(player, "energy");
+        double pwrFirst = pwr.getBaseValue() - pwrBaseBefore;
+        if (pwrFirst <= 0.0D) {
+            throw new IllegalStateException("an energy breakthrough must"
+                    + " raise the PWR base, got " + pwrBaseBefore + " -> "
+                    + pwr.getBaseValue());
+        }
+        if (pool.getValue() <= poolBefore) {
+            throw new IllegalStateException("an energy breakthrough must"
+                    + " raise the ki pool");
+        }
+        // The main stat is no-cap too: a second breakthrough still
+        // grows it, and the curve bites (a smaller step than the first).
+        BreakthroughGains.apply(player, "energy");
+        double pwrSecond = pwr.getBaseValue() - pwrBaseBefore - pwrFirst;
+        if (pwrSecond <= 0.0D) {
+            throw new IllegalStateException("a second energy"
+                    + " breakthrough must still gain PWR (no cap), got "
+                    + pwrSecond);
+        }
+        if (!(pwrSecond < pwrFirst)) {
+            throw new IllegalStateException("the no-cap curve must bite"
+                    + " on PWR: first=" + pwrFirst + " second=" + pwrSecond);
+        }
+
+        BreakthroughGains.apply(player, "no_such_track");
         helper.succeed();
     }
 
@@ -926,7 +1045,7 @@ public final class SmokeGameTests {
         }
         if (!FocusOptions.known("research:pills")
                 || !FocusOptions.known("realm:spiritual")
-                || !FocusOptions.known("aspect:ki_density")
+                || !FocusOptions.known("aspect:ki_efficiency")
                 || FocusOptions.known("research:not_a_family")) {
             throw new IllegalStateException("the focus picker must validate against"
                     + " the loaded families and the plan's option lists");
@@ -966,9 +1085,9 @@ public final class SmokeGameTests {
             throw new IllegalStateException("the popup must name the realm"
                     + " focus Realm Breakthrough, got " + realmLabel);
         }
-        Component aspectLabel = FocusOptions.labelFor("aspect:hp");
+        Component aspectLabel = FocusOptions.labelFor("aspect:str");
         if (!(aspectLabel.getContents() instanceof TranslatableContents aspect)
-                || !"gui.dragonminez_cultivation.focus.aspect.hp"
+                || !"gui.dragonminez_cultivation.focus.aspect.str"
                         .equals(aspect.getKey())) {
             throw new IllegalStateException("the popup must name an aspect"
                     + " focus by its stat name, not a raw id, got "
@@ -984,10 +1103,11 @@ public final class SmokeGameTests {
 
     /**
      * M2 focus writers: an aspect pays onto its attribute (DMZ main
-     * stats accumulate on the base), a group splits across members,
-     * research banks a tier and stops at the spirit ceiling, general
-     * spreads across the track, an unfilled form focus refuses, and a
-     * realm focus moves the ladder at points-to-layers scale.
+     * stats accumulate on the base), ki efficiency grows the discount
+     * layer, a stale group focus refuses (groups are gone), research
+     * banks a tier and stops at the spirit ceiling, general spreads
+     * across the track, an unfilled form focus refuses, and a realm
+     * focus moves the ladder at points-to-layers scale.
      */
     @GameTest(template = "empty")
     public static void focus_writers_pay(GameTestHelper helper) {
@@ -997,50 +1117,73 @@ public final class SmokeGameTests {
                 .orElseThrow(() -> new IllegalStateException(
                         "CultivationData missing"));
 
-        // A plain-attribute aspect grows through the no-cap curve.
-        double hpBefore = player.getAttribute(Attributes.MAX_HEALTH).getValue();
+        // A main-stat aspect grows on its base (base-read in DMZ).
+        Attribute strength = ForgeRegistries.ATTRIBUTES.getValue(
+                new ResourceLocation("dragonminez", "strength"));
+        if (strength == null) {
+            throw new IllegalStateException("DMZ main stats must be registered");
+        }
+        double strBaseBefore = player.getAttribute(strength).getBaseValue();
         if (!FocusWriters.pay(player, data,
-                MeditationYield.parseFocus("aspect:hp"), 10.0D)) {
-            throw new IllegalStateException("the hp aspect must take the payout");
+                MeditationYield.parseFocus("aspect:str"), 10.0D)) {
+            throw new IllegalStateException("the str aspect must take the payout");
         }
-        if (player.getAttribute(Attributes.MAX_HEALTH).getValue() <= hpBefore) {
-            throw new IllegalStateException("the hp aspect must raise max health");
+        if (player.getAttribute(strength).getBaseValue() <= strBaseBefore) {
+            throw new IllegalStateException("the str aspect must raise its base");
         }
-        if (data.focusGain("hp") <= 0.0D) {
-            throw new IllegalStateException("the hp payout must be recorded on"
+        if (data.focusGain("str") <= 0.0D) {
+            throw new IllegalStateException("the str payout must be recorded on"
                     + " the path's focus gains");
         }
 
-        // A DMZ main stat is base-read: the ki_power BASE must move.
+        // PWR is base-read too: the ki_power BASE must move.
         Attribute kiPower = ForgeRegistries.ATTRIBUTES.getValue(
                 new ResourceLocation("dragonminez", "ki_power"));
-        Attribute vitality = ForgeRegistries.ATTRIBUTES.getValue(
-                new ResourceLocation("dragonminez", "vitality"));
-        if (kiPower == null || vitality == null) {
+        if (kiPower == null) {
             throw new IllegalStateException("DMZ main stats must be registered");
         }
         double pwrBaseBefore = player.getAttribute(kiPower).getBaseValue();
         if (!FocusWriters.pay(player, data,
-                MeditationYield.parseFocus("aspect:ki_damage"), 10.0D)) {
-            throw new IllegalStateException("the ki damage aspect must pay");
+                MeditationYield.parseFocus("aspect:pwr"), 10.0D)) {
+            throw new IllegalStateException("the pwr aspect must pay");
         }
         if (player.getAttribute(kiPower).getBaseValue() <= pwrBaseBefore) {
             throw new IllegalStateException(
                     "main-stat aspects accumulate on the base");
         }
 
-        // A group splits: hp grows again and the vitality base too.
-        double hpMid = player.getAttribute(Attributes.MAX_HEALTH).getValue();
-        double vitBaseBefore = player.getAttribute(vitality).getBaseValue();
-        if (!FocusWriters.pay(player, data,
-                MeditationYield.parseFocus("group:vitality"), 10.0D)) {
-            throw new IllegalStateException("the vitality group must pay");
-        }
-        if (player.getAttribute(Attributes.MAX_HEALTH).getValue() <= hpMid
-                || player.getAttribute(vitality).getBaseValue()
-                <= vitBaseBefore) {
+        // The unified ki sub-stat is an additive discount layer: the
+        // mock player carries it through the same attribute-modification
+        // event DMZ's main stats ride, and the payout grows it.
+        Attribute kiEfficiency = ForgeRegistries.ATTRIBUTES.getValue(
+                new ResourceLocation("dragonminez_cultivation",
+                        "ki_efficiency"));
+        if (kiEfficiency == null
+                || CultivationAttributes.KI_EFFICIENCY.get() != kiEfficiency) {
             throw new IllegalStateException(
-                    "a group splits across both members");
+                    "ki_efficiency must be registered under our namespace");
+        }
+        AttributeInstance efficiency = player.getAttribute(kiEfficiency);
+        if (efficiency == null) {
+            throw new IllegalStateException("ki_efficiency must sit on players");
+        }
+        double effBefore = efficiency.getValue();
+        if (!FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("aspect:ki_efficiency"), 10.0D)) {
+            throw new IllegalStateException(
+                    "the ki efficiency aspect must take the payout");
+        }
+        if (efficiency.getValue() <= effBefore) {
+            throw new IllegalStateException(
+                    "the ki efficiency payout must grow the divisor");
+        }
+
+        // A group focus pays nothing now (owner ruling: groups are
+        // gone) - the log line documents the removal for stale saves.
+        if (FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("group:vitality"), 10.0D)) {
+            throw new IllegalStateException(
+                    "a stale group focus must refuse to pay");
         }
 
         // Research: a fresh spirit (tier 0) caps at one tier; ten
@@ -1059,19 +1202,14 @@ public final class SmokeGameTests {
                     "the spirit ceiling must hold the second payout");
         }
 
-        // General spreads across the track: the stamina pool moves.
-        Attribute maxStamina = ForgeRegistries.ATTRIBUTES.getValue(
-                new ResourceLocation("dragonminez", "max_stamina"));
-        if (maxStamina == null) {
-            throw new IllegalStateException("max_stamina must be registered");
-        }
-        double stmBefore = player.getAttribute(maxStamina).getValue();
+        // General spreads across the track: the strength base moves.
+        double strMid = player.getAttribute(strength).getBaseValue();
         if (!FocusWriters.pay(player, data,
                 MeditationYield.parseFocus("general:physical"), 10.0D)) {
             throw new IllegalStateException("a general focus must spread");
         }
-        if (player.getAttribute(maxStamina).getValue() <= stmBefore) {
-            throw new IllegalStateException("the spread must reach stamina");
+        if (player.getAttribute(strength).getBaseValue() <= strMid) {
+            throw new IllegalStateException("the spread must reach strength");
         }
 
         // No current form: the form focus refuses instead of guessing.

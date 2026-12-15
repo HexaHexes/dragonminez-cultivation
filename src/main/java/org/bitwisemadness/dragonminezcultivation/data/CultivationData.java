@@ -18,16 +18,15 @@ import net.minecraftforge.common.capabilities.RegisterCapabilitiesEvent;
 import net.minecraftforge.common.util.LazyOptional;
 import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.fml.ModList;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.growth.BreakthroughGains;
 import org.bitwisemadness.dragonminezcultivation.progression.EntryProgress;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionManager;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Tier;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
-import org.bitwisemadness.dragonminezoverhaul.growth.BreakthroughGains;
 
 /**
  * Per-player cultivation state: realm tier and fractional layer progress
@@ -36,9 +35,10 @@ import org.bitwisemadness.dragonminezoverhaul.growth.BreakthroughGains;
  * <p>Attached as a capability (the DMZ StatsCapability pattern, our own
  * namespace). Progress math is config-driven (tunability rule): gains are
  * scaled by the rate multiplier, clamp at the current tier's layers, and
- * wait at the ceiling until a breakthrough advances the tier. Breakthrough
- * is a pure state advance here - attribute gains ride the stat surface in
- * dragonminez-overhaul (decision 10).</p>
+ * wait at the ceiling until a breakthrough advances the tier. A
+ * breakthrough also pays our configured attribute gains (see
+ * {@link BreakthroughGains}) - they are cultivation's own, no other mod
+ * sits in between.</p>
  */
 public final class CultivationData {
 
@@ -181,7 +181,7 @@ public final class CultivationData {
     }
 
     /**
-     * @param aspectId the aspect id ({@code hp} ...)
+     * @param aspectId the aspect id ({@code str} ... {@code ki_efficiency})
      * @return the accumulated focus gain for that aspect (0 when the
      *     path has never paid it out)
      */
@@ -437,10 +437,9 @@ public final class CultivationData {
 
     /**
      * Advances one tier, resets layer progress, and - when a real holder
-     * is present - pays overhaul's configured breakthrough gains onto
-     * their attributes through the cross-repo runtime API (overhaul#1
-     * WP3; decision 10 - API use only, guarded so cultivation runs fine
-     * without dragonminez_overhaul installed).
+     * is present - pays our configured breakthrough gains onto their
+     * attributes ({@link BreakthroughGains}: the no-cap curve plus the
+     * additive-modifier discipline).
      *
      * @param holder the player breaking through; {@code null} for
      *     detached state (client sync copies) - gains need a holder
@@ -455,23 +454,9 @@ public final class CultivationData {
         progress[track.ordinal()] = 0.0D;
         dirty = true;
         if (holder != null && CultivationConfig.enabled()) {
-            applyOverhaulGains(holder, track);
-        }
-        return true;
-    }
-
-    /**
-     * Isolated so the overhaul class is only ever resolved when this
-     * method actually executes the call: the {@link ModList} guard keeps
-     * a cultivation-only install free of NoClassDefFoundError.
-     *
-     * @param holder the breakthrough's holder
-     * @param track the track that advanced
-     */
-    private static void applyOverhaulGains(LivingEntity holder, Track track) {
-        if (ModList.get().isLoaded("dragonminez_overhaul")) {
             BreakthroughGains.apply(holder, track.id());
         }
+        return true;
     }
 
     /**

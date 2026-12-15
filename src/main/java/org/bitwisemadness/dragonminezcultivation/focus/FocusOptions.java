@@ -4,6 +4,7 @@ package org.bitwisemadness.dragonminezcultivation.focus;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.network.chat.Component;
+import net.minecraftforge.fml.ModList;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyManager;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
@@ -19,13 +20,14 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * everything and universal-infusion entries are gone (owner rulings:
  * remove HP/STM/Ki + Regen, remove "cultivate everything").
  *
- * <p>The aspect ids mirror the plan's lists (they are DMZ's stat
- * vocabulary, not our content); the spirit list reads the loaded
- * alchemy families so a datapack's families are pickable without code
- * changes. Every kind goes through {@link FocusWriters} - group and
- * general writers stay for ids an older pick may carry, they are
- * simply no longer offered here, and the held item still waits on
- * M4.</p>
+ * <p>The aspect ids mirror DMZ's stat vocabulary (not our content) -
+ * six main stats plus the unified ki sub-stat, with SKP shown as SPD
+ * while dragonminez-overhaul is loaded; the spirit list reads the
+ * loaded alchemy families so a datapack's families are pickable
+ * without code changes. Every kind goes through {@link FocusWriters} -
+ * the general writer stays for ids an older pick may carry, while a
+ * stale group id now pays nothing (groups are gone), and the held item
+ * still waits on M4.</p>
  */
 public final class FocusOptions {
 
@@ -102,7 +104,7 @@ public final class FocusOptions {
      * The picker's own label for a stored focus id - how the sit popup
      * and the meditation slot must state the focus (owner ruling: the
      * popup names the focus in words, never a raw id like
-     * {@code hp}): the realm option reads "Realm Breakthrough", an
+     * {@code str}): the realm option reads "Realm Breakthrough", an
      * aspect its stat name, a research focus its family. Ids outside
      * the current vocabulary (a stale group, a family a pack deleted)
      * fall back to the plain formatter, so a missing key never shows
@@ -117,9 +119,8 @@ public final class FocusOptions {
             case REALM -> "gui.dragonminez_cultivation.focus."
                     + "realm_breakthrough";
             case ASPECT -> AspectCatalog.get(focus.target()) == null ? null
-                    : "gui.dragonminez_cultivation.focus.aspect."
-                    + focus.target();
-            case GROUP -> groupKey(focus.target());
+                    : aspectLabelKey(focus.target());
+            case GROUP -> null;
             case GENERAL -> "gui.dragonminez_cultivation.focus.general";
             case RESEARCH -> AlchemyManager.INSTANCE.family(
                     focus.target() == null ? "" : focus.target()).isPresent()
@@ -135,23 +136,25 @@ public final class FocusOptions {
     }
 
     /**
-     * @param target the group id from a stored focus
-     * @return that group's lang key, or null when no such group ships
-     *     (the catalog answers an unknown id with an empty list)
+     * The picker's label key for one aspect: SKP reads as SPD while
+     * dragonminez-overhaul is loaded (owner ruling - its stat rework
+     * renames strike power in place), every other aspect states its
+     * own id, ki efficiency included.
+     *
+     * @param id the aspect id
+     * @return the lang key for that aspect's display label
      */
-    private static String groupKey(String target) {
-        List<String> members = AspectCatalog.group(target);
-        if (members == null || members.isEmpty()) {
-            return null;
-        }
-        return "gui.dragonminez_cultivation.focus.group." + target;
+    private static String aspectLabelKey(String id) {
+        String key = "skp".equals(id)
+                && ModList.get().isLoaded("dragonminez_overhaul")
+                ? "spd" : id;
+        return "gui.dragonminez_cultivation.focus.aspect." + key;
     }
 
     private static List<Option> aspects(List<String> ids) {
         List<Option> options = new ArrayList<>();
         for (String id : ids) {
-            options.add(new Option("aspect:" + id,
-                    "gui.dragonminez_cultivation.focus.aspect." + id));
+            options.add(new Option("aspect:" + id, aspectLabelKey(id)));
         }
         return options;
     }

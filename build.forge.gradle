@@ -129,19 +129,6 @@ repositories {
         url = 'https://cursemaven.com'
         content { includeGroup 'curse.maven' }
     }
-    // GitHub Packages - dragonminez-overhaul's published artifact: the
-    // cross-repo runtime API (decision 10 - API use only, no source
-    // sharing across the GPL line). CI steps carry PACKAGE_READ_TOKEN;
-    // locally the gpr.* properties in ~/.gradle/gradle.properties apply.
-    maven {
-        name = 'OverhaulGitHubPackages'
-        url = uri('https://maven.pkg.github.com/HexaHexes/dragonminez-overhaul')
-        content { includeGroup 'org.bitwisemadness.dragonminezoverhaul' }
-        credentials {
-            username = System.getenv('GITHUB_ACTOR') ?: project.findProperty('gpr.user')
-            password = System.getenv('PACKAGE_READ_TOKEN') ?: System.getenv('GITHUB_TOKEN') ?: project.findProperty('gpr.key')
-        }
-    }
 }
 
 dependencies {
@@ -179,17 +166,6 @@ dependencies {
     // Sparking joins the GameTest graph with M2a: its payout mixins and
     // our redirect apply against the real engine, headless.
     modRuntimeOnly 'curse.maven:dmzsparking-1663613:9657085'
-
-    // The breakthrough-gains API (overhaul#1 WP3): compiled against,
-    // never shipped. The pin is deliberate (bump it when the API
-    // changes); the runtime guard in CultivationData keeps cultivation
-    // working when dragonminez_overhaul is absent. GAV shape is the
-    // template#126 one: <mod_id> : <loader>-<mc>-<version>.
-    def overhaulApi = 'org.bitwisemadness.dragonminezoverhaul:dragonminez_overhaul:forge-1.20.1-1.0.0-alpha.26'
-    modCompileOnly overhaulApi
-    // GameTest graph: the integration gametest proves a breakthrough
-    // moves attributes through the API with both mods loaded.
-    modRuntimeOnly overhaulApi
 }
 
 test {
@@ -200,7 +176,7 @@ test {
 // signal. Keep expectedTests in sync with the @GameTest methods in the forge
 // variant of SmokeGameTests.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-    def expectedTests = 18
+    def expectedTests = 19
     doFirst {
         // 1.20.1's GameTest runner resolves template="empty" from
         // run/gameteststructures (1.21.1 falls back to a built-in), so the

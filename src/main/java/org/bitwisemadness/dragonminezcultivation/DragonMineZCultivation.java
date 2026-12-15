@@ -10,6 +10,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyReload;
+import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.datagen.AlchemyProvider;
@@ -64,6 +65,8 @@ public final class DragonMineZCultivation {
     *///?} elif forge {
     public DragonMineZCultivation() {
         CultivationConfig.register();
+        CultivationAttributes.register(
+                FMLJavaModLoadingContext.get().getModEventBus());
         CultivationNetwork.register();
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(CultivationData::onRegisterCapabilities);
