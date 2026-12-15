@@ -13,9 +13,11 @@ import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyReload;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.datagen.AlchemyProvider;
+import org.bitwisemadness.dragonminezcultivation.datagen.FengShuiProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.ProgressionProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RealmLadderProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.TrickleProvider;
+import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiReload;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionReload;
 import org.bitwisemadness.dragonminezcultivation.progression.SkillUsageHandler;
 import org.bitwisemadness.dragonminezcultivation.creation.CreationReload;
@@ -73,6 +75,8 @@ public final class DragonMineZCultivation {
                 .addListener(ProgressionProvider::onGatherData);
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(TrickleProvider::onGatherData);
+        FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(FengShuiProvider::onGatherData);
         MinecraftForge.EVENT_BUS.addGenericListener(
                 Entity.class, CultivationData::onAttachCapabilities);
         MinecraftForge.EVENT_BUS.addListener(CultivationData::onPlayerClone);
@@ -80,6 +84,7 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(AlchemyReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(ProgressionReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(TrickleReload::onAddReloadListener);
+        MinecraftForge.EVENT_BUS.addListener(FengShuiReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onDamageDealt);
         MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onDamageMitigated);
         MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onBlockBreak);

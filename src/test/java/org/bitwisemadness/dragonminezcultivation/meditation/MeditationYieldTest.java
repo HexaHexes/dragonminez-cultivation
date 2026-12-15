@@ -42,17 +42,41 @@ class MeditationYieldTest {
     @Test
     void composeMultipliesEveryTermAndCollapsesOnZeroBase() {
         assertEquals(20.0D,
-                MeditationYield.compose(2.0D, 4, 2.0D, 1.5D, 2.0D), EPSILON,
+                MeditationYield.compose(2.0D, 4, 2.0D, 1.5D, 2.0D, 1.0D),
+                EPSILON,
                 "base x stage 2.0 x (1 + group 1.5) x place 2.0 must be 20");
         assertEquals(0.0D,
-                MeditationYield.compose(0.0D, 4, 2.0D, 1.0D, 1.0D), EPSILON,
+                MeditationYield.compose(0.0D, 4, 2.0D, 1.0D, 1.0D, 1.0D),
+                EPSILON,
                 "a zero base disables the stream");
         assertEquals(1.0D,
-                MeditationYield.compose(1.0D, 0, 2.0D, -1.0D, 1.0D), EPSILON,
+                MeditationYield.compose(1.0D, 0, 2.0D, -1.0D, 1.0D, 1.0D),
+                EPSILON,
                 "a negative group bonus floors at no bonus (Sparking's max(0, g))");
         assertEquals(0.05D,
-                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D), EPSILON,
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D, 1.0D),
+                EPSILON,
                 "a solo sit at Calm with no place pays the base exactly");
+    }
+
+    @Test
+    void composeFoldsInTheFengShuiScore() {
+        assertEquals(0.10D,
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D, 2.0D),
+                EPSILON,
+                "a perfect feng-shui score doubles the neutral site's yield");
+        assertEquals(0.05D,
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D, 1.0D),
+                EPSILON,
+                "a neutral site (exactly 1.0) must change nothing");
+        assertEquals(0.0D,
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D, 0.0D),
+                EPSILON,
+                "a clamped-to-zero site factor collapses the cycle");
+        assertEquals(0.0D,
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D, -1.0D),
+                EPSILON,
+                "a negative site factor floors at no yield (max(0, site))");
     }
 
     @Test
