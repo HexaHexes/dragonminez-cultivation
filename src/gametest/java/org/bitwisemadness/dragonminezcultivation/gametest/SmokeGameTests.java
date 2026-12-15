@@ -35,6 +35,7 @@ import com.dragonminez.common.stats.StatsCapability;
 import com.dragonminez.common.stats.StatsData;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import java.util.Map;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -78,6 +79,7 @@ import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyManager;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusWriters;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
+import org.bitwisemadness.dragonminezcultivation.trickle.TrickleManager;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraftforge.registries.ForgeRegistries;
 
@@ -1031,6 +1033,64 @@ public final class SmokeGameTests {
             throw new IllegalStateException("one hundred points must be one"
                     + " layer, got " + (data.layerProgress(Track.ENERGY)
                     - progressBefore));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The world-trickle table (decision 2): a row pays its tracks at
+     * its rate, a file that parses but fails keeps its last good row,
+     * and a removed file silences its source - datapackable,
+     * log-and-skip, removal-aware (decision 9).
+     */
+    @GameTest(template = "empty")
+    public static void trickle_table_pays(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "CultivationData missing"));
+        ResourceLocation id = new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "combat");
+        try {
+            JsonObject row = new JsonObject();
+            row.addProperty("id", "combat");
+            JsonArray tracks = new JsonArray();
+            tracks.add("physical");
+            row.add("tracks", tracks);
+            row.addProperty("rate", 5.0D);
+            TrickleManager.INSTANCE.apply(Map.of(id, row));
+
+            double before = data.layerProgress(Track.PHYSICAL);
+            TrickleManager.INSTANCE.pay(player, "combat", 10.0D);
+            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before - 0.5D)
+                    > 1.0E-9D) {
+                throw new IllegalStateException("a row must pay rate x units"
+                        + " / 100 layers, got "
+                        + (data.layerProgress(Track.PHYSICAL) - before));
+            }
+
+            // A file that parses but fails keeps its last good row.
+            TrickleManager.INSTANCE.apply(
+                    Map.of(id, new JsonPrimitive("broken")));
+            TrickleManager.INSTANCE.pay(player, "combat", 10.0D);
+            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before - 1.0D)
+                    > 1.0E-9D) {
+                throw new IllegalStateException("a broken file must keep the"
+                        + " last good row paying");
+            }
+
+            // A removed file silences its source; unknown sources never pay.
+            TrickleManager.INSTANCE.apply(Map.of());
+            TrickleManager.INSTANCE.pay(player, "combat", 10.0D);
+            TrickleManager.INSTANCE.pay(player, "mining", 10.0D);
+            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before - 1.0D)
+                    > 1.0E-9D) {
+                throw new IllegalStateException("a removed source must pay"
+                        + " nothing");
+            }
+        } finally {
+            TrickleManager.INSTANCE.clear();
         }
         helper.succeed();
     }

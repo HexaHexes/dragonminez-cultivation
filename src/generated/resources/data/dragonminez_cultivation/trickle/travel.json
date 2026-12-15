@@ -1,0 +1,9 @@
+{
+  "id": "travel",
+  "rate": 5.0E-4,
+  "tracks": [
+    "physical",
+    "energy",
+    "spiritual"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "id": "mining",
+  "rate": 0.005,
+  "tracks": [
+    "physical"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "quest",
+  "rate": 5.0,
+  "tracks": [
+    "physical",
+    "energy",
+    "spiritual"
+  ]
+}
