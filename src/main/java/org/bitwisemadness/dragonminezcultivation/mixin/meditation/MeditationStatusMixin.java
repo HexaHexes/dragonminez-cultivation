@@ -9,7 +9,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.TickEvent;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
-import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
+import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -201,21 +201,22 @@ public final class MeditationStatusMixin {
     }
 
     /**
-     * The sit's focus as a short label, through the shared formatter.
+     * The sit's focus, stated the way the picker names it (owner
+     * ruling: the popup names the focus in words, never a raw id).
      *
      * @return the focus label (empty without a stashed player)
      */
-    private static String cultivation$focusLabel() {
+    private static Component cultivation$focusLabel() {
         ServerPlayer player = cultivation$currentPlayer;
         if (player == null) {
-            return "";
+            return Component.literal("");
         }
         CultivationData data = player.getCapability(CultivationData.INSTANCE)
                 .resolve().orElse(null);
         if (data == null) {
-            return "";
+            return Component.literal("");
         }
-        return MeditationYield.focusLabel(data.focus());
+        return FocusOptions.labelFor(data.focus());
     }
 }
 //?}
