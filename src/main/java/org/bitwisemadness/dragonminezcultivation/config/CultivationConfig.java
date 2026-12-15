@@ -34,6 +34,13 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue SKILL_XP_PER_USE;
     private static final ForgeConfigSpec.DoubleValue MEDITATION_BASE_YIELD;
     private static final ForgeConfigSpec.DoubleValue MEDITATION_TOP_FACTOR;
+    private static final ForgeConfigSpec.BooleanValue FENGSHUI_ENABLED;
+    private static final ForgeConfigSpec.IntValue FENGSHUI_RADIUS;
+    private static final ForgeConfigSpec.IntValue
+            FENGSHUI_RESCAN_INTERVAL_TICKS;
+    private static final ForgeConfigSpec.DoubleValue FENGSHUI_MIN_SCORE;
+    private static final ForgeConfigSpec.DoubleValue FENGSHUI_MAX_SCORE;
+    private static final ForgeConfigSpec.DoubleValue FENGSHUI_SCORE_MULTIPLIER;
     private static final ForgeConfigSpec.BooleanValue TRICKLE_ENABLED;
     private static final ForgeConfigSpec.DoubleValue TRICKLE_RATE_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue FOCUS_RESEARCH_COST;
@@ -95,7 +102,8 @@ public final class CultivationConfig {
 
         builder.comment("Meditation payout (M2a): Sparking's TP and form-mastery",
                 "payouts are redirected into focus-directed cultivation progress;",
-                "yield = base x stage factor x place factor x group bonus.",
+                "yield = base x stage x (1 + group) x place x fengShui - the last",
+                "term is the sit's surroundings score (the fengshui section below).",
                 "With general.enabled=false the redirect stands down and Sparking",
                 "pays its stock rewards again (the supported rollback).").push("meditation");
         MEDITATION_BASE_YIELD = builder
@@ -107,6 +115,37 @@ public final class CultivationConfig {
                         "factor climbs linearly from 1.0 at Calm (Sparking's",
                         "factor() shape, our number).")
                 .defineInRange("topFactor", 2.0D, 1.0D, 100.0D);
+        builder.pop();
+
+        builder.comment("Meditation site factor (cultivation#1 M2): the sit's",
+                "surroundings are scored - five-element balance, backing, view,",
+                "water, sky and daylight - with the weights in",
+                "data/<ns>/fengshui/*.json and the structure in this section.",
+                "Neutral spot = exactly 1.0; the score multiplies the yield.",
+                "Formation arrays (future) reuse the same pure scorer.").push("fengshui");
+        FENGSHUI_ENABLED = builder
+                .comment("Master switch: off keeps the site factor at exactly",
+                        "1.0 and skips the surroundings scan entirely.")
+                .define("enabled", true);
+        FENGSHUI_RADIUS = builder
+                .comment("Cube radius of the block scan around the sitter",
+                        "(2r+1 cubed reads per rescan; 4 = 729).")
+                .defineInRange("radius", 4, 1, 8);
+        FENGSHUI_RESCAN_INTERVAL_TICKS = builder
+                .comment("Ticks before a sitter's score is rescanned (100 =",
+                        "one meditation cycle; the scan never runs per tick).")
+                .defineInRange("rescanIntervalTicks", 100, 1, 12000);
+        FENGSHUI_MIN_SCORE = builder
+                .comment("Clamp floor for the composed score.")
+                .defineInRange("minScore", 0.25D, 0.0D, 10.0D);
+        FENGSHUI_MAX_SCORE = builder
+                .comment("Clamp ceiling for the composed score.")
+                .defineInRange("maxScore", 2.5D, 0.25D, 100.0D);
+        FENGSHUI_SCORE_MULTIPLIER = builder
+                .comment("Scales the feng-shui terms before the clamp; 1.0",
+                        "ships the datapack weights as written (a neutral",
+                        "spot stays exactly 1.0 at any setting).")
+                .defineInRange("scoreMultiplier", 1.0D, 0.0D, 100.0D);
         builder.pop();
 
         builder.comment("World trickle (decision 2): combat, mining,",
@@ -282,6 +321,63 @@ public final class CultivationConfig {
             return 2.0D;
         }
         return MEDITATION_TOP_FACTOR.get();
+    }
+
+    /**
+     * @return whether the feng-shui site factor runs
+     */
+    public static boolean fengshuiEnabled() {
+        return !SPEC.isLoaded() || FENGSHUI_ENABLED.get();
+    }
+
+    /**
+     * @return the cube radius of the surroundings scan
+     */
+    public static int fengshuiRadius() {
+        if (!SPEC.isLoaded()) {
+            return 4;
+        }
+        return FENGSHUI_RADIUS.get();
+    }
+
+    /**
+     * @return ticks between score rescans for one sitter
+     */
+    public static int fengshuiRescanIntervalTicks() {
+        if (!SPEC.isLoaded()) {
+            return 100;
+        }
+        return FENGSHUI_RESCAN_INTERVAL_TICKS.get();
+    }
+
+    /**
+     * @return the clamp floor of the composed site score
+     */
+    public static double fengshuiMinScore() {
+        if (!SPEC.isLoaded()) {
+            return 0.25D;
+        }
+        return FENGSHUI_MIN_SCORE.get();
+    }
+
+    /**
+     * @return the clamp ceiling of the composed site score
+     */
+    public static double fengshuiMaxScore() {
+        if (!SPEC.isLoaded()) {
+            return 2.5D;
+        }
+        return FENGSHUI_MAX_SCORE.get();
+    }
+
+    /**
+     * @return the multiplier on the feng-shui terms
+     */
+    public static double fengshuiScoreMultiplier() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return FENGSHUI_SCORE_MULTIPLIER.get();
     }
 
     /**

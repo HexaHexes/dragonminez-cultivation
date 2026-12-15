@@ -7,9 +7,9 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
 /**
  * The meditation payout's pure math and focus vocabulary (cultivation#6,
  * M2a): the yield composition {@code base x stage factor x place factor x
- * group bonus} and the focus id parser that decides where a sit's progress
- * lands. No Minecraft or Sparking types - the unit suite grades this
- * directly.
+ * group bonus x feng-shui score} and the focus id parser that decides
+ * where a sit's progress lands. No Minecraft or Sparking types - the
+ * unit suite grades this directly.
  *
  * <p>The stage-factor shape mirrors Sparking's {@code factor()} (linear
  * from 1.0 at Calm to the top factor at Transcendent) per #6's division of
@@ -67,29 +67,34 @@ public final class MeditationYield {
     }
 
     /**
-     * The per-cycle yield: {@code base x stage factor x (1 + group bonus)
-     * x place factor}. Sparking's group value is a fractional bonus (0 for
-     * a solo sit, +0.5 for a half-group) applied as {@code 1 + bonus} -
-     * the same shape its own {@code points()} uses - and the place factor
-     * is already a {@code >= 1.0} multiplier. Non-positive base collapses
-     * to zero (a knob at 0 disables the stream without touching the
-     * redirect).
+     * The per-cycle yield: {@code base x stage factor x (1 + group
+     * bonus) x place factor x feng-shui score}. Sparking's group value
+     * is a fractional bonus (0 for a solo sit, +0.5 for a half-group)
+     * applied as {@code 1 + bonus} - the same shape its own
+     * {@code points()} uses - and the place factor is already a
+     * {@code >= 1.0} multiplier. The feng-shui score is the site's
+     * surroundings score (cultivation#1 M2; exactly 1.0 for a neutral
+     * spot). Non-positive base collapses to zero (a knob at 0
+     * disables the stream without touching the redirect).
      *
      * @param base the configured base yield per cycle
      * @param stage the session stage
      * @param topFactor the Transcendent-stage multiplier
      * @param groupBonus Sparking's group bonus fraction (0 when solo)
      * @param placeFactor Sparking's named-place multiplier (1.0 for none)
+     * @param fengShui the site's feng-shui score (1.0 when neutral)
      * @return the cultivation progress this cycle pays
      */
     public static double compose(double base, int stage, double topFactor,
-                                 double groupBonus, double placeFactor) {
+                                 double groupBonus, double placeFactor,
+                                 double fengShui) {
         if (base <= 0.0D) {
             return 0.0D;
         }
         double group = 1.0D + Math.max(0.0D, groupBonus);
         return base * stageFactor(stage, topFactor)
-                * group * Math.max(0.0D, placeFactor);
+                * group * Math.max(0.0D, placeFactor)
+                * Math.max(0.0D, fengShui);
     }
 
     /**

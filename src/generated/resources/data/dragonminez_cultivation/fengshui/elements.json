@@ -1,0 +1,66 @@
+{
+  "elements": {
+    "earth": {
+      "blocks": [
+        "#minecraft:dirt",
+        "#minecraft:stone",
+        "#minecraft:sand",
+        "#minecraft:terracotta",
+        "#minecraft:gravel",
+        "minecraft:mud",
+        "minecraft:clay"
+      ],
+      "cap": 0.2,
+      "weight": 0.02
+    },
+    "fire": {
+      "blocks": [
+        "minecraft:magma_block",
+        "minecraft:campfire",
+        "minecraft:fire",
+        "minecraft:lava",
+        "minecraft:glowstone",
+        "minecraft:shroomlight",
+        "minecraft:torch",
+        "minecraft:lantern"
+      ],
+      "cap": 0.2,
+      "weight": 0.02
+    },
+    "metal": {
+      "blocks": [
+        "minecraft:iron_block",
+        "minecraft:gold_block",
+        "minecraft:copper_block",
+        "minecraft:raw_iron_block",
+        "minecraft:raw_gold_block",
+        "minecraft:raw_copper_block",
+        "minecraft:iron_bars"
+      ],
+      "cap": 0.2,
+      "weight": 0.02
+    },
+    "water": {
+      "blocks": [
+        "minecraft:water",
+        "minecraft:flowing_water",
+        "minecraft:ice",
+        "minecraft:packed_ice",
+        "minecraft:blue_ice"
+      ],
+      "cap": 0.2,
+      "weight": 0.02
+    },
+    "wood": {
+      "blocks": [
+        "#minecraft:logs",
+        "#minecraft:planks",
+        "#minecraft:bamboo_blocks"
+      ],
+      "cap": 0.2,
+      "weight": 0.02
+    }
+  },
+  "minCount": 3,
+  "monocultureFactor": 0.5
+}

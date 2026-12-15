@@ -34,9 +34,11 @@ package org.bitwisemadness.dragonminezcultivation.gametest;
 import com.dragonminez.common.stats.StatsCapability;
 import com.dragonminez.common.stats.StatsData;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.util.Map;
+import java.util.Optional;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -82,6 +84,13 @@ import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusWriters;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleManager;
+import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiCodec;
+import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiElements;
+import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiManager;
+import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiSite;
+import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiTerms;
+import com.mojang.serialization.JsonOps;
+import java.util.HashMap;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraftforge.registries.ForgeRegistries;
 
@@ -1143,6 +1152,137 @@ public final class SmokeGameTests {
             TrickleManager.INSTANCE.clear();
         }
         helper.succeed();
+    }
+
+    /**
+     * The site factor (cultivation#1 M2): the shipped feng-shui rows
+     * load through decision 9's discipline (a broken elements file
+     * keeps its last good row, removed files drop their rows), and
+     * the reader scores a bare open spot lowest, an arranged
+     * five-element ring above it, and a back-to-wall + water-front
+     * grotto highest (relative ordering only - skylight may lag the
+     * placements).
+     */
+    @GameTest(template = "empty")
+    public static void fengshui_site_scores(GameTestHelper helper) {
+        helper.setDayTime(1000);
+        helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
+        ServerPlayer player = new FakePlayer(helper.getLevel(),
+                new GameProfile(UUID.randomUUID(), "fengshui-test"));
+        BlockPos feet = helper.absolutePos(new BlockPos(0, 1, 0));
+        player.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+        // Facing east (+X): the wall goes behind (-X), water in front.
+        player.setYRot(270.0F);
+
+        Optional<FengShuiElements> shippedElements =
+                FengShuiManager.INSTANCE.elements();
+        Optional<FengShuiTerms> shippedTerms =
+                FengShuiManager.INSTANCE.terms();
+        try {
+            if (shippedElements.isEmpty() || shippedTerms.isEmpty()) {
+                throw new IllegalStateException("the shipped fengshui"
+                        + " rows must load from src/generated/resources");
+            }
+
+            // A bare, open, daylit spot scores the lowest...
+            double bare = FengShuiSite.scan(player);
+
+            // ...an arranged five-element ring (back/side arc only, so
+            // the form terms stay identical) ranks above it...
+            helper.setBlock(new BlockPos(0, 1, -1), Blocks.OAK_LOG);
+            helper.setBlock(new BlockPos(0, 1, 1), Blocks.MAGMA_BLOCK);
+            helper.setBlock(new BlockPos(-1, 1, -1), Blocks.DIRT);
+            helper.setBlock(new BlockPos(-1, 1, 1), Blocks.IRON_BLOCK);
+            helper.setBlock(new BlockPos(-1, 1, 0), Blocks.ICE);
+            double ring = FengShuiSite.scan(player);
+            helper.setBlock(new BlockPos(0, 1, -1), Blocks.AIR);
+            helper.setBlock(new BlockPos(0, 1, 1), Blocks.AIR);
+            helper.setBlock(new BlockPos(-1, 1, -1), Blocks.AIR);
+            helper.setBlock(new BlockPos(-1, 1, 1), Blocks.AIR);
+            helper.setBlock(new BlockPos(-1, 1, 0), Blocks.AIR);
+
+            // ...and a real grotto - two deep, two high stone backing
+            // plus water in front - tops the ring.
+            helper.setBlock(new BlockPos(-1, 1, 0), Blocks.STONE);
+            helper.setBlock(new BlockPos(-2, 1, 0), Blocks.STONE);
+            helper.setBlock(new BlockPos(-1, 2, 0), Blocks.STONE);
+            helper.setBlock(new BlockPos(-2, 2, 0), Blocks.STONE);
+            helper.setBlock(new BlockPos(1, 1, 0), Blocks.WATER);
+            double grotto = FengShuiSite.scan(player);
+            if (!(grotto > ring && ring > bare)) {
+                throw new IllegalStateException("expected grotto > ring"
+                        + " > bare, got " + grotto + " / " + ring + " / "
+                        + bare);
+            }
+
+            // The reload discipline on a synthetic elements row.
+            ResourceLocation elementsId = new ResourceLocation(
+                    DragonMineZCultivation.MOD_ID, "elements");
+            JsonObject file = new JsonObject();
+            file.addProperty("minCount", 3);
+            file.addProperty("monocultureFactor", 0.5D);
+            JsonObject one = new JsonObject();
+            one.addProperty("weight", 0.1D);
+            one.addProperty("cap", 0.5D);
+            JsonArray blocks = new JsonArray();
+            blocks.add("minecraft:bedrock");
+            one.add("blocks", blocks);
+            JsonObject table = new JsonObject();
+            table.add("testel", one);
+            file.add("elements", table);
+            FengShuiManager.INSTANCE.apply(Map.of(elementsId, file));
+            if (!FengShuiManager.INSTANCE.elements().orElseThrow()
+                    .elements().containsKey("testel")) {
+                throw new IllegalStateException("a valid row must load");
+            }
+
+            // A file that parses but fails keeps its last good row.
+            FengShuiManager.INSTANCE.apply(
+                    Map.of(elementsId, new JsonPrimitive("broken")));
+            if (!FengShuiManager.INSTANCE.elements().orElseThrow()
+                    .elements().containsKey("testel")) {
+                throw new IllegalStateException("a broken file must keep"
+                        + " the last good row");
+            }
+
+            // Removed files drop their rows (decision 9).
+            FengShuiManager.INSTANCE.apply(Map.of());
+            if (FengShuiManager.INSTANCE.elements().isPresent()
+                    || FengShuiManager.INSTANCE.terms().isPresent()) {
+                throw new IllegalStateException("removed files must drop"
+                        + " both rows");
+            }
+        } finally {
+            restoreShippedFengShui(shippedElements, shippedTerms);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Re-applies the shipped feng-shui rows the synthetic pass
+     * dropped, so later cycles score against the real datapack table
+     * again.
+     *
+     * @param elements the captured shipped element row
+     * @param terms the captured shipped form/light row
+     */
+    private static void restoreShippedFengShui(
+            Optional<FengShuiElements> elements,
+            Optional<FengShuiTerms> terms) {
+        Map<ResourceLocation, JsonElement> rows = new HashMap<>();
+        elements.ifPresent(row -> rows.put(new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "elements"),
+                FengShuiCodec.ELEMENTS.encodeStart(JsonOps.INSTANCE, row)
+                        .getOrThrow(false, message -> {
+                            throw new IllegalStateException(message);
+                        })));
+        terms.ifPresent(row -> rows.put(new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "site"),
+                FengShuiCodec.TERMS.encodeStart(JsonOps.INSTANCE, row)
+                        .getOrThrow(false, message -> {
+                            throw new IllegalStateException(message);
+                        })));
+        FengShuiManager.INSTANCE.apply(rows);
     }
 }
 //?}

@@ -1,0 +1,12 @@
+{
+  "backing": 0.25,
+  "backingDepth": 2,
+  "daylight": 0.05,
+  "openView": 0.15,
+  "sky": 0.15,
+  "viewReach": 3,
+  "waterBelow": 0.1,
+  "waterDepth": 3,
+  "waterFront": 0.15,
+  "waterReach": 3
+}
