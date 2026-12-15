@@ -1,7 +1,6 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.client;
 
-import com.dragonminez.client.util.NumberFormattingUtil;
 import com.yami.dmzsparking.client.menu.MenuPaint;
 import com.yami.dmzsparking.client.menu.SlantButton;
 import com.yami.dmzsparking.client.menu.frame.MenuFrame;
@@ -18,7 +17,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraftforge.fml.ModList;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyFamily;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyManager;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
@@ -26,7 +24,6 @@ import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Tier;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
-import org.bitwisemadness.dragonminezoverhaul.init.ModAttributes;
 
 /**
  * The cultivation menu (owner ruling: a Sparking-hub page, full move -
@@ -302,7 +299,7 @@ public final class CultivationScreen extends MenuFrame {
                     pretty(track.id()), view.tier().name());
             if (over(mouseX, mouseY, x0, y - 1, x1 - x0, 9)) {
                 tooltip(graphics, tipX, tipY, realmTitle,
-                        view.realmLines(), view.extras(minecraft),
+                        view.realmLines(), List.of(),
                         BAND_INFO);
             } else if (over(mouseX, mouseY, x0, y + 8, x1 - x0, 9)) {
                 tooltip(graphics, tipX, tipY, grade,
@@ -461,26 +458,6 @@ public final class CultivationScreen extends MenuFrame {
                         : "gui.dragonminez_cultivation.tooltip.ready"));
             }
             return lines;
-        }
-
-        /**
-         * @param minecraft the client
-         * @return the hover's extra lines (the spiritual attribute)
-         */
-        List<Component> extras(Minecraft minecraft) {
-            if (track != Track.SPIRITUAL || minecraft.player == null
-                    || !ModList.get().isLoaded("dragonminez_overhaul")) {
-                return List.of();
-            }
-            var spiritual = minecraft.player
-                    .getAttribute(ModAttributes.SPIRITUAL.get());
-            if (spiritual == null) {
-                return List.of();
-            }
-            return List.of(MenuPaint.tr(
-                    "gui.dragonminez_overhaul.spiritual.display",
-                    NumberFormattingUtil.formatUpToOneDecimal(
-                            spiritual.getValue())));
         }
     }
 
