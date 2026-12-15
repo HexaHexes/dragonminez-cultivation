@@ -114,6 +114,10 @@ public final class MeditationYield {
             Optional<Track> track = Track.byId(target);
             return new Focus(FocusKind.REALM, track.orElse(Track.ENERGY), "");
         }
+        if ("general".equals(kind)) {
+            Optional<Track> track = Track.byId(target);
+            return new Focus(FocusKind.GENERAL, track.orElse(null), "");
+        }
         if ("aspect".equals(kind)) {
             return new Focus(FocusKind.ASPECT, null, target);
         }

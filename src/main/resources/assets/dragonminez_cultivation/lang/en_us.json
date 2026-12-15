@@ -50,7 +50,7 @@
   "gui.dragonminez_cultivation.focus.form": "Form Mastery",
   "gui.dragonminez_cultivation.focus.general": "Everything",
   "gui.dragonminez_cultivation.focus.infusion": "Held Item",
-  "message.dragonminez_cultivation.meditation.gain": "Realm progress +%1$s",
+  "message.dragonminez_cultivation.meditation.gain": "Progress +%1$s",
   "message.dragonminez_cultivation.meditation.focus": "Focus: %1$s",
   "message.dragonminez_cultivation.meditation.hint": "Meditating cultivates your realms: the sit pays progress to your focus - key %1$s (Controls > DMZ Sparking > Meditate) or /dmzsparking meditate. DragonMineZ' meditation skill only speeds up your regeneration.",
   "message.dragonminez_cultivation.technique_upgrade.ceiling": "Your cultivation cannot support further technique upgrades yet - keep practicing, or advance your realms.",

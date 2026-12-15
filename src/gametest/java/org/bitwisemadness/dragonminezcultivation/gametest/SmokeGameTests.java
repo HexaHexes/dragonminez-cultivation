@@ -76,6 +76,10 @@ import net.minecraftforge.event.TickEvent;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyFamily;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyManager;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
+import org.bitwisemadness.dragonminezcultivation.focus.FocusWriters;
+import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraftforge.registries.ForgeRegistries;
 
 /**
  * Smoke test (forge variant): proves the mod loads and the GameTest harness
@@ -897,6 +901,116 @@ public final class SmokeGameTests {
                 || FocusOptions.known("research:not_a_family")) {
             throw new IllegalStateException("the focus picker must validate against"
                     + " the loaded families and the plan's option lists");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * M2 focus writers: an aspect pays onto its attribute (DMZ main
+     * stats accumulate on the base), a group splits across members,
+     * research banks a tier and stops at the spirit ceiling, general
+     * spreads across the track, an unfilled form focus refuses, and a
+     * realm focus moves the ladder at points-to-layers scale.
+     */
+    @GameTest(template = "empty")
+    public static void focus_writers_pay(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "CultivationData missing"));
+
+        // A plain-attribute aspect grows through the no-cap curve.
+        double hpBefore = player.getAttribute(Attributes.MAX_HEALTH).getValue();
+        if (!FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("aspect:hp"), 10.0D)) {
+            throw new IllegalStateException("the hp aspect must take the payout");
+        }
+        if (player.getAttribute(Attributes.MAX_HEALTH).getValue() <= hpBefore) {
+            throw new IllegalStateException("the hp aspect must raise max health");
+        }
+
+        // A DMZ main stat is base-read: the ki_power BASE must move.
+        Attribute kiPower = ForgeRegistries.ATTRIBUTES.getValue(
+                new ResourceLocation("dragonminez", "ki_power"));
+        Attribute vitality = ForgeRegistries.ATTRIBUTES.getValue(
+                new ResourceLocation("dragonminez", "vitality"));
+        if (kiPower == null || vitality == null) {
+            throw new IllegalStateException("DMZ main stats must be registered");
+        }
+        double pwrBaseBefore = player.getAttribute(kiPower).getBaseValue();
+        if (!FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("aspect:ki_damage"), 10.0D)) {
+            throw new IllegalStateException("the ki damage aspect must pay");
+        }
+        if (player.getAttribute(kiPower).getBaseValue() <= pwrBaseBefore) {
+            throw new IllegalStateException(
+                    "main-stat aspects accumulate on the base");
+        }
+
+        // A group splits: hp grows again and the vitality base too.
+        double hpMid = player.getAttribute(Attributes.MAX_HEALTH).getValue();
+        double vitBaseBefore = player.getAttribute(vitality).getBaseValue();
+        if (!FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("group:vitality"), 10.0D)) {
+            throw new IllegalStateException("the vitality group must pay");
+        }
+        if (player.getAttribute(Attributes.MAX_HEALTH).getValue() <= hpMid
+                || player.getAttribute(vitality).getBaseValue()
+                <= vitBaseBefore) {
+            throw new IllegalStateException(
+                    "a group splits across both members");
+        }
+
+        // Research: a fresh spirit (tier 0) caps at one tier; ten
+        // points at cost five take it there, the next is refused.
+        if (!FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("research:pills"), 10.0D)) {
+            throw new IllegalStateException("research must bank its first tier");
+        }
+        if (data.researchTier("pills") != 1) {
+            throw new IllegalStateException("ten points at cost five must tip"
+                    + " exactly one tier, got " + data.researchTier("pills"));
+        }
+        if (FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("research:pills"), 10.0D)) {
+            throw new IllegalStateException(
+                    "the spirit ceiling must hold the second payout");
+        }
+
+        // General spreads across the track: the stamina pool moves.
+        Attribute maxStamina = ForgeRegistries.ATTRIBUTES.getValue(
+                new ResourceLocation("dragonminez", "max_stamina"));
+        if (maxStamina == null) {
+            throw new IllegalStateException("max_stamina must be registered");
+        }
+        double stmBefore = player.getAttribute(maxStamina).getValue();
+        if (!FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("general:physical"), 10.0D)) {
+            throw new IllegalStateException("a general focus must spread");
+        }
+        if (player.getAttribute(maxStamina).getValue() <= stmBefore) {
+            throw new IllegalStateException("the spread must reach stamina");
+        }
+
+        // No current form: the form focus refuses instead of guessing.
+        if (FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("form"), 10.0D)) {
+            throw new IllegalStateException("without a selected form the"
+                    + " form focus must pay nothing");
+        }
+
+        // A realm focus advances the ladder (points -> layers: 100 = 1).
+        double progressBefore = data.layerProgress(Track.ENERGY);
+        if (!FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("realm:energy"), 100.0D)) {
+            throw new IllegalStateException("the realm focus must pay");
+        }
+        if (Math.abs(data.layerProgress(Track.ENERGY) - progressBefore - 1.0D)
+                > 1.0E-9D) {
+            throw new IllegalStateException("one hundred points must be one"
+                    + " layer, got " + (data.layerProgress(Track.ENERGY)
+                    - progressBefore));
         }
         helper.succeed();
     }
