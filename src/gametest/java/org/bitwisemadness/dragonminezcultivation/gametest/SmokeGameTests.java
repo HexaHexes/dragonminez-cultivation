@@ -645,6 +645,7 @@ public final class SmokeGameTests {
         cultivation.setFocus("aspect:ki");
         cultivation.setResearch("pills", 2);
         cultivation.setMeditationStage(3);
+        cultivation.addFocusGain("hp", 12.5D);
         if (!cultivation.isDirty()) {
             throw new IllegalStateException("a mutator must mark the state dirty");
         }
@@ -662,14 +663,18 @@ public final class SmokeGameTests {
         }
         if (!"aspect:ki".equals(decoded.focus())
                 || decoded.research().getOrDefault("pills", 0) != 2
-                || decoded.meditationStage() != 3) {
-            throw new IllegalStateException("focus, research and stage must"
-                    + " round-trip, got " + decoded.focus() + " / "
-                    + decoded.research() + " / " + decoded.meditationStage());
+                || decoded.meditationStage() != 3
+                || Math.abs(decoded.focusGains().getOrDefault("hp", 0.0D)
+                        - 12.5D) > 1.0E-9D) {
+            throw new IllegalStateException("focus, research, stage and gains"
+                    + " must round-trip, got " + decoded.focus() + " / "
+                    + decoded.research() + " / " + decoded.meditationStage()
+                    + " / " + decoded.focusGains());
         }
         CultivationData clientCopy = new CultivationData();
         clientCopy.applySync(decoded.tiers(), decoded.progress(), decoded.divinity(),
-                decoded.focus(), decoded.research(), decoded.meditationStage());
+                decoded.focus(), decoded.research(), decoded.meditationStage(),
+                decoded.focusGains());
         if (Math.abs(clientCopy.layerProgress(Track.ENERGY) - 5.0D) > 1.0E-9D
                 || clientCopy.isDirty()) {
             throw new IllegalStateException("applySync must overwrite and clear the"
@@ -678,11 +683,22 @@ public final class SmokeGameTests {
         }
         if (!"aspect:ki".equals(clientCopy.focus())
                 || clientCopy.researchTier("pills") != 2
-                || clientCopy.meditationStage() != 3) {
-            throw new IllegalStateException("applySync must carry focus, research"
-                    + " and stage (got focus=" + clientCopy.focus() + " pills="
+                || clientCopy.meditationStage() != 3
+                || Math.abs(clientCopy.focusGain("hp") - 12.5D) > 1.0E-9D) {
+            throw new IllegalStateException("applySync must carry focus, research,"
+                    + " stage and gains (got focus=" + clientCopy.focus() + " pills="
                     + clientCopy.researchTier("pills") + " stage="
-                    + clientCopy.meditationStage() + ")");
+                    + clientCopy.meditationStage() + " hp="
+                    + clientCopy.focusGain("hp") + ")");
+        }
+        // The gains also survive the death-clone copy and the NBT round trip.
+        CultivationData cloned = new CultivationData();
+        cloned.copyFrom(clientCopy);
+        CultivationData restored = new CultivationData();
+        restored.load(cloned.save());
+        if (Math.abs(restored.focusGain("hp") - 12.5D) > 1.0E-9D) {
+            throw new IllegalStateException("focus gains must survive copy and"
+                    + " NBT (got " + restored.focusGain("hp") + ")");
         }
         // A breakthrough marks again (respawn clone path included).
         clientCopy.clearDirty();
@@ -928,6 +944,10 @@ public final class SmokeGameTests {
         }
         if (player.getAttribute(Attributes.MAX_HEALTH).getValue() <= hpBefore) {
             throw new IllegalStateException("the hp aspect must raise max health");
+        }
+        if (data.focusGain("hp") <= 0.0D) {
+            throw new IllegalStateException("the hp payout must be recorded on"
+                    + " the path's focus gains");
         }
 
         // A DMZ main stat is base-read: the ki_power BASE must move.

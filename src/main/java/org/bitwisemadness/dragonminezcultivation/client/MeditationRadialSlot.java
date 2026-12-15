@@ -21,6 +21,8 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.network.PacketDistributor;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyFamily;
+import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyManager;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
@@ -51,6 +53,20 @@ public final class MeditationRadialSlot
 
     /** The default focus id - the plain qi sit, before any pick. */
     private static final String DEFAULT_FOCUS = "realm";
+
+    /**
+     * The stable track buttons. Sparking's adapter mixin overwrites
+     * {@code children()} with a direct {@code sparkingChildren()} call,
+     * so every call used to mint fresh {@link TrackNode}s - and DMZ's
+     * hover compares nodes by identity ({@code hover.path.contains}),
+     * so the render pass never matched the resolve pass: the track
+     * buttons never lit and their options never drew (owner report:
+     * "the Physical, Energy and Spiritual buttons don't work"). One
+     * instance list per slot now, rebuilt only when the alchemy
+     * families change (the spiritual track's options read them).
+     */
+    private List<RadialNode> tracks;
+    private List<AlchemyFamily> tracksFamilies;
 
     private MeditationRadialSlot() {
     }
@@ -84,11 +100,16 @@ public final class MeditationRadialSlot
 
     @Override
     public List<RadialNode> sparkingChildren(StatsData stats) {
-        List<RadialNode> tracks = new ArrayList<>();
-        for (Track track : Track.values()) {
-            tracks.add(new TrackNode(track));
+        List<AlchemyFamily> families = AlchemyManager.INSTANCE.families();
+        if (tracks == null || tracksFamilies != families) {
+            List<RadialNode> built = new ArrayList<>();
+            for (Track track : Track.values()) {
+                built.add(new TrackNode(track));
+            }
+            tracks = List.copyOf(built);
+            tracksFamilies = families;
         }
-        return List.copyOf(tracks);
+        return tracks;
     }
 
     @Override

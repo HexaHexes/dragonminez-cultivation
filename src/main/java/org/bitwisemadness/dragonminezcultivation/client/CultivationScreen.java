@@ -20,6 +20,7 @@ import net.minecraft.util.FormattedCharSequence;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyFamily;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyManager;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Tier;
@@ -235,10 +236,12 @@ public final class CultivationScreen extends MenuFrame {
     }
 
     /**
-     * The left plate: each cultivation type on two lines - realm, then
-     * the grade that runs 0 to 100 before the breakthrough (owner
-     * ruling: no progress bar) - in the stats menu's row style. Hovering
-     * a type reports its progress and what the path improves.
+     * The left plate: each cultivation type on three lines - realm,
+     * then the grade that runs 0 to 100 before the breakthrough (owner
+     * ruling: no progress bar), then what this path has fed into each
+     * of its stats through focus selections. Hovering a type reports
+     * its progress and what the path improves; hovering the gains line
+     * spells every stat out in full.
      *
      * @param graphics the frame
      * @param box the left plate
@@ -294,6 +297,17 @@ public final class CultivationScreen extends MenuFrame {
             float gradeWidth = minecraft.font.width(grade) * 0.7F;
             MenuPaint.text(graphics, minecraft.font, grade,
                     x1 - gradeWidth, y + 9, SMALL_COLOUR, false, 0.7F);
+            // The path's contribution line: what focus has fed into
+            // each of this path's stats, compact - the hover below
+            // spells every figure out in full.
+            List<String> aspectIds = AspectCatalog.aspectIds(track);
+            if (!aspectIds.isEmpty()) {
+                FormattedCharSequence gainsFitted = MenuPaint.fit(
+                        minecraft.font, gainsLine(data, aspectIds),
+                        Math.round((box.w() - 16) / 0.6F));
+                MenuPaint.text(graphics, minecraft.font, gainsFitted,
+                        x0, y + 17, SMALL_COLOUR, false, 0.6F);
+            }
             Component realmTitle = MenuPaint.tr(
                     "gui.dragonminez_cultivation.menu.realm_line",
                     pretty(track.id()), view.tier().name());
@@ -301,9 +315,16 @@ public final class CultivationScreen extends MenuFrame {
                 tooltip(graphics, tipX, tipY, realmTitle,
                         view.realmLines(), List.of(),
                         BAND_INFO);
-            } else if (over(mouseX, mouseY, x0, y + 8, x1 - x0, 9)) {
+            } else if (over(mouseX, mouseY, x0, y + 8, x1 - x0, 8)) {
                 tooltip(graphics, tipX, tipY, grade,
                         view.gradeLines(), List.of(), BAND_INFO);
+            } else if (!aspectIds.isEmpty()
+                    && over(mouseX, mouseY, x0, y + 17, x1 - x0, 5)) {
+                tooltip(graphics, tipX, tipY,
+                        MenuPaint.tr("gui.dragonminez_cultivation.menu."
+                                + "gains_line", pretty(track.id())),
+                        gainLines(data, aspectIds), List.of(),
+                        BAND_INFO);
             }
             y += pitch;
         }
@@ -490,6 +511,68 @@ public final class CultivationScreen extends MenuFrame {
         }
         lines.add(MenuPaint.tr("gui.dragonminez_cultivation.tooltip.alchemy."
                 + family.id()));
+        return lines;
+    }
+
+    /**
+     * The contribution line under a path's grade: one short entry per
+     * aspect of the path - label plus the focus gain that path has
+     * actually fed into it, rounded for the glance (the hover below
+     * spells every figure out in full).
+     *
+     * @param data the cultivation state
+     * @param aspectIds the path's aspects, in picker order
+     * @return the compact contribution line
+     */
+    private static Component gainsLine(CultivationData data,
+                                       List<String> aspectIds) {
+        StringBuilder out = new StringBuilder();
+        for (String id : aspectIds) {
+            if (out.length() > 0) {
+                out.append('·');
+            }
+            out.append(MenuPaint.tr("gui.dragonminez_cultivation.gain."
+                    + id).getString());
+            out.append(lineValue(data.focusGain(id)));
+        }
+        return MenuPaint.lit(out.toString());
+    }
+
+    /**
+     * @param value the accumulated focus gain
+     * @return the glance value: whole numbers from one up, two decimals
+     *     below it, zero for a stat no focus has fed yet
+     */
+    private static String lineValue(double value) {
+        if (value <= 0.0D) {
+            return "0";
+        }
+        if (value >= 1.0D) {
+            return String.valueOf(Math.round(value));
+        }
+        return String.format(Locale.ROOT, "%.2f", value);
+    }
+
+    /**
+     * The contribution hover: the path's line, then every one of its
+     * stats with its full name and exact figure.
+     *
+     * @param data the cultivation state
+     * @param aspectIds the path's aspects, in picker order
+     * @return the tooltip's description lines
+     */
+    private static List<Component> gainLines(CultivationData data,
+                                             List<String> aspectIds) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(MenuPaint.tr("gui.dragonminez_cultivation.tooltip.gains"));
+        for (String id : aspectIds) {
+            lines.add(MenuPaint.tr(
+                    "gui.dragonminez_cultivation.tooltip.gains.entry",
+                    MenuPaint.tr("gui.dragonminez_cultivation.focus.aspect."
+                            + id),
+                    String.format(Locale.ROOT, "%.2f",
+                            data.focusGain(id))));
+        }
         return lines;
     }
 
