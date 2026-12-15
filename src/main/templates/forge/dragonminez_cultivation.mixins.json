@@ -11,6 +11,7 @@
     "client.MeditationOutlineMixin",
     "client.SkillsMenuUpgradeButtonMixin",
     "client.SparkingNavCultivationMixin",
+    "client.StatsCultivationBonusMixin",
     "client.StatsPageMixin",
     "client.TechniqueDraftAffordMixin",
     "client.UtilityMenuFanSeedMixin"

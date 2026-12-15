@@ -52,6 +52,8 @@ import org.bitwisemadness.dragonminezcultivation.teaching.TeachingCosts;
 import org.bitwisemadness.dragonminezcultivation.creation.CreationCosts;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
@@ -919,6 +921,54 @@ public final class SmokeGameTests {
                 || FocusOptions.known("research:not_a_family")) {
             throw new IllegalStateException("the focus picker must validate against"
                     + " the loaded families and the plan's option lists");
+        }
+        // The picker's shape (owner rulings): no groups, no
+        // everything, the held item under spirit alone, and the realm
+        // option named for what it does.
+        List<FocusOptions.Option> physical =
+                FocusOptions.optionsFor(Track.PHYSICAL);
+        for (FocusOptions.Option option : physical) {
+            if (option.id().startsWith("group:")
+                    || option.id().startsWith("general:")
+                    || option.id().equals("infusion")) {
+                throw new IllegalStateException("the physical picker must offer"
+                        + " neither groups, everything nor the held item, got "
+                        + option.id());
+            }
+        }
+        if (!"gui.dragonminez_cultivation.focus.realm_breakthrough"
+                .equals(physical.get(0).labelKey())) {
+            throw new IllegalStateException("the realm option must read Realm"
+                    + " Breakthrough, got " + physical.get(0).labelKey());
+        }
+        List<FocusOptions.Option> spiritual =
+                FocusOptions.optionsFor(Track.SPIRITUAL);
+        boolean heldItem = spiritual.stream()
+                .anyMatch(option -> option.id().equals("infusion"));
+        if (!heldItem) {
+            throw new IllegalStateException("the held item must live under the"
+                    + " spiritual menu alone");
+        }
+        // The sit popup states the focus the way the picker names it.
+        Component realmLabel = FocusOptions.labelFor("realm:physical");
+        if (!(realmLabel.getContents() instanceof TranslatableContents realm)
+                || !"gui.dragonminez_cultivation.focus.realm_breakthrough"
+                        .equals(realm.getKey())) {
+            throw new IllegalStateException("the popup must name the realm"
+                    + " focus Realm Breakthrough, got " + realmLabel);
+        }
+        Component aspectLabel = FocusOptions.labelFor("aspect:hp");
+        if (!(aspectLabel.getContents() instanceof TranslatableContents aspect)
+                || !"gui.dragonminez_cultivation.focus.aspect.hp"
+                        .equals(aspect.getKey())) {
+            throw new IllegalStateException("the popup must name an aspect"
+                    + " focus by its stat name, not a raw id, got "
+                    + aspectLabel);
+        }
+        if (!"not_a_group".equals(
+                FocusOptions.labelFor("group:not_a_group").getString())) {
+            throw new IllegalStateException("a stale focus id must fall back"
+                    + " to plain text, never a translation key");
         }
         helper.succeed();
     }

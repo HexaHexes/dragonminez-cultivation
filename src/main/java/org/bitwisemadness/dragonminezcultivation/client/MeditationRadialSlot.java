@@ -25,7 +25,6 @@ import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyFamily;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyManager;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
-import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationNetwork;
 import org.bitwisemadness.dragonminezcultivation.network.FocusC2S;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
@@ -89,7 +88,7 @@ public final class MeditationRadialSlot
         return new ButtonInfo(
                 MenuPaint.tr("gui.dragonminez_cultivation.focus.meditation"),
                 MenuPaint.tr("message.dragonminez_cultivation.meditation.focus",
-                        MeditationYield.focusLabel(focus)),
+                        FocusOptions.labelFor(focus)),
                 picked);
     }
 
