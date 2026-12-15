@@ -74,6 +74,26 @@ public final class UtilityMenuFanSeedMixin {
     }
 
     /**
+     * The child-band seed runs every frame: a ring crossing can leave a
+     * <i>neighbour</i> parent in the chain (side children sit in the
+     * neighbouring bin), and a stale parent resolves against its own
+     * children - the owner's side tracks stayed dark even with the
+     * fan-aware slot below. Clearing here hands the seed a fresh chain
+     * each frame; the redirect then picks the fan owner, so the parent
+     * is always the node whose children actually hold the angle.
+     *
+     * @param chain the (stale) hover chain
+     * @return always true - the seed block must run
+     */
+    @Redirect(method = "resolveHover", at = @At(value = "INVOKE",
+            target = "Ljava/util/List;isEmpty()Z", ordinal = 0),
+            remap = false)
+    private boolean cultivation$reseedEveryFrame(List<RadialNode> chain) {
+        chain.clear();
+        return true;
+    }
+
+    /**
      * The child-band seed picks the fan owner instead of the raw bin.
      *
      * @param ang the cursor angle in degrees
