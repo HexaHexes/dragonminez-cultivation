@@ -47,15 +47,19 @@ public final class TrickleManager {
     public static final TrickleManager INSTANCE = new TrickleManager();
 
     private final Map<String, TrickleRow> rows = new LinkedHashMap<>();
+    private final Map<String, MinigameRow> minigames = new LinkedHashMap<>();
 
     /**
      * Applies one reload pass: successful rows move to the next table,
      * broken files fall back to their last good row, absent files drop.
+     * {@code minigame_*} files carry the training-minigame payload
+     * (a stat, not tracks) and land in their own table.
      *
      * @param jsons all {@code trickle/<source>.json} elements by id
      */
     public void apply(Map<ResourceLocation, JsonElement> jsons) {
         Map<String, TrickleRow> next = new LinkedHashMap<>();
+        Map<String, MinigameRow> nextGames = new LinkedHashMap<>();
         for (Map.Entry<ResourceLocation, JsonElement> entry : jsons.entrySet()) {
             ResourceLocation id = entry.getKey();
             if (!DragonMineZNamespace.isOurs(id)) {
@@ -66,28 +70,62 @@ public final class TrickleManager {
                 LOGGER.warn("Ignoring trickle source with unusable id: {}", id);
                 continue;
             }
+            if (source.startsWith(MinigameRow.PREFIX)) {
+                applyMinigame(nextGames, source, id, entry.getValue());
+                continue;
+            }
             DataResult<TrickleRow> result =
                     TrickleRow.CODEC.parse(JsonOps.INSTANCE, entry.getValue());
             Optional<TrickleRow> row = result.result();
             if (row.isEmpty()) {
                 keepOrSkip(next, source, id, result.error()
                         .map(error -> error.message())
-                        .orElse("unparseable JSON"));
+                        .orElse("unparseable JSON"), rows.get(source));
                 continue;
             }
             String problem = problem(row.get(), source);
             if (problem != null) {
-                keepOrSkip(next, source, id, problem);
+                keepOrSkip(next, source, id, problem, rows.get(source));
                 continue;
             }
             next.put(source, row.get());
         }
         rows.clear();
         rows.putAll(next);
-        if (rows.isEmpty()) {
+        minigames.clear();
+        minigames.putAll(nextGames);
+        if (rows.isEmpty() && minigames.isEmpty()) {
             LOGGER.error("No trickle rows loaded - world activity pays no"
                     + " cultivation until a valid trickle/ datapack loads");
         }
+    }
+
+    /**
+     * One training-minigame file: parse, validate, keep its last good
+     * row when it fails (the same rule as the activity rows).
+     *
+     * @param next the minigame table being built
+     * @param source the row id ({@code minigame_control}, ...)
+     * @param id the file's resource id
+     * @param json the file's content
+     */
+    private void applyMinigame(Map<String, MinigameRow> next, String source,
+                               ResourceLocation id, JsonElement json) {
+        DataResult<MinigameRow> result =
+                MinigameRow.CODEC.parse(JsonOps.INSTANCE, json);
+        Optional<MinigameRow> row = result.result();
+        if (row.isEmpty()) {
+            keepOrSkip(next, source, id, result.error()
+                    .map(error -> error.message())
+                    .orElse("unparseable JSON"), minigames.get(source));
+            return;
+        }
+        String problem = problem(row.get(), source);
+        if (problem != null) {
+            keepOrSkip(next, source, id, problem, minigames.get(source));
+            return;
+        }
+        next.put(source, row.get());
     }
 
     /**
@@ -95,10 +133,11 @@ public final class TrickleManager {
      * @param source the source id
      * @param id the failing file's resource id
      * @param problem why the file was rejected
+     * @param previous that source's last good row, or null
      */
-    private void keepOrSkip(Map<String, TrickleRow> next, String source,
-                            ResourceLocation id, String problem) {
-        TrickleRow previous = rows.get(source);
+    private static <T> void keepOrSkip(Map<String, T> next, String source,
+                                       ResourceLocation id, String problem,
+                                       T previous) {
         if (previous == null) {
             LOGGER.error("Skipping trickle source {}: {}", id, problem);
             return;
@@ -127,11 +166,35 @@ public final class TrickleManager {
     }
 
     /**
+     * @param row the parsed minigame row
+     * @param source the row id its file name carries
+     * @return why the row is unusable, or null when it is sound (the
+     *     stat itself is resolved by the codec)
+     */
+    private static String problem(MinigameRow row, String source) {
+        if (!source.equals(row.source())) {
+            return "its id " + row.source() + " does not match its file name";
+        }
+        if (!Double.isFinite(row.rate()) || row.rate() < 0.0D) {
+            return "rate must be a finite, non-negative number";
+        }
+        return null;
+    }
+
+    /**
      * @param source the source id ({@code combat}, ...)
      * @return the loaded row, empty when none has ever loaded
      */
     public Optional<TrickleRow> row(String source) {
         return Optional.ofNullable(rows.get(source));
+    }
+
+    /**
+     * @param source the minigame row id ({@code minigame_control}, ...)
+     * @return the loaded row, empty when none has ever loaded
+     */
+    public Optional<MinigameRow> minigame(String source) {
+        return Optional.ofNullable(minigames.get(source));
     }
 
     /**
@@ -173,6 +236,7 @@ public final class TrickleManager {
     /** Drops all loaded rows (tests only). */
     public void clear() {
         rows.clear();
+        minigames.clear();
     }
 }
 //?}
