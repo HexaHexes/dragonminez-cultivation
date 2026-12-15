@@ -53,6 +53,7 @@ public final class CultivationData {
     private static final String KEY_SKILL_XP = "skillXp";
     private static final String KEY_RESEARCH = "research";
     private static final String KEY_RESEARCH_PROGRESS = "researchProgress";
+    private static final String KEY_FOCUS_GAINS = "focusGains";
 
     private static final int TRACKS = Track.values().length;
 
@@ -64,6 +65,7 @@ public final class CultivationData {
     private final Map<String, Double> skillXp = new HashMap<>();
     private final Map<String, Integer> research = new HashMap<>();
     private final Map<String, Double> researchProgress = new HashMap<>();
+    private final Map<String, Double> focusGains = new HashMap<>();
     private int meditationStage = -1;
 
     /** Fresh, empty cultivation state (capability construction / NBT load). */
@@ -158,6 +160,38 @@ public final class CultivationData {
             return;
         }
         researchProgress.put(familyId, value);
+    }
+
+    /**
+     * Records one focus payout's landing on an aspect (M2's focus
+     * writers): the map the left pane's per-path stat line reads, so
+     * the menu can show what each path has actually fed into each
+     * stat. Only the aspect write sites pay in here - realm progress,
+     * research and form mastery are not stat gains.
+     *
+     * @param aspectId the aspect that received the gain
+     * @param amount the attribute delta that actually landed
+     */
+    public void addFocusGain(String aspectId, double amount) {
+        if (aspectId == null || amount <= 0.0D) {
+            return;
+        }
+        focusGains.merge(aspectId, amount, Double::sum);
+        dirty = true;
+    }
+
+    /**
+     * @param aspectId the aspect id ({@code hp} ...)
+     * @return the accumulated focus gain for that aspect (0 when the
+     *     path has never paid it out)
+     */
+    public double focusGain(String aspectId) {
+        return focusGains.getOrDefault(aspectId, 0.0D);
+    }
+
+    /** @return an immutable copy of the focus gains (sync + display) */
+    public Map<String, Double> focusGains() {
+        return Map.copyOf(focusGains);
     }
 
     /**
@@ -286,11 +320,13 @@ public final class CultivationData {
      * @param syncedFocus the focus target id (ignored when empty)
      * @param syncedResearch the alchemy research tier per family
      * @param syncedStage the meditation stage (-1 when not meditating)
+     * @param syncedFocusGains the accumulated focus gain per aspect
      */
     public void applySync(int[] syncedTiers, double[] syncedProgress,
                           boolean syncedDivinity, String syncedFocus,
                           Map<String, Integer> syncedResearch,
-                          int syncedStage) {
+                          int syncedStage,
+                          Map<String, Double> syncedFocusGains) {
         System.arraycopy(syncedTiers, 0, tiers, 0,
                 Math.min(syncedTiers.length, TRACKS));
         System.arraycopy(syncedProgress, 0, progress, 0,
@@ -302,6 +338,10 @@ public final class CultivationData {
         research.clear();
         if (syncedResearch != null) {
             research.putAll(syncedResearch);
+        }
+        focusGains.clear();
+        if (syncedFocusGains != null) {
+            focusGains.putAll(syncedFocusGains);
         }
         meditationStage = syncedStage;
         dirty = false;
@@ -460,6 +500,11 @@ public final class CultivationData {
             bankTag.putDouble(entry.getKey(), entry.getValue());
         }
         tag.put(KEY_RESEARCH_PROGRESS, bankTag);
+        CompoundTag gainsTag = new CompoundTag();
+        for (Map.Entry<String, Double> entry : focusGains.entrySet()) {
+            gainsTag.putDouble(entry.getKey(), entry.getValue());
+        }
+        tag.put(KEY_FOCUS_GAINS, gainsTag);
         return tag;
     }
 
@@ -504,6 +549,13 @@ public final class CultivationData {
                 researchProgress.put(key, bankTag.getDouble(key));
             }
         }
+        focusGains.clear();
+        if (tag.contains(KEY_FOCUS_GAINS, CompoundTag.TAG_COMPOUND)) {
+            CompoundTag gainsTag = tag.getCompound(KEY_FOCUS_GAINS);
+            for (String key : gainsTag.getAllKeys()) {
+                focusGains.put(key, gainsTag.getDouble(key));
+            }
+        }
     }
 
     /**
@@ -523,6 +575,8 @@ public final class CultivationData {
         research.putAll(other.research);
         researchProgress.clear();
         researchProgress.putAll(other.researchProgress);
+        focusGains.clear();
+        focusGains.putAll(other.focusGains);
     }
 
     /** Registers the capability (mod bus). */

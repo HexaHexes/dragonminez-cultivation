@@ -14,6 +14,7 @@ import org.bitwisemadness.dragonminezoverhaul.config.OverhaulConfig;
 import org.bitwisemadness.dragonminezoverhaul.growth.AttributeWrites;
 import org.bitwisemadness.dragonminezoverhaul.util.NoCapCurve;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
@@ -167,6 +168,10 @@ public final class AspectCatalog {
         } else {
             AttributeWrites.addGain(instance, SOURCE, delta);
         }
+        // The menu's per-path stat line reads this: only the delta
+        // that actually landed counts as this path's contribution.
+        player.getCapability(CultivationData.INSTANCE).ifPresent(
+                data -> data.addFocusGain(aspect.id(), delta));
         return true;
     }
 

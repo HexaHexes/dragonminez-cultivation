@@ -26,7 +26,8 @@ import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 public record CultivationSyncS2C(int[] tiers, double[] progress,
                                  boolean divinity, String focus,
                                  Map<String, Integer> research,
-                                 int meditationStage) {
+                                 int meditationStage,
+                                 Map<String, Double> focusGains) {
 
     /**
      * @param packet the packet
@@ -49,6 +50,11 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
             buffer.writeVarInt(entry.getValue());
         }
         buffer.writeVarInt(packet.meditationStage);
+        buffer.writeVarInt(packet.focusGains.size());
+        for (Map.Entry<String, Double> entry : packet.focusGains.entrySet()) {
+            buffer.writeUtf(entry.getKey(), 100);
+            buffer.writeDouble(entry.getValue());
+        }
     }
 
     /**
@@ -74,8 +80,13 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
             research.put(buffer.readUtf(100), buffer.readVarInt());
         }
         int stage = buffer.readVarInt();
+        int gainCount = buffer.readVarInt();
+        Map<String, Double> focusGains = new HashMap<>();
+        for (int i = 0; i < gainCount; i++) {
+            focusGains.put(buffer.readUtf(100), buffer.readDouble());
+        }
         return new CultivationSyncS2C(tiers, progress, divinity, focus,
-                research, stage);
+                research, stage, focusGains);
     }
 
     /**
@@ -93,7 +104,8 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
                                 .ifPresent(data -> data.applySync(packet.tiers,
                                         packet.progress, packet.divinity,
                                         packet.focus, packet.research,
-                                        packet.meditationStage));
+                                        packet.meditationStage,
+                                        packet.focusGains));
                     }
                 }));
         context.setPacketHandled(true);
@@ -117,7 +129,8 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
                     org.bitwisemadness.dragonminezcultivation.realm.Track.values()[i]);
         }
         return new CultivationSyncS2C(tiers, progress, data.isDivine(),
-                data.focus(), data.research(), data.meditationStage());
+                data.focus(), data.research(), data.meditationStage(),
+                data.focusGains());
     }
 
     /**

@@ -14,7 +14,10 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
  */
 public final class CultivationNetwork {
 
-    private static final String PROTOCOL_VERSION = "1";
+    // v2: the sync packet gained the focus-gains map (per-aspect
+    // accumulated payouts); a version mismatch refuses the connection
+    // instead of decoding the old format as garbage.
+    private static final String PROTOCOL_VERSION = "2";
 
     /** The channel every cultivation packet travels on. */
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
