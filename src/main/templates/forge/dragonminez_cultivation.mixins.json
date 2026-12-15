@@ -12,7 +12,8 @@
     "client.SkillsMenuUpgradeButtonMixin",
     "client.SparkingNavCultivationMixin",
     "client.StatsPageMixin",
-    "client.TechniqueDraftAffordMixin"
+    "client.TechniqueDraftAffordMixin",
+    "client.UtilityMenuFanSeedMixin"
   ],
   "mixins": [
     "meditation.MeditationPayoutRedirectMixin",

@@ -18,8 +18,10 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * <p>The aspect and group ids mirror the plan's lists (they are DMZ's
  * stat vocabulary, not our content); the spirit list reads the loaded
  * alchemy families so a datapack's families are pickable without code
- * changes. Only the realm foci pay out today - the other writers land
- * with M2/M4, and a picked id simply waits on the capability.</p>
+ * changes. The general id carries its track ({@code general:physical}
+ * ...) because the spread lands on that track's aspects; every kind
+ * pays out through {@link FocusWriters} - only infusion still waits
+ * on M4.</p>
  */
 public final class FocusOptions {
 
@@ -50,14 +52,16 @@ public final class FocusOptions {
                 "gui.dragonminez_cultivation.focus.track." + track.id()));
         switch (track) {
             case PHYSICAL -> {
-                options.addAll(aspects("hp", "hp_regen", "stamina",
-                        "stamina_regen", "damage", "defense", "speed"));
-                options.addAll(groups("vitality", "stamina"));
+                options.addAll(aspects(AspectCatalog.aspectIds(
+                        Track.PHYSICAL)));
+                options.addAll(groups(AspectCatalog.groupIds(
+                        Track.PHYSICAL)));
             }
             case ENERGY -> {
-                options.addAll(aspects("ki", "ki_regen", "ki_damage",
-                        "ki_density", "ki_purity"));
-                options.addAll(groups("ki"));
+                options.addAll(aspects(AspectCatalog.aspectIds(
+                        Track.ENERGY)));
+                options.addAll(groups(AspectCatalog.groupIds(
+                        Track.ENERGY)));
             }
             case SPIRITUAL -> {
                 for (var family : AlchemyManager.INSTANCE.families()) {
@@ -71,7 +75,7 @@ public final class FocusOptions {
             default -> {
             }
         }
-        options.add(new Option("general",
+        options.add(new Option("general:" + track.id(),
                 "gui.dragonminez_cultivation.focus.general"));
         options.add(new Option("infusion",
                 "gui.dragonminez_cultivation.focus.infusion"));
@@ -97,7 +101,7 @@ public final class FocusOptions {
         return false;
     }
 
-    private static List<Option> aspects(String... ids) {
+    private static List<Option> aspects(List<String> ids) {
         List<Option> options = new ArrayList<>();
         for (String id : ids) {
             options.add(new Option("aspect:" + id,
@@ -106,7 +110,7 @@ public final class FocusOptions {
         return options;
     }
 
-    private static List<Option> groups(String... ids) {
+    private static List<Option> groups(List<String> ids) {
         List<Option> options = new ArrayList<>();
         for (String id : ids) {
             options.add(new Option("group:" + id,

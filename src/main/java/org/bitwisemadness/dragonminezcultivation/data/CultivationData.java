@@ -52,6 +52,7 @@ public final class CultivationData {
     private static final String KEY_DIVINITY = "divinity";
     private static final String KEY_SKILL_XP = "skillXp";
     private static final String KEY_RESEARCH = "research";
+    private static final String KEY_RESEARCH_PROGRESS = "researchProgress";
 
     private static final int TRACKS = Track.values().length;
 
@@ -62,6 +63,7 @@ public final class CultivationData {
     private boolean dirty;
     private final Map<String, Double> skillXp = new HashMap<>();
     private final Map<String, Integer> research = new HashMap<>();
+    private final Map<String, Double> researchProgress = new HashMap<>();
     private int meditationStage = -1;
 
     /** Fresh, empty cultivation state (capability construction / NBT load). */
@@ -128,6 +130,34 @@ public final class CultivationData {
     /** @return an immutable copy of the research state (sync + display) */
     public Map<String, Integer> research() {
         return Map.copyOf(research);
+    }
+
+    /**
+     * The fractional bank a family's research payouts accumulate in
+     * (M2's research writer): tiers are whole, the sit's yield is not,
+     * so the remainder waits here until the next payout tips it over.
+     * Server-side state only - the display shows whole tiers.
+     *
+     * @param familyId the alchemy family
+     * @return the banked points (0 when none)
+     */
+    public double researchProgress(String familyId) {
+        return researchProgress.getOrDefault(familyId, 0.0D);
+    }
+
+    /**
+     * @param familyId the alchemy family
+     * @param value the banked points to store
+     */
+    public void setResearchProgress(String familyId, double value) {
+        if (familyId == null) {
+            return;
+        }
+        if (value <= 0.0D) {
+            researchProgress.remove(familyId);
+            return;
+        }
+        researchProgress.put(familyId, value);
     }
 
     /**
@@ -425,6 +455,11 @@ public final class CultivationData {
             researchTag.putInt(entry.getKey(), entry.getValue());
         }
         tag.put(KEY_RESEARCH, researchTag);
+        CompoundTag bankTag = new CompoundTag();
+        for (Map.Entry<String, Double> entry : researchProgress.entrySet()) {
+            bankTag.putDouble(entry.getKey(), entry.getValue());
+        }
+        tag.put(KEY_RESEARCH_PROGRESS, bankTag);
         return tag;
     }
 
@@ -462,6 +497,13 @@ public final class CultivationData {
                 research.put(key, researchTag.getInt(key));
             }
         }
+        researchProgress.clear();
+        if (tag.contains(KEY_RESEARCH_PROGRESS, CompoundTag.TAG_COMPOUND)) {
+            CompoundTag bankTag = tag.getCompound(KEY_RESEARCH_PROGRESS);
+            for (String key : bankTag.getAllKeys()) {
+                researchProgress.put(key, bankTag.getDouble(key));
+            }
+        }
     }
 
     /**
@@ -479,6 +521,8 @@ public final class CultivationData {
         skillXp.putAll(other.skillXp);
         research.clear();
         research.putAll(other.research);
+        researchProgress.clear();
+        researchProgress.putAll(other.researchProgress);
     }
 
     /** Registers the capability (mod bus). */

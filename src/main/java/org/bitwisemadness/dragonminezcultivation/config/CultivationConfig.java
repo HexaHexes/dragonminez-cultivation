@@ -1,10 +1,13 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.config;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.config.ModConfig;
+import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 
 /**
  * Server configuration for DragonMine Z: Cultivation.
@@ -31,6 +34,10 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue SKILL_XP_PER_USE;
     private static final ForgeConfigSpec.DoubleValue MEDITATION_BASE_YIELD;
     private static final ForgeConfigSpec.DoubleValue MEDITATION_TOP_FACTOR;
+    private static final ForgeConfigSpec.DoubleValue FOCUS_RESEARCH_COST;
+    private static final ForgeConfigSpec.DoubleValue FOCUS_FORM_YIELD;
+    private static final Map<String, ForgeConfigSpec.DoubleValue>
+            FOCUS_ASPECT_YIELDS = new HashMap<>();
     private static final ForgeConfigSpec.ConfigValue<List<? extends Integer>>
             AURA_STAGE_PRIMARY;
     private static final ForgeConfigSpec.ConfigValue<List<? extends Integer>>
@@ -98,6 +105,27 @@ public final class CultivationConfig {
                         "factor climbs linearly from 1.0 at Calm (Sparking's",
                         "factor() shape, our number).")
                 .defineInRange("topFactor", 2.0D, 1.0D, 100.0D);
+        builder.pop();
+
+        builder.comment("Focus writers (M2): where a directed sit's yield",
+                "lands - the per-aspect base yields, the research points",
+                "that tip a tier, the form-mastery share.").push("focus");
+        FOCUS_RESEARCH_COST = builder
+                .comment("Research points that tip one alchemy tier; the",
+                        "spirit realm caps how high the points may climb.")
+                .defineInRange("researchCost", 5.0D, 0.1D, 10000.0D);
+        FOCUS_FORM_YIELD = builder
+                .comment("Multiplier on the form-mastery share of a sit's",
+                        "yield (1.0 pays the raw composed yield).")
+                .defineInRange("formYield", 1.0D, 0.0D, 1000.0D);
+        builder.push("aspects");
+        for (String id : AspectCatalog.IDS) {
+            FOCUS_ASPECT_YIELDS.put(id, builder
+                    .comment("Base yield per cycle for the '" + id
+                            + "' aspect focus.")
+                    .defineInRange(id, 0.05D, 0.0D, 1000.0D));
+        }
+        builder.pop();
         builder.pop();
 
         builder.comment("Meditation aura (owner ruling): the ki outline around",
@@ -238,6 +266,38 @@ public final class CultivationConfig {
             return 2.0D;
         }
         return MEDITATION_TOP_FACTOR.get();
+    }
+
+    /**
+     * @return the research points that tip one alchemy tier
+     */
+    public static double focusResearchCost() {
+        if (!SPEC.isLoaded()) {
+            return 5.0D;
+        }
+        return FOCUS_RESEARCH_COST.get();
+    }
+
+    /**
+     * @return the multiplier on the form-mastery share
+     */
+    public static double focusFormYield() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return FOCUS_FORM_YIELD.get();
+    }
+
+    /**
+     * @param aspectId the aspect id ({@code hp} ... {@code ki_purity})
+     * @return that aspect focus's base yield per cycle
+     */
+    public static double focusAspectYield(String aspectId) {
+        ForgeConfigSpec.DoubleValue value = FOCUS_ASPECT_YIELDS.get(aspectId);
+        if (value == null || !SPEC.isLoaded()) {
+            return 0.05D;
+        }
+        return value.get();
     }
 
     /**

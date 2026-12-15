@@ -4,12 +4,11 @@ package org.bitwisemadness.dragonminezcultivation.mixin.meditation;
 import com.dragonminez.common.stats.character.Resources;
 import com.yami.dmzsparking.meditation.Meditation;
 import com.yami.dmzsparking.meditation.MeditationRules;
-import java.util.Locale;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
-import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.focus.FocusWriters;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
 import org.spongepowered.asm.mixin.Mixin;
@@ -41,9 +40,6 @@ public final class MeditationPayoutRedirectMixin {
 
     /** The cycle's named-place factor, captured for the points branch. */
     private static double cultivation$currentPlaceFactor = 1.0D;
-
-    /** One-time notice for focuses whose writers land with a later PR. */
-    private static boolean cultivation$focusWarned;
 
     private MeditationPayoutRedirectMixin() {
     }
@@ -159,29 +155,21 @@ public final class MeditationPayoutRedirectMixin {
             return 0.0D;
         }
         MeditationYield.Focus focus = MeditationYield.parseFocus(data.focus());
-        if (focus.kind() != MeditationYield.FocusKind.REALM) {
-            if (!cultivation$focusWarned) {
-                cultivation$focusWarned = true;
-                DragonMineZCultivation.LOGGER.info(
-                        "Meditation focus '{}' pays nothing yet: realm focus is live,"
-                                + " aspect/group/general land with the focus selector"
-                                + " and the no-cap curve (cultivation#6).",
-                        focus.kind().name().toLowerCase(Locale.ROOT));
-            }
-            return 0.0D;
-        }
+        // The aspect foci carry their own base yield (one knob per
+        // aspect); every other kind composes on the meditation base.
+        double base = focus.kind() == MeditationYield.FocusKind.ASPECT
+                ? CultivationConfig.focusAspectYield(focus.target())
+                : CultivationConfig.meditationBaseYield();
         double yield = MeditationYield.compose(
-                CultivationConfig.meditationBaseYield(), stage,
+                base, stage,
                 CultivationConfig.meditationTopFactor(), group,
                 cultivation$currentPlaceFactor);
-        if (yield > 0.0D) {
-            // The yield is grade-progress points (0-100 per grade, the
-            // unit the popup prints) while layerProgress counts layers,
-            // so the stream converts here - SitGain keeps raw points.
-            data.addProgress(focus.track(), yield / 100.0D);
+        if (yield > 0.0D
+                && FocusWriters.pay(player, data, focus, yield)) {
             SitGain.record(player.getUUID(), yield);
+            return yield;
         }
-        return yield;
+        return 0.0D;
     }
 }
 //?}

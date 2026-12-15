@@ -185,7 +185,7 @@ dependencies {
     // changes); the runtime guard in CultivationData keeps cultivation
     // working when dragonminez_overhaul is absent. GAV shape is the
     // template#126 one: <mod_id> : <loader>-<mc>-<version>.
-    def overhaulApi = 'org.bitwisemadness.dragonminezoverhaul:dragonminez_overhaul:forge-1.20.1-1.0.0-alpha.22'
+    def overhaulApi = 'org.bitwisemadness.dragonminezoverhaul:dragonminez_overhaul:forge-1.20.1-1.0.0-alpha.26'
     modCompileOnly overhaulApi
     // GameTest graph: the integration gametest proves a breakthrough
     // moves attributes through the API with both mods loaded.
@@ -200,7 +200,7 @@ test {
 // signal. Keep expectedTests in sync with the @GameTest methods in the forge
 // variant of SmokeGameTests.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-    def expectedTests = 15
+    def expectedTests = 16
     doFirst {
         // 1.20.1's GameTest runner resolves template="empty" from
         // run/gameteststructures (1.21.1 falls back to a built-in), so the
