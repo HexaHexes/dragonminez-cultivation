@@ -4,15 +4,16 @@ import java.util.Locale;
 
 /**
  * Formats a flat bonus value for display without lying about
- * fractions (owner ruling: "handle two decimal cases properly, such
- * that a bonus stat of 0.34 is applied fully").
+ * fractions (owner rulings: "handle two decimal cases properly, such
+ * that a bonus stat of 0.34 is applied fully", then "bump to 3
+ * decimals everywhere" - a 0.345 bonus must read as 0.345).
  *
  * <p>DMZ and Sparking both print flat bonus entries with
  * {@code %.0f}, which renders a 0.34 bonus as {@code +0} - the value
  * itself IS applied in full ({@code BonusStats.calculateBonus} is
  * pure double end-to-end), but the line made it look like nothing
  * landed. Whole numbers keep the stock look ({@code +123}); anything
- * fractional states two decimals ({@code +0.34}). No Minecraft
+ * fractional states three decimals ({@code +0.345}). No Minecraft
  * types, so the unit suite grades this directly.</p>
  */
 public final class BonusValueFormat {
@@ -22,18 +23,18 @@ public final class BonusValueFormat {
 
     /**
      * Renders a bonus value the way DMZ's {@code %.0f} did for
-     * integers, and with two decimals for everything else.
+     * integers, and with three decimals for everything else.
      *
      * @param locale the locale the stock formatter used
      * @param value the bonus value to render
-     * @return the formatted figure ({@code 123}, {@code 0.34},
-     *     {@code 1.50} - {@code NaN} and infinities keep the stock
+     * @return the formatted figure ({@code 123}, {@code 0.345},
+     *     {@code 1.500} - {@code NaN} and infinities keep the stock
      *     spelling)
      */
     public static String flat(Locale locale, double value) {
         if (value == Math.rint(value)) {
             return String.format(locale, "%.0f", value);
         }
-        return String.format(locale, "%.2f", value);
+        return String.format(locale, "%.3f", value);
     }
 }

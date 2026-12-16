@@ -11,13 +11,21 @@ import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
  * multipliers are injected into DMZ's {@code getTotalMultiplier} like
  * forms, everything else goes through BonusStats): the factor is
  * {@code 1 + [realm.multiplierPerGrade] x grades earned}, where a
- * grade earned is one layer - the sum of the layers in the tiers
- * below the holder's tier plus the live layer progress.
+ * grade earned is one completed layer - the sum of the layers in the
+ * tiers below the holder's tier plus the floor of the progress
+ * inside the current tier (owner stepping ruling: a grade's live
+ * progress does not count; see {@link GradeSteps}).
  *
  * <p>Derived state only: it reads the ladder (one map read) and the
  * capability, so it needs no storage and survives death and relog.
- * The related sets are the owner's ruling - PHYSICAL covers STR, SKP,
- * STM, DEF and VIT (plus speed, which DMZ reads outside
+ * The factor steps (owner ruling: "increase only with each grade and
+ * realm and not with a grade's progress"): only completed grades
+ * count - see {@link GradeSteps} - so live progress inside a grade
+ * never moves it, completing a grade does, and a breakthrough
+ * banks the finished realm's grades without a further jump.</p>
+ *
+ * <p>The related sets are the owner's ruling - PHYSICAL covers STR,
+ * SKP, STM, DEF and VIT (plus speed, which DMZ reads outside
  * {@code getTotalMultiplier} and therefore needs its own seam),
  * ENERGY covers PWR and ENE, and SPIRITUAL is attribute-less. The
  * aspect map answers the stats-page rows, whose aspects name the
@@ -76,12 +84,39 @@ public final class RealmGradeMultiplier {
     }
 
     /**
+     * The Bonus entry name for the realm factor (owner ruling: the
+     * entry reads {@code <Path> Realm:} - Body/Ki/Spirit from the
+     * #38 path rename). The stock {@code BonusNameFormatter} is just
+     * an underscore replace, so {@code Body_Realm} renders as
+     * {@code Body Realm} with no lang key - the Sacred Water route.
+     * The shared {@code AspectCatalog.BONUS_NAME} stays with the
+     * aspect-fed flat entries; the realm entry no longer uses it.
+     *
+     * @param statKey the queried {@code getTotalMultiplier} key
+     * @return the entry name, or null when no realm scales the key
+     */
+    public static String bonusName(String statKey) {
+        Track track = trackForStat(statKey);
+        if (track == null) {
+            return null;
+        }
+        return switch (track) {
+            case PHYSICAL -> "Body_Realm";
+            case ENERGY -> "Ki_Realm";
+            case SPIRITUAL -> "Spirit_Realm";
+        };
+    }
+
+    /**
      * Grades earned on one track: every layer of the tiers below the
-     * holder's tier, plus the progress inside the current tier.
+     * holder's tier, plus the <em>completed</em> layers of the
+     * current tier (owner stepping ruling - the live progress
+     * counts only up to its floor, so progress inside a grade never
+     * moves the factor; see {@link GradeSteps#earned}).
      *
      * @param track the cultivation track
      * @param data the holder's cultivation state
-     * @return the continuous grade count (0 without a loaded ladder)
+     * @return the completed grade count (0 without a loaded ladder)
      */
     public static double gradesEarned(Track track, CultivationData data) {
         if (track == null || data == null) {
@@ -94,16 +129,17 @@ public final class RealmGradeMultiplier {
         }
         int tier = Math.min(Math.max(data.tier(track), 0),
                 ladder.tiers().size());
-        double earned = 0.0D;
+        double below = 0.0D;
         for (int i = 0; i < tier; i++) {
-            earned += ladder.tier(i).layers();
+            below += ladder.tier(i).layers();
         }
-        return earned + data.layerProgress(track);
+        return GradeSteps.earned(below, data.layerProgress(track));
     }
 
     /**
      * The realm factor for one track: 1.0 with no grades, no ladder
-     * or the knob at zero, otherwise the configured per-grade step.
+     * or the knob at zero, otherwise {@link GradeSteps#factor} over
+     * the completed grades (stepped - see the class doc).
      *
      * @param track the cultivation track
      * @param data the holder's cultivation state
@@ -114,8 +150,7 @@ public final class RealmGradeMultiplier {
         if (perGrade == 0.0D || track == null || data == null) {
             return 1.0D;
         }
-        double grades = gradesEarned(track, data);
-        return grades > 0.0D ? 1.0D + perGrade * grades : 1.0D;
+        return GradeSteps.factor(gradesEarned(track, data), perGrade);
     }
 
     /**

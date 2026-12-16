@@ -6,21 +6,24 @@ import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 /**
- * Unit suite for the flat-bonus display formatter (owner ruling: a
- * 0.34 bonus must read as 0.34, never as 0).
+ * Unit suite for the flat-bonus display formatter (owner rulings: a
+ * 0.34 bonus must read in full, never as 0 - and the later "bump to
+ * 3 decimals everywhere" makes every fraction three digits).
  */
 class BonusValueFormatTest {
 
     @Test
-    void fractionalBonusesShowTwoDecimals() {
-        assertEquals("0.34", BonusValueFormat.flat(Locale.US, 0.34D),
-                "the owner's example must read in full");
-        assertEquals("0.05", BonusValueFormat.flat(Locale.US, 0.05D),
+    void fractionalBonusesShowThreeDecimals() {
+        assertEquals("0.345", BonusValueFormat.flat(Locale.US, 0.345D),
+                "the owner's three-decimal example must read in full");
+        assertEquals("0.340", BonusValueFormat.flat(Locale.US, 0.34D),
+                "the original two-decimal example keeps its value, padded");
+        assertEquals("0.050", BonusValueFormat.flat(Locale.US, 0.05D),
                 "a small step must not vanish");
-        assertEquals("-0.34", BonusValueFormat.flat(Locale.US, -0.34D),
+        assertEquals("-0.340", BonusValueFormat.flat(Locale.US, -0.34D),
                 "a negative bonus keeps its sign");
-        assertEquals("1.50", BonusValueFormat.flat(Locale.US, 1.5D),
-                "a half keeps two decimals");
+        assertEquals("1.500", BonusValueFormat.flat(Locale.US, 1.5D),
+                "a half keeps three decimals");
     }
 
     @Test
