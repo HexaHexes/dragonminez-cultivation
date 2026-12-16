@@ -63,6 +63,8 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue AURA_MAX_FIRE;
     private static final ForgeConfigSpec.DoubleValue AURA_MAX_GLOW;
     private static final ForgeConfigSpec.DoubleValue AURA_FADE_SECONDS;
+    private static final ForgeConfigSpec.ConfigValue<String>
+            SPIRIT_VARIANTS_DEFAULT_SPECIES;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -279,6 +281,13 @@ public final class CultivationConfig {
                 .comment("Seconds the outline takes to fade in when a sit",
                         "begins and to fade out when it ends.")
                 .defineInRange("fadeSeconds", 3.0D, 0.0D, 60.0D);
+        builder.pop();
+
+        builder.comment("Spirit variants (issue #2): what the beast spawn",
+                "command summons when no species argument is given.").push("spiritVariants");
+        SPIRIT_VARIANTS_DEFAULT_SPECIES = builder
+                .comment("Entity id summoned by /cultivation beast spawn with no species.")
+                .define("defaultSpecies", "dragonminez:sabertooth");
         builder.pop();
 
         SPEC = builder.build();
@@ -525,6 +534,20 @@ public final class CultivationConfig {
             return 1.0D;
         }
         return TRICKLE_RATE_MULTIPLIER.get();
+    }
+
+    /**
+     * The entity id {@code /cultivation beast spawn} summons when the
+     * species argument is omitted; the spawn-roll milestone owns the real
+     * per-species weights later.
+     *
+     * @return the configured default spirit beast species
+     */
+    public static String spiritVariantsDefaultSpecies() {
+        if (!SPEC.isLoaded()) {
+            return "dragonminez:sabertooth";
+        }
+        return SPIRIT_VARIANTS_DEFAULT_SPECIES.get();
     }
 
     /**

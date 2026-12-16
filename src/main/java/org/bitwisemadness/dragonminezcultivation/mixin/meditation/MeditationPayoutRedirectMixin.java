@@ -29,8 +29,9 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * ({@code MeditationRules.mastery}) die - decision 7 bans both as payout
  * channels - and the yield {@code base x stage x place x group x feng-shui x
  * ley rate + ley draw} lands on the sit's focus in {@link CultivationData}
- * instead (the ley terms come from {@link LeyInterop}, which debits the
- * nexus pool once per paying cycle). Sparking's
+ * instead (the ley terms come from {@link LeyInterop}, which reserves the
+ * nexus pool once per paying cycle and debits it only once the payout
+ * lands). Sparking's
  * budget gate ({@code pays}), its session bookkeeping and its named-place
  * bonus keep running untouched; with our config off every handler calls the
  * original through, so Sparking pays its stock rewards again (the
@@ -145,9 +146,10 @@ public final class MeditationPayoutRedirectMixin {
      * Composes the cycle's yield and writes it to the sit's focus: the
      * feng-shui site factor (cultivation#1 M2) and the ley terms (the ley
      * spec) arrive as one {@link MeditationYield.SiteFactors} value - the
-     * purity rate scales the product, and the pool draw is read and
-     * debited here, once per paying cycle, through the cached field
-     * reader.
+     * purity rate scales the product, and the pool draw is sized and
+     * reserved here, once per paying cycle, through the cached field
+     * reader, then settled with the payout below (spent when it lands,
+     * returned to raw when it refuses).
      *
      * @param stage the session stage Sparking computed
      * @param group Sparking's group bonus
@@ -178,8 +180,12 @@ public final class MeditationPayoutRedirectMixin {
                 CultivationConfig.meditationTopFactor(), group,
                 cultivation$currentPlaceFactor,
                 site);
-        if (yield > 0.0D
-                && FocusWriters.pay(player, data, focus, yield)) {
+        // The reservation settles with the payout: only a landed payout
+        // spends it, a refused one returns it to the pool (ley v1.1).
+        boolean paid = yield > 0.0D
+                && FocusWriters.pay(player, data, focus, yield);
+        LeyInterop.settleDraw(paid);
+        if (paid) {
             SitGain.record(player.getUUID(), yield);
             return yield;
         }

@@ -1,0 +1,484 @@
+//? if forge {
+package org.bitwisemadness.dragonminezcultivation.command;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.context.ParsedCommandNode;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+import java.util.Collection;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.commands.arguments.coordinates.Coordinates;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.registries.ForgeRegistries;
+import org.bitwisemadness.dragonminezcultivation.block.SpiritHerbBlockEntity;
+import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.registry.Blocks;
+import org.bitwisemadness.dragonminezcultivation.registry.Items;
+import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritBeast;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
+
+/**
+ * The {@code /cultivation} command tree: the spirit-variant slice of issue
+ * #2 - beast promotion, spirit herb conversion and the stamped materials
+ * every later consumer reads. Cheat surface, so the root requires
+ * permission level 2.
+ */
+public final class CultivationCommands {
+
+    /** Lang prefix for every success and error line this tree sends. */
+    private static final String MESSAGE = "message.dragonminez_cultivation.command.";
+
+    private static final SimpleCommandExceptionType NOT_PLAYER =
+            new SimpleCommandExceptionType(Component.translatable(MESSAGE + "needs_player"));
+    private static final SimpleCommandExceptionType NO_PLANT_IN_REACH =
+            new SimpleCommandExceptionType(
+                    Component.translatable(MESSAGE + "no_plant_in_reach"));
+    private static final DynamicCommandExceptionType UNKNOWN_SPECIES =
+            new DynamicCommandExceptionType(arg ->
+                    Component.translatable(MESSAGE + "unknown_species", arg));
+    private static final DynamicCommandExceptionType UNKNOWN_ENTITY =
+            new DynamicCommandExceptionType(arg ->
+                    Component.translatable(MESSAGE + "unknown_entity", arg));
+    private static final DynamicCommandExceptionType UNKNOWN_CLASS =
+            new DynamicCommandExceptionType(arg ->
+                    Component.translatable(MESSAGE + "unknown_class", arg));
+    private static final DynamicCommandExceptionType NOT_A_PLANT =
+            new DynamicCommandExceptionType(arg ->
+                    Component.translatable(MESSAGE + "not_a_plant", arg));
+
+    private static final SuggestionProvider<CommandSourceStack> SPECIES =
+            (ctx, builder) -> SharedSuggestionProvider.suggest(SpiritSpecies.IDS, builder);
+    private static final SuggestionProvider<CommandSourceStack> BLOODLINES =
+            (ctx, builder) -> SharedSuggestionProvider.suggest(
+                    SpiritRoll.BLOODLINE_CLASSES, builder);
+    private static final SuggestionProvider<CommandSourceStack> ENTITY_TYPES =
+            (ctx, builder) -> SharedSuggestionProvider.suggestResource(
+                    BuiltInRegistries.ENTITY_TYPE.keySet(), builder);
+
+    private CultivationCommands() {
+    }
+
+    /** Registers the tree on the forge command bus (issue #2's commands). */
+    public static void onRegisterCommands(RegisterCommandsEvent event) {
+        register(event.getDispatcher());
+    }
+
+    /**
+     * Builds the whole tree; public so a dispatcher can be seeded in tests.
+     *
+     * @param dispatcher the server's command dispatcher
+     */
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("cultivation")
+                .requires(source -> source.hasPermission(2))
+                .then(beastNode())
+                .then(herbNode())
+                .then(coreNode()));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> beastNode() {
+        return Commands.literal("beast")
+                .then(Commands.literal("convert")
+                        .then(Commands.argument("targets", EntityArgument.entities())
+                                .executes(ctx -> convertBeast(ctx))
+                                .then(gradeArgument()
+                                        .executes(ctx -> convertBeast(ctx))
+                                        .then(classArgument()
+                                                .executes(ctx -> convertBeast(ctx))))))
+                .then(Commands.literal("spawn")
+                        .executes(ctx -> spawnBeast(ctx))
+                        .then(Commands.argument("species", ResourceLocationArgument.id())
+                                .suggests(ENTITY_TYPES)
+                                .executes(ctx -> spawnBeast(ctx))
+                                .then(gradeArgument()
+                                        .executes(ctx -> spawnBeast(ctx))
+                                        .then(classArgument()
+                                                .executes(ctx -> spawnBeast(ctx))
+                                                .then(posArgument()
+                                                        .executes(ctx -> spawnBeast(ctx))))))
+                        .then(posArgument().executes(ctx -> spawnBeast(ctx))));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> herbNode() {
+        return Commands.literal("herb")
+                .then(Commands.literal("convert")
+                        .executes(ctx -> convertHerb(ctx))
+                        // position leads, so a bare coordinate triple reads as
+                        // the position and never as a grade with a class.
+                        .then(posArgument().executes(ctx -> convertHerb(ctx)))
+                        .then(gradeArgument()
+                                .executes(ctx -> convertHerb(ctx))
+                                .then(classArgument()
+                                        .executes(ctx -> convertHerb(ctx))
+                                        .then(posArgument()
+                                                .executes(ctx -> convertHerb(ctx))))))
+                .then(Commands.literal("place")
+                        .then(Commands.argument("species", StringArgumentType.word())
+                                .suggests(SPECIES)
+                                .executes(ctx -> placeHerb(ctx))
+                                .then(gradeArgument()
+                                        .executes(ctx -> placeHerb(ctx))
+                                        .then(classArgument()
+                                                .executes(ctx -> placeHerb(ctx))
+                                                .then(posArgument()
+                                                        .executes(ctx -> placeHerb(ctx)))))
+                                .then(posArgument().executes(ctx -> placeHerb(ctx)))))
+                .then(Commands.literal("give")
+                        .then(Commands.argument("targets", EntityArgument.players())
+                                // count leads so a bare number reads as the count, not
+                                // as a species id; both parses tie on full consumption.
+                                .then(countArgument()
+                                        .executes(ctx -> giveHerb(ctx))
+                                        .then(gradeArgument()
+                                                .executes(ctx -> giveHerb(ctx))
+                                                .then(classArgument()
+                                                        .executes(ctx -> giveHerb(ctx)))))
+                                .then(Commands.argument("species", StringArgumentType.word())
+                                        .suggests(SPECIES)
+                                        .executes(ctx -> giveHerb(ctx))
+                                        .then(countArgument()
+                                                .executes(ctx -> giveHerb(ctx))
+                                                .then(gradeArgument()
+                                                        .executes(ctx -> giveHerb(ctx))
+                                                        .then(classArgument()
+                                                                .executes(ctx
+                                                                        -> giveHerb(ctx))))))));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> coreNode() {
+        return Commands.literal("core")
+                .then(Commands.literal("give")
+                        .then(Commands.argument("targets", EntityArgument.players())
+                                .executes(ctx -> giveCore(ctx))
+                                .then(countArgument()
+                                        .executes(ctx -> giveCore(ctx))
+                                        .then(gradeArgument()
+                                                .executes(ctx -> giveCore(ctx))
+                                                .then(classArgument()
+                                                        .executes(ctx -> giveCore(ctx)))))));
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, Integer> gradeArgument() {
+        return Commands.argument("grade",
+                IntegerArgumentType.integer(SpiritRoll.MIN_GRADE, SpiritRoll.MAX_GRADE));
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, String> classArgument() {
+        return Commands.argument("class", StringArgumentType.word()).suggests(BLOODLINES);
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, Integer> countArgument() {
+        return Commands.argument("count", IntegerArgumentType.integer(1, 64));
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, Coordinates> posArgument() {
+        return Commands.argument("pos", BlockPosArgument.blockPos());
+    }
+
+    /**
+     * Promotes every targeted mob in place: tag plus stamps, no conversion.
+     *
+     * @param ctx the parsed command
+     * @return how many mobs were promoted
+     * @throws CommandSyntaxException when the class argument is not one of five
+     */
+    private static int convertBeast(CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        SpiritRoll.Roll roll = roll(ctx);
+        Collection<? extends Entity> targets = EntityArgument.getEntities(ctx, "targets");
+        int promoted = 0;
+        for (Entity target : targets) {
+            if (!(target instanceof Mob mob)) {
+                source.sendFailure(Component.translatable(MESSAGE + "beast_convert_not_mob",
+                        target.getDisplayName()));
+                continue;
+            }
+            SpiritBeast.promote(mob, roll);
+            source.sendSuccess(() -> Component.translatable(MESSAGE + "beast_convert_ok",
+                    mob.getDisplayName(), roll.grade(), roll.bloodlineClass()), true);
+            promoted++;
+        }
+        return promoted;
+    }
+
+    /**
+     * Summons the species at the position (config default when omitted) and
+     * promotes it the moment it exists.
+     *
+     * @param ctx the parsed command
+     * @return 1 when a mob was summoned and promoted
+     * @throws CommandSyntaxException on an unknown species or class
+     */
+    private static int spawnBeast(CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        ServerLevel level = source.getLevel();
+        String species = hasArgument(ctx, "species")
+                ? ResourceLocationArgument.getId(ctx, "species").toString()
+                : CultivationConfig.spiritVariantsDefaultSpecies();
+        EntityType<?> type = EntityType.byString(species)
+                .orElseThrow(() -> UNKNOWN_ENTITY.create(species));
+        Entity entity = type.create(level);
+        if (entity == null) {
+            throw UNKNOWN_ENTITY.create(species);
+        }
+        BlockPos pos = blockPos(ctx, "pos");
+        entity.setPos(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
+        level.addFreshEntity(entity);
+        if (!(entity instanceof Mob mob)) {
+            source.sendFailure(Component.translatable(MESSAGE + "beast_spawn_not_mob",
+                    entity.getDisplayName()));
+            return 0;
+        }
+        SpiritRoll.Roll roll = roll(ctx);
+        SpiritBeast.promote(mob, roll);
+        source.sendSuccess(() -> Component.translatable(MESSAGE + "beast_spawn_ok",
+                roll.grade(), roll.bloodlineClass()), true);
+        return 1;
+    }
+
+    /**
+     * Swaps the looked-at or addressed plant for its spirit counterpart and
+     * stores the roll in the new block entity.
+     *
+     * @param ctx the parsed command
+     * @return 1 when the plant was swapped
+     * @throws CommandSyntaxException on a miss, a foreign block or a bad class
+     */
+    private static int convertHerb(CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        ServerLevel level = source.getLevel();
+        BlockPos pos = hasArgument(ctx, "pos")
+                ? blockPos(ctx, "pos")
+                : lookAtPlant(source);
+        BlockState state = level.getBlockState(pos);
+        ResourceLocation blockId = ForgeRegistries.BLOCKS.getKey(state.getBlock());
+        SpiritSpecies.Entry entry = SpiritSpecies.bySourceBlock(blockId)
+                .orElseThrow(() -> NOT_A_PLANT.create(blockId));
+        SpiritRoll.Roll roll = roll(ctx);
+        Block block = Blocks.spiritBlock(entry.id()).orElseThrow();
+        level.setBlockAndUpdate(pos, block.defaultBlockState());
+        BlockEntity entity = level.getBlockEntity(pos);
+        if (entity instanceof SpiritHerbBlockEntity herb) {
+            herb.stamp(roll);
+        }
+        source.sendSuccess(() -> Component.translatable(MESSAGE + "herb_convert_ok",
+                blockId, roll.grade(), roll.bloodlineClass()), true);
+        return 1;
+    }
+
+    /**
+     * Places the species' spirit block at the position with a fresh roll.
+     *
+     * @param ctx the parsed command
+     * @return 1 when the block was placed
+     * @throws CommandSyntaxException on an unknown species or class
+     */
+    private static int placeHerb(CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        String species = StringArgumentType.getString(ctx, "species");
+        SpiritSpecies.Entry entry = SpiritSpecies.byId(species)
+                .orElseThrow(() -> UNKNOWN_SPECIES.create(species));
+        SpiritRoll.Roll roll = roll(ctx);
+        BlockPos pos = blockPos(ctx, "pos");
+        Block block = Blocks.spiritBlock(entry.id()).orElseThrow();
+        ServerLevel level = source.getLevel();
+        level.setBlockAndUpdate(pos, block.defaultBlockState());
+        BlockEntity entity = level.getBlockEntity(pos);
+        if (entity instanceof SpiritHerbBlockEntity herb) {
+            herb.stamp(roll);
+        }
+        source.sendSuccess(() -> Component.translatable(MESSAGE + "herb_place_ok",
+                roll.grade(), roll.bloodlineClass(), species), true);
+        return 1;
+    }
+
+    /**
+     * Hands the spirit herb stacks out, split so no stack passes 16.
+     *
+     * @param ctx the parsed command
+     * @return how many players were served
+     * @throws CommandSyntaxException on an unknown species or class
+     */
+    private static int giveHerb(CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        SpiritSpecies.Entry entry;
+        if (hasArgument(ctx, "species")) {
+            String species = StringArgumentType.getString(ctx, "species");
+            entry = SpiritSpecies.byId(species)
+                    .orElseThrow(() -> UNKNOWN_SPECIES.create(species));
+        } else {
+            entry = SpiritSpecies.random();
+        }
+        Item item = Items.spiritItem(entry.id())
+                .orElseThrow(() -> UNKNOWN_SPECIES.create(entry.id()));
+        int count = intArgument(ctx, "count", 1);
+        SpiritRoll.Roll roll = roll(ctx);
+        Collection<? extends ServerPlayer> targets = EntityArgument.getPlayers(ctx, "targets");
+        for (ServerPlayer player : targets) {
+            give(player, item, count, roll, entry.id());
+            source.sendSuccess(() -> Component.translatable(MESSAGE + "herb_give_ok",
+                    player.getDisplayName(), count, roll.grade(), roll.bloodlineClass(),
+                    entry.id()), true);
+        }
+        return targets.size();
+    }
+
+    /**
+     * Hands the beast cores out, split so no stack passes 16.
+     *
+     * @param ctx the parsed command
+     * @return how many players were served
+     * @throws CommandSyntaxException on a bad class argument
+     */
+    private static int giveCore(CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        int count = intArgument(ctx, "count", 1);
+        SpiritRoll.Roll roll = roll(ctx);
+        Collection<? extends ServerPlayer> targets = EntityArgument.getPlayers(ctx, "targets");
+        for (ServerPlayer player : targets) {
+            give(player, Items.BEAST_CORE.get(), count, roll, null);
+            source.sendSuccess(() -> Component.translatable(MESSAGE + "core_give_ok",
+                    player.getDisplayName(), count, roll.grade(), roll.bloodlineClass()), true);
+        }
+        return targets.size();
+    }
+
+    /**
+     * Fills one inventory with stamped stacks, each capped at the issue #2
+     * stack size of 16.
+     *
+     * @param player the receiver
+     * @param item the item to hand over
+     * @param count how many items in total
+     * @param roll the stamps every stack carries
+     * @param species the source species, null for a carrier without one
+     */
+    private static void give(ServerPlayer player, Item item, int count,
+                             SpiritRoll.Roll roll, String species) {
+        int left = count;
+        while (left > 0) {
+            int size = Math.min(left, Items.STACK_SIZE);
+            ItemStack stack = new ItemStack(item, size);
+            stack.setTag(species == null ? SpiritStamps.stamps(roll)
+                    : SpiritStamps.withSpecies(roll, species));
+            player.getInventory().placeItemBackInInventory(stack);
+            left -= size;
+        }
+    }
+
+    /**
+     * Resolves the optional grade and class arguments into one roll.
+     *
+     * @param ctx the parsed command
+     * @return the resolved roll
+     * @throws CommandSyntaxException when the class is not one of the five
+     */
+    private static SpiritRoll.Roll roll(CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        Integer grade = hasArgument(ctx, "grade")
+                ? IntegerArgumentType.getInteger(ctx, "grade") : null;
+        String bloodlineClass = hasArgument(ctx, "class") ? bloodlineClass(ctx) : null;
+        return SpiritRoll.roll(grade, bloodlineClass);
+    }
+
+    private static String bloodlineClass(CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        String value = StringArgumentType.getString(ctx, "class");
+        if (!SpiritRoll.isBloodlineClass(value)) {
+            throw UNKNOWN_CLASS.create(value);
+        }
+        return value;
+    }
+
+    /**
+     * Resolves an optional position argument, defaulting to the executor's
+     * own spot - which is {@code ~ ~ ~} for a non-player source.
+     *
+     * @param ctx the parsed command
+     * @param name the argument name
+     * @return the resolved, loaded position
+     * @throws CommandSyntaxException when the chunk is not loaded
+     */
+    private static BlockPos blockPos(CommandContext<CommandSourceStack> ctx, String name)
+            throws CommandSyntaxException {
+        if (hasArgument(ctx, name)) {
+            return BlockPosArgument.getLoadedBlockPos(ctx, name);
+        }
+        Vec3 position = ctx.getSource().getPosition();
+        return BlockPos.containing(position.x, position.y, position.z);
+    }
+
+    /**
+     * The raycast fallback: the addressed plant within eight blocks of the
+     * player's look, player sources only.
+     *
+     * @param source the command source
+     * @return the looked-at block position
+     * @throws CommandSyntaxException on a non-player source or a miss
+     */
+    private static BlockPos lookAtPlant(CommandSourceStack source)
+            throws CommandSyntaxException {
+        Entity entity = source.getEntity();
+        if (!(entity instanceof Player)) {
+            throw NOT_PLAYER.create();
+        }
+        HitResult hit = entity.pick(8.0D, 0.0F, false);
+        if (hit.getType() != HitResult.Type.BLOCK) {
+            throw NO_PLANT_IN_REACH.create();
+        }
+        return ((BlockHitResult) hit).getBlockPos();
+    }
+
+    private static int intArgument(CommandContext<CommandSourceStack> ctx,
+                                   String name, int fallback) {
+        return hasArgument(ctx, name) ? IntegerArgumentType.getInteger(ctx, name) : fallback;
+    }
+
+    private static boolean hasArgument(CommandContext<CommandSourceStack> ctx, String name) {
+        for (ParsedCommandNode<CommandSourceStack> node : ctx.getNodes()) {
+            if (name.equals(node.getNode().getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+//?}
