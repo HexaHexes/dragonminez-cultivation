@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cross",
+  "textures": {
+    "cross": "dragonminez:item/sacred_marigold_flower"
+  }
+}
