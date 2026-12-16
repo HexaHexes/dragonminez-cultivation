@@ -79,9 +79,18 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.TickEvent;
@@ -104,9 +113,11 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
+import org.bitwisemadness.dragonminezcultivation.block.SpiritHerbBlockEntity;
 import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 import net.minecraftforge.fml.ModList;
 import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 
 /**
  * Smoke test (forge variant): proves the mod loads and the GameTest harness
@@ -1766,6 +1777,333 @@ public final class SmokeGameTests {
                     "the Cultivation creative tab must be registered");
         }
         helper.succeed();
+    }
+
+    /**
+     * The spirit-variant command slice (issue #2): the tree registers, beast
+     * convert tags and stamps a spawned mob, herb convert swaps a planted DMZ
+     * crop for its spirit counterpart by position and by the look raycast,
+     * herb place stamps a fresh block, and both give commands hand out stacks
+     * capped at 16 carrying the stamps the arguments asked for - omitted
+     * arguments roll stamps inside the 1-9 grade and five-class bands.
+     */
+    @GameTest(template = "empty")
+    public static void spirit_commands_slice(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        CommandDispatcher<CommandSourceStack> dispatcher =
+                level.getServer().getCommands().getDispatcher();
+        CommandSourceStack source = spiritSource(spiritPlayer(helper, "spirit-convert"), helper);
+
+        // beast convert: the explicit stamps, then the omitted-argument roll.
+        Entity beast = EntityType.COW.create(level);
+        if (beast == null) {
+            throw new IllegalStateException("a cow must be creatable");
+        }
+        BlockPos beastPos = helper.absolutePos(new BlockPos(1, 1, 1));
+        beast.setPos(beastPos.getX() + 0.5D, beastPos.getY(), beastPos.getZ() + 0.5D);
+        level.addFreshEntity(beast);
+        runCommand(dispatcher, source,
+                "cultivation beast convert @e[type=minecraft:cow] 7 demon");
+        if (!beast.getTags().contains("spirit_beast")) {
+            throw new IllegalStateException("beast convert must tag the mob");
+        }
+        CompoundTag stamps = beast.getPersistentData()
+                .getCompound(DragonMineZCultivation.MOD_ID);
+        if (stamps.getInt("grade") != 7
+                || !"demon".equals(stamps.getString("bloodline_class"))
+                || stamps.getInt("realm_stage") != 7) {
+            throw new IllegalStateException("the convert stamps must carry the arguments,"
+                    + " got " + stamps);
+        }
+        runCommand(dispatcher, source, "cultivation beast convert @e[type=minecraft:cow]");
+        stamps = beast.getPersistentData().getCompound(DragonMineZCultivation.MOD_ID);
+        int rolledGrade = stamps.getInt("grade");
+        if (rolledGrade < SpiritRoll.MIN_GRADE || rolledGrade > SpiritRoll.MAX_GRADE
+                || stamps.getInt("realm_stage") != rolledGrade
+                || !SpiritRoll.BLOODLINE_CLASSES.contains(stamps.getString("bloodline_class"))) {
+            throw new IllegalStateException("an omitted roll must land inside the bands,"
+                    + " got " + stamps);
+        }
+
+        // beast spawn: an explicit species and grade at the default position,
+        // which is the executor's own spot - so stand the source on the test.
+        FakePlayer spawnPlayer = spiritPlayer(helper, "spirit-spawn");
+        BlockPos spawnFeet = helper.absolutePos(new BlockPos(5, 1, 0));
+        spawnPlayer.setPos(spawnFeet.getX() + 0.5D, spawnFeet.getY(),
+                spawnFeet.getZ() + 0.5D);
+        CommandSourceStack spawnSource = spiritSource(spawnPlayer, helper);
+        runCommand(dispatcher, spawnSource, "cultivation beast spawn minecraft:pig 4 spirit");
+        AABB area = new AABB(helper.absolutePos(new BlockPos(-16, -16, -16)),
+                helper.absolutePos(new BlockPos(16, 16, 16)));
+        boolean pigPromoted = false;
+        for (Entity pig : level.getEntitiesOfClass(Entity.class, area,
+                entity -> entity.getType() == EntityType.PIG)) {
+            if (!pig.getTags().contains("spirit_beast")) {
+                continue;
+            }
+            CompoundTag pigStamps = pig.getPersistentData()
+                    .getCompound(DragonMineZCultivation.MOD_ID);
+            if (pigStamps.getInt("grade") != 4
+                    || !"spirit".equals(pigStamps.getString("bloodline_class"))) {
+                throw new IllegalStateException("spawn must stamp the summoned mob, got "
+                        + pigStamps);
+            }
+            pigPromoted = true;
+        }
+        if (!pigPromoted) {
+            throw new IllegalStateException("beast spawn must summon and promote the pig");
+        }
+        if (EntityType.byString(CultivationConfig.spiritVariantsDefaultSpecies()).isEmpty()) {
+            throw new IllegalStateException("the spiritVariants default species must resolve");
+        }
+        runCommand(dispatcher, spawnSource, "cultivation beast spawn minecraft:cow");
+
+        // herb convert by address: a planted DMZ crop becomes its spirit block.
+        Block crop = ForgeRegistries.BLOCKS.getValue(
+                new ResourceLocation("dragonminez", "zenkai_lotus_crop"));
+        if (crop == null) {
+            throw new IllegalStateException("DMZ's zenkai_lotus_crop must be registered");
+        }
+        Block spirit = ForgeRegistries.BLOCKS.getValue(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, "spirit_zenkai_lotus"));
+        if (spirit == null) {
+            throw new IllegalStateException("the zenkai_lotus spirit block must be registered");
+        }
+        BlockPos plantedRel = new BlockPos(2, 1, 0);
+        BlockPos planted = helper.absolutePos(plantedRel);
+        helper.setBlock(plantedRel, crop.defaultBlockState());
+        runCommand(dispatcher, source,
+                "cultivation herb convert 6 holy " + coords(planted));
+        helper.assertBlockPresent(spirit, plantedRel);
+        BlockEntity stored = level.getBlockEntity(planted);
+        if (!(stored instanceof SpiritHerbBlockEntity herb)) {
+            throw new IllegalStateException("the spirit block must carry the block entity");
+        }
+        if (herb.roll().grade() != 6 || !"holy".equals(herb.roll().bloodlineClass())
+                || herb.roll().realmStage() != 6) {
+            throw new IllegalStateException("herb convert must store the arguments, got "
+                    + herb.roll());
+        }
+
+        // herb convert by look: the raycast fallback with no position given.
+        BlockPos lookedRel = new BlockPos(3, 1, 0);
+        BlockPos looked = helper.absolutePos(lookedRel);
+        helper.setBlock(lookedRel, crop.defaultBlockState());
+        helper.setBlock(lookedRel.above(), Blocks.AIR);
+        helper.setBlock(lookedRel.above().above(), Blocks.AIR);
+        FakePlayer looker = spiritPlayer(helper, "spirit-looker");
+        BlockPos feet = helper.absolutePos(lookedRel.above());
+        looker.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+        looker.setXRot(90.0F);
+        helper.assertBlockPresent(crop, lookedRel);
+        // A never-ticked player still carries rotation zero in the "old"
+        // fields the zero-partial-tick ray reads, so snapshot them.
+        looker.setOldPosAndRot();
+        HitResult probe = looker.pick(8.0D, 0.0F, false);
+        if (probe.getType() != HitResult.Type.BLOCK
+                || !((BlockHitResult) probe).getBlockPos().equals(looked)) {
+            throw new IllegalStateException("the look ray must land on the plant, eye="
+                    + looker.getEyePosition(0.0F) + " view=" + looker.getViewVector(0.0F)
+                    + " probe=" + probe);
+        }
+        runCommand(dispatcher, spiritSource(looker, helper), "cultivation herb convert");
+        helper.assertBlockPresent(spirit, lookedRel);
+        BlockEntity lookedStored = level.getBlockEntity(looked);
+        if (!(lookedStored instanceof SpiritHerbBlockEntity lookedHerb)) {
+            throw new IllegalStateException("the looked plant must convert too");
+        }
+        int lookedGrade = lookedHerb.roll().grade();
+        if (lookedGrade < SpiritRoll.MIN_GRADE || lookedGrade > SpiritRoll.MAX_GRADE) {
+            throw new IllegalStateException("the raycast roll must land in band, got "
+                    + lookedGrade);
+        }
+
+        // herb place: the species block lands stamped with the arguments.
+        Block sacredSpirit = ForgeRegistries.BLOCKS.getValue(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, "spirit_sacred_fern"));
+        if (sacredSpirit == null) {
+            throw new IllegalStateException("the sacred_fern spirit block must be registered");
+        }
+        BlockPos placedRel = new BlockPos(4, 1, 0);
+        BlockPos placed = helper.absolutePos(placedRel);
+        runCommand(dispatcher, source,
+                "cultivation herb place sacred_fern 9 demon " + coords(placed));
+        helper.assertBlockPresent(sacredSpirit, placedRel);
+        BlockEntity placedStored = level.getBlockEntity(placed);
+        if (!(placedStored instanceof SpiritHerbBlockEntity placedHerb)
+                || placedHerb.roll().grade() != 9
+                || !"demon".equals(placedHerb.roll().bloodlineClass())) {
+            throw new IllegalStateException("herb place must store the arguments");
+        }
+
+        // herb give: twenty items split into stacks of at most sixteen.
+        Item herbItem = ForgeRegistries.ITEMS.getValue(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, "spirit_zenkai_lotus"));
+        if (herbItem == null) {
+            throw new IllegalStateException("the zenkai_lotus spirit item must be registered");
+        }
+        FakePlayer herbGiver = spiritPlayer(helper, "spirit-herb-giver");
+        runCommand(dispatcher, spiritSource(herbGiver, helper),
+                "cultivation herb give @s zenkai_lotus 20 5 holy");
+        CompoundTag herbStamp = stampedStacks(herbGiver, herbItem, 20);
+        if (herbStamp.getInt("grade") != 5
+                || !"holy".equals(herbStamp.getString("bloodline_class"))
+                || !"zenkai_lotus".equals(herbStamp.getString("source_species"))) {
+            throw new IllegalStateException("herb give must stamp the arguments, got "
+                    + herbStamp);
+        }
+
+        // The omitted species rolls a registered one, stamps in band.
+        FakePlayer randomGiver = spiritPlayer(helper, "spirit-random-giver");
+        runCommand(dispatcher, spiritSource(randomGiver, helper), "cultivation herb give @s 3");
+        int randomTotal = 0;
+        int randomLargest = 0;
+        CompoundTag randomStamp = null;
+        ResourceLocation randomItemId = null;
+        for (ItemStack stack : randomGiver.getInventory().items) {
+            if (stack.isEmpty()) {
+                continue;
+            }
+            ResourceLocation itemId = ForgeRegistries.ITEMS.getKey(stack.getItem());
+            if (itemId == null || !itemId.getPath().startsWith("spirit_")) {
+                continue;
+            }
+            randomTotal += stack.getCount();
+            randomLargest = Math.max(randomLargest, stack.getCount());
+            randomStamp = stack.getTag();
+            randomItemId = itemId;
+        }
+        if (randomTotal != 3 || randomLargest > 16 || randomStamp == null) {
+            throw new IllegalStateException("the omitted species give must hand out three items"
+                    + " in stacks of at most 16, got total " + randomTotal + " largest "
+                    + randomLargest);
+        }
+        int randomGrade = randomStamp.getInt("grade");
+        String randomSpecies = randomStamp.getString("source_species");
+        if (randomGrade < SpiritRoll.MIN_GRADE || randomGrade > SpiritRoll.MAX_GRADE
+                || randomStamp.getInt("realm_stage") != randomGrade
+                || !SpiritRoll.BLOODLINE_CLASSES
+                        .contains(randomStamp.getString("bloodline_class"))
+                || !randomItemId.getPath().equals("spirit_" + randomSpecies)) {
+            throw new IllegalStateException("an omitted herb roll must land in band and name"
+                    + " its species, got " + randomStamp);
+        }
+
+        // core give: twenty cores split the same way, no species key.
+        Item core = ForgeRegistries.ITEMS.getValue(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, "beast_core"));
+        if (core == null) {
+            throw new IllegalStateException("the beast_core item must be registered");
+        }
+        FakePlayer coreGiver = spiritPlayer(helper, "spirit-core-giver");
+        runCommand(dispatcher, spiritSource(coreGiver, helper),
+                "cultivation core give @s 20 8 divine");
+        CompoundTag coreStamp = stampedStacks(coreGiver, core, 20);
+        if (coreStamp.getInt("grade") != 8
+                || !"divine".equals(coreStamp.getString("bloodline_class"))
+                || coreStamp.getInt("realm_stage") != 8
+                || !coreStamp.getString("source_species").isEmpty()) {
+            throw new IllegalStateException("core give must stamp the arguments, got "
+                    + coreStamp);
+        }
+        FakePlayer bareGiver = spiritPlayer(helper, "spirit-bare-giver");
+        runCommand(dispatcher, spiritSource(bareGiver, helper),
+                "cultivation core give @s 2");
+        CompoundTag bareStamp = stampedStacks(bareGiver, core, 2);
+        int bareGrade = bareStamp.getInt("grade");
+        if (bareGrade < SpiritRoll.MIN_GRADE || bareGrade > SpiritRoll.MAX_GRADE
+                || bareStamp.getInt("realm_stage") != bareGrade
+                || !SpiritRoll.BLOODLINE_CLASSES
+                        .contains(bareStamp.getString("bloodline_class"))) {
+            throw new IllegalStateException("an omitted core roll must land inside the bands,"
+                    + " got " + bareStamp);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Runs one command string through the live dispatcher, turning a parse
+     * failure into a failure that names the command.
+     *
+     * @param dispatcher the server's dispatcher
+     * @param source the source to run it as
+     * @param command the command text without the leading slash
+     */
+    private static void runCommand(CommandDispatcher<CommandSourceStack> dispatcher,
+                                   CommandSourceStack source, String command) {
+        try {
+            dispatcher.execute(command, source);
+        } catch (CommandSyntaxException exception) {
+            throw new IllegalStateException(command + " failed: " + exception.getMessage(),
+                    exception);
+        }
+    }
+
+    /**
+     * A fake player standing in the test level for the command to run as.
+     *
+     * @param helper the running test
+     * @param name the profile name to give it
+     * @return the player
+     */
+    private static FakePlayer spiritPlayer(GameTestHelper helper, String name) {
+        return new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), name));
+    }
+
+    /**
+     * An op-level source over that player, so the permission-2 root passes.
+     *
+     * @param player the fake player to speak as
+     * @param helper the running test
+     * @return the command source
+     */
+    private static CommandSourceStack spiritSource(FakePlayer player, GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        return new CommandSourceStack(player, player.position(), player.getRotationVector(),
+                level, 4, player.getName().getString(), player.getDisplayName(),
+                level.getServer(), player);
+    }
+
+    /**
+     * Absolute command coordinates for a test position.
+     *
+     * @param pos the absolute position
+     * @return the three coordinates as text
+     */
+    private static String coords(BlockPos pos) {
+        return pos.getX() + " " + pos.getY() + " " + pos.getZ();
+    }
+
+    /**
+     * Collects one item's stacks from an inventory: the total must match, no
+     * stack may pass the issue #2 cap of 16, and every stack carries a stamp
+     * tag - they all read the same, so the last one is returned.
+     *
+     * @param player the receiver
+     * @param item the handed-out item
+     * @param expectedTotal how many items were handed out in total
+     * @return the stamp tag the stacks carry
+     */
+    private static CompoundTag stampedStacks(Player player, Item item, int expectedTotal) {
+        int total = 0;
+        int largest = 0;
+        CompoundTag stamp = null;
+        for (ItemStack stack : player.getInventory().items) {
+            if (stack.isEmpty() || !stack.is(item)) {
+                continue;
+            }
+            total += stack.getCount();
+            largest = Math.max(largest, stack.getCount());
+            stamp = stack.getTag();
+        }
+        if (total != expectedTotal || largest > 16) {
+            throw new IllegalStateException("expected " + expectedTotal + " items capped at 16,"
+                    + " got total " + total + " largest " + largest);
+        }
+        if (stamp == null) {
+            throw new IllegalStateException("handed-out stacks must carry stamps");
+        }
+        return stamp;
     }
 }
 //?}

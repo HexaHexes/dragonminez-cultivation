@@ -11,6 +11,7 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyReload;
 import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
+import org.bitwisemadness.dragonminezcultivation.command.CultivationCommands;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.datagen.AlchemyProvider;
@@ -27,9 +28,11 @@ import org.bitwisemadness.dragonminezcultivation.creation.CreationReload;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationNetwork;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
+import org.bitwisemadness.dragonminezcultivation.registry.BlockEntities;
+import org.bitwisemadness.dragonminezcultivation.registry.Blocks;
+import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import org.bitwisemadness.dragonminezcultivation.teaching.TeachingReload;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderReload;
-import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleEvents;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleReload;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleTravel;
@@ -71,6 +74,8 @@ public final class DragonMineZCultivation {
         CultivationAttributes.register(
                 FMLJavaModLoadingContext.get().getModEventBus());
         Items.register(FMLJavaModLoadingContext.get().getModEventBus());
+        Blocks.REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
+        BlockEntities.REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
         CultivationNetwork.register();
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(CultivationData::onRegisterCapabilities);
@@ -91,6 +96,7 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addGenericListener(
                 Entity.class, CultivationData::onAttachCapabilities);
         MinecraftForge.EVENT_BUS.addListener(CultivationData::onPlayerClone);
+        MinecraftForge.EVENT_BUS.addListener(CultivationCommands::onRegisterCommands);
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onPlayerLoggedOut);
         MinecraftForge.EVENT_BUS.addListener(RealmLadderReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(AlchemyReload::onAddReloadListener);
