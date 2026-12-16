@@ -129,6 +129,13 @@ repositories {
         url = 'https://cursemaven.com'
         content { includeGroup 'curse.maven' }
     }
+    // Sky's Ley Lines - the ley economy's integration target (LGPL-2.1
+    // API only; the mod itself is staged below for the GameTest graph).
+    maven {
+        name = 'MmdLeyLines'
+        url = 'https://maven.moddev.zone/releases/'
+        content { includeGroup 'zone.moddev.mc.skysleylines' }
+    }
 }
 
 dependencies {
@@ -155,6 +162,13 @@ dependencies {
     // never ship it). File id = the pack's installed dmzsparking-1.5.1.
     modCompileOnly 'curse.maven:dmzsparking-1663613:9657085'
 
+    // Ley economy: Sky's Ley Lines is the area-energy source (the ley
+    // spec) - compile against its LGPL API through the one interop class,
+    // never ship it, and stage the real mod so the GameTest graph runs
+    // the field/pool path headless.
+    modCompileOnly 'zone.moddev.mc.skysleylines:SkysLeyLines:0.5.6.120011'
+    modRuntimeOnly 'zone.moddev.mc.skysleylines:SkysLeyLines:0.5.6.120011'
+
     // GameTest runtime: the exact mod graph the pack runs - DMZ with its
     // three mandatory dependencies (not transitive under MDG, so they are
     // listed). modRuntimeOnly lands them on the run classpath, where FML
@@ -176,7 +190,7 @@ test {
 // signal. Keep expectedTests in sync with the @GameTest methods in the forge
 // variant of SmokeGameTests.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-    def expectedTests = 20
+    def expectedTests = 21
     doFirst {
         // 1.20.1's GameTest runner resolves template="empty" from
         // run/gameteststructures (1.21.1 falls back to a built-in), so the

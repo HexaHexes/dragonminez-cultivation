@@ -42,6 +42,12 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue FENGSHUI_MIN_SCORE;
     private static final ForgeConfigSpec.DoubleValue FENGSHUI_MAX_SCORE;
     private static final ForgeConfigSpec.DoubleValue FENGSHUI_SCORE_MULTIPLIER;
+    private static final ForgeConfigSpec.BooleanValue LEY_ENABLED;
+    private static final ForgeConfigSpec.DoubleValue LEY_PURITY_SCALE;
+    private static final ForgeConfigSpec.DoubleValue LEY_DRAW_AMOUNT;
+    private static final ForgeConfigSpec.DoubleValue LEY_CONVERSION;
+    private static final ForgeConfigSpec.DoubleValue LEY_REGEN_DRAW_PER_SECOND;
+    private static final ForgeConfigSpec.IntValue LEY_RESCAN_TICKS;
     private static final ForgeConfigSpec.BooleanValue TRICKLE_ENABLED;
     private static final ForgeConfigSpec.DoubleValue TRICKLE_RATE_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue FOCUS_RESEARCH_COST;
@@ -154,6 +160,51 @@ public final class CultivationConfig {
                         "ships the datapack weights as written (a neutral",
                         "spot stays exactly 1.0 at any setting).")
                 .defineInRange("scoreMultiplier", 1.0D, 0.0D, 100.0D);
+        builder.pop();
+
+        builder.comment("Ley energy economy (Sky's Ley Lines): the sit's local",
+                "ley field supplies two site terms - purity (the nexus's",
+                "share of the field) is a RATE that scales meditation",
+                "progress and all three regens, quantity (the nexus pool)",
+                "funds an additive draw per cycle - and every draw debits",
+                "the mod's own nexus pool, which refills on its own",
+                "recharge schedule. Field ranges are known: 0 off-line, 1",
+                "at a nexus centre; with the mod absent or enabled=false",
+                "both terms are neutral, so the yield falls back to the",
+                "feng-shui chain unchanged.").push("ley");
+        LEY_ENABLED = builder
+                .comment("Master switch: off keeps the ley terms exactly",
+                        "neutral (rate 1, draw 0) and never touches the",
+                        "nexus pool.")
+                .define("enabled", true);
+        LEY_PURITY_SCALE = builder
+                .comment("Rate bonus at full purity, on top of 1.0: 0.5",
+                        "ships a perfect nexus sit at 1.5x (improvement",
+                        "and recovery alike), 1.0 would double it.")
+                .defineInRange("purityScale", 0.5D, 0.0D, 10.0D);
+        LEY_DRAW_AMOUNT = builder
+                .comment("Raw nexus energy one paying meditation cycle may",
+                        "draw, scaled by the local field and clamped to the",
+                        "pool: 1.0 is 1/10000th of a default nexus per",
+                        "5-second cycle (a full-strength nexus holds",
+                        "10000), so a handful of sitters drains a popular",
+                        "spot while a lone one never does.")
+                .defineInRange("drawAmount", 1.0D, 0.0D, 1000.0D);
+        LEY_CONVERSION = builder
+                .comment("Cultivation progress bought per raw unit drawn -",
+                        "the additive leyDraw term of the yield (energy",
+                        "drawn, not a rate: it adds, never multiplies).")
+                .defineInRange("conversion", 1.0D, 0.0D, 1000.0D);
+        LEY_REGEN_DRAW_PER_SECOND = builder
+                .comment("Raw drawn per second per regen (health, stamina,",
+                        "ki) while that regen's purity boost is funded;",
+                        "an empty pool falls back to the stock regen.")
+                .defineInRange("regenDrawPerSecond", 0.1D, 0.0D, 1000.0D);
+        LEY_RESCAN_TICKS = builder
+                .comment("Ticks before a sitter's ley reading is rescanned",
+                        "(100 = one meditation cycle; the field is never",
+                        "read per tick).")
+                .defineInRange("rescanTicks", 100, 1, 12000);
         builder.pop();
 
         builder.comment("World trickle (decision 2): combat, mining,",
@@ -400,6 +451,63 @@ public final class CultivationConfig {
             return 1.0D;
         }
         return FENGSHUI_SCORE_MULTIPLIER.get();
+    }
+
+    /**
+     * @return whether the ley site terms run (off keeps them neutral)
+     */
+    public static boolean leyEnabled() {
+        return !SPEC.isLoaded() || LEY_ENABLED.get();
+    }
+
+    /**
+     * @return the rate bonus at full ley purity
+     */
+    public static double leyPurityScale() {
+        if (!SPEC.isLoaded()) {
+            return 0.5D;
+        }
+        return LEY_PURITY_SCALE.get();
+    }
+
+    /**
+     * @return the raw nexus energy one meditation cycle may draw
+     */
+    public static double leyDrawAmount() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return LEY_DRAW_AMOUNT.get();
+    }
+
+    /**
+     * @return the cultivation progress bought per raw unit drawn
+     */
+    public static double leyConversion() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return LEY_CONVERSION.get();
+    }
+
+    /**
+     * @return the raw drawn per second per funded regen
+     */
+    public static double leyRegenDrawPerSecond() {
+        if (!SPEC.isLoaded()) {
+            return 0.1D;
+        }
+        return LEY_REGEN_DRAW_PER_SECOND.get();
+    }
+
+    /**
+     * @return ticks between ley field rescans for one sitter
+     */
+    public static int leyRescanTicks() {
+        if (!SPEC.isLoaded()) {
+            return 100;
+        }
+        return LEY_RESCAN_TICKS.get();
     }
 
     /**

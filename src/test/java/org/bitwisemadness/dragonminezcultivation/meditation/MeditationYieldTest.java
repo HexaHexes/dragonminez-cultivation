@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield.Focus;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield.FocusKind;
+import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield.SiteFactors;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.junit.jupiter.api.Test;
 
@@ -42,19 +43,23 @@ class MeditationYieldTest {
     @Test
     void composeMultipliesEveryTermAndCollapsesOnZeroBase() {
         assertEquals(20.0D,
-                MeditationYield.compose(2.0D, 4, 2.0D, 1.5D, 2.0D, 1.0D),
+                MeditationYield.compose(2.0D, 4, 2.0D, 1.5D, 2.0D,
+                        SiteFactors.NEUTRAL),
                 EPSILON,
                 "base x stage 2.0 x (1 + group 1.5) x place 2.0 must be 20");
         assertEquals(0.0D,
-                MeditationYield.compose(0.0D, 4, 2.0D, 1.0D, 1.0D, 1.0D),
+                MeditationYield.compose(0.0D, 4, 2.0D, 1.0D, 1.0D,
+                        SiteFactors.NEUTRAL),
                 EPSILON,
-                "a zero base disables the stream");
+                "a zero base disables the rate side of the stream");
         assertEquals(1.0D,
-                MeditationYield.compose(1.0D, 0, 2.0D, -1.0D, 1.0D, 1.0D),
+                MeditationYield.compose(1.0D, 0, 2.0D, -1.0D, 1.0D,
+                        SiteFactors.NEUTRAL),
                 EPSILON,
                 "a negative group bonus floors at no bonus (Sparking's max(0, g))");
         assertEquals(0.05D,
-                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D, 1.0D),
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D,
+                        SiteFactors.NEUTRAL),
                 EPSILON,
                 "a solo sit at Calm with no place pays the base exactly");
     }
@@ -62,21 +67,74 @@ class MeditationYieldTest {
     @Test
     void composeFoldsInTheFengShuiScore() {
         assertEquals(0.10D,
-                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D, 2.0D),
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D,
+                        new SiteFactors(2.0D, 1.0D, 0.0D)),
                 EPSILON,
                 "a perfect feng-shui score doubles the neutral site's yield");
         assertEquals(0.05D,
-                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D, 1.0D),
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D,
+                        SiteFactors.NEUTRAL),
                 EPSILON,
                 "a neutral site (exactly 1.0) must change nothing");
         assertEquals(0.0D,
-                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D, 0.0D),
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D,
+                        new SiteFactors(0.0D, 1.0D, 0.0D)),
                 EPSILON,
                 "a clamped-to-zero site factor collapses the cycle");
         assertEquals(0.0D,
-                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D, -1.0D),
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D,
+                        new SiteFactors(-1.0D, 1.0D, 0.0D)),
                 EPSILON,
                 "a negative site factor floors at no yield (max(0, site))");
+    }
+
+    @Test
+    void composeFoldsTheLeyTermsIndependently() {
+        // The purity rate multiplies the chain (0.5 purity at the
+        // default 0.5 scale = 1.5x on the neutral product).
+        assertEquals(0.075D,
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D,
+                        new SiteFactors(1.0D, 1.5D, 0.0D)),
+                EPSILON,
+                "the ley rate must scale the feng-shui chain");
+        // The draw is additive energy, not a rate: it lands on top of
+        // the chain and never multiplies it.
+        assertEquals(0.35D,
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D,
+                        new SiteFactors(1.0D, 1.0D, 0.3D)),
+                EPSILON,
+                "the ley draw must add, not multiply");
+        assertEquals(0.375D,
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D,
+                        new SiteFactors(1.0D, 1.5D, 0.3D)),
+                EPSILON,
+                "rate and draw must fold together without interacting");
+        // The neutral site keeps today's numbers exactly.
+        assertEquals(0.05D,
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D,
+                        SiteFactors.NEUTRAL),
+                EPSILON,
+                "the neutral site must be the pre-ley yield");
+        // Floors: a negative rate collapses the chain exactly like a
+        // negative feng-shui score, a negative draw floors at zero.
+        assertEquals(0.0D,
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D,
+                        new SiteFactors(1.0D, -1.0D, 0.0D)),
+                EPSILON,
+                "a negative ley rate collapses the chain (max(0, rate))");
+        assertEquals(0.075D,
+                MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D,
+                        new SiteFactors(1.0D, 1.5D, -1.0D)),
+                EPSILON,
+                "a negative ley draw floors at 0 instead of subtracting");
+        // The additive draw is energy already paid for out of the pool,
+        // so it survives a zero base (the disable knob for the whole
+        // stream is ley.enabled=false / drawAmount=0).
+        assertEquals(0.3D,
+                MeditationYield.compose(0.0D, 4, 2.0D, 0.0D, 1.0D,
+                        new SiteFactors(1.0D, 1.5D, 0.3D)),
+                EPSILON,
+                "a zero base collapses the chain but not the paid draw");
     }
 
     @Test

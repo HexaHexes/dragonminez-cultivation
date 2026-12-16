@@ -1,0 +1,378 @@
+//? if forge {
+package org.bitwisemadness.dragonminezcultivation.ley;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
+import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
+import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import zone.moddev.mc.skysleylines.api.LeyLinesApi;
+import zone.moddev.mc.skysleylines.api.LeySample;
+import zone.moddev.mc.skysleylines.api.MagicAmount;
+import zone.moddev.mc.skysleylines.api.Paradigm;
+import zone.moddev.mc.skysleylines.api.PowerRequest;
+import zone.moddev.mc.skysleylines.api.PowerResult;
+
+/**
+ * THE integration seam to Sky's Ley Lines (the ley spec's family rule:
+ * every reference to {@code zone.moddev.mc.skysleylines} lives in this one
+ * class, and every caller goes through an entry point that answers neutral
+ * values when the mod, the feature or the dimension says no - so
+ * cultivation runs unchanged with the mod absent).
+ *
+ * <p>Two independent site values, both read from the local field and both
+ * zero off-line: <b>purity</b> (the gathered share of the field - a rate
+ * that scales improvement and all three regens) and <b>quantity</b> (the
+ * reachable nexus's remaining pool - what a draw may debit). The field
+ * read is TTL-cached per player for {@code ley.rescanTicks}, the same
+ * scan discipline as {@code FengShuiSite}, and is dropped on logout.</p>
+ *
+ * <p>The draw debits the mod's own pool through its supported path: our
+ * currency is registered in the paradigm catalogue during common setup,
+ * then each draw converts raw to units and spends them ({@code convertAt}
+ * + {@code spendAt}), which is the only pair that lowers the account's
+ * total charge - the pool refills on the mod's own {@code rechargeTicks}
+ * schedule and we never write it ourselves.</p>
+ */
+public final class LeyInterop {
+
+    /** Sky's Ley Lines' mod id (the optional dependency). */
+    public static final String LEY_MOD_ID = "skysleylines";
+
+    /**
+     * The currency this mod draws in ({@code dragonminez_cultivation:
+     * cultivation}) - one paradigm, one currency, no player-facing use.
+     */
+    private static final ResourceLocation CURRENCY = new ResourceLocation(
+            DragonMineZCultivation.MOD_ID, "cultivation");
+
+    /** Our paradigm's id (globally unique, per the API contract). */
+    private static final ResourceLocation PARADIGM_ID = new ResourceLocation(
+            DragonMineZCultivation.MOD_ID, "ley");
+
+    /**
+     * Currency units per raw nexus energy: 1000 keeps every draw whole
+     * (a fractional raw amount converts to exactly {@code raw x 1000}
+     * units, so a spend can never be refused as non-integral).
+     */
+    private static final long UNITS_PER_RAW = 1000L;
+
+    /** One recovery funding window: a game second, the knob's unit. */
+    private static final long REGEN_WINDOW_TICKS = 20L;
+
+    /** Which of DMZ's three per-second regens is asking for funding. */
+    public enum Regen {
+        /** {@code StatsData.getHealthRegenPerSecond()}. */
+        HEALTH,
+        /** {@code StatsData.getStaminaRegenPerSecond()}. */
+        STAMINA,
+        /** {@code StatsData.getEnergyRegenPerSecond(boolean)}. */
+        ENERGY
+    }
+
+    /**
+     * One cached field reading: the purity and raw field the terms derive
+     * from, the reachable pool's remaining total, the level it was taken
+     * in and the tick it expires on.
+     */
+    private record Reading(ServerLevel level, double purity, double field,
+                           double pool, long expiresAt) {
+    }
+
+    /**
+     * Per-player recovery funding: the next attempt tick and the tick the
+     * last successful draw covers, per regen (server thread only).
+     */
+    private static final class RegenFund {
+        private final long[] attemptAt = new long[Regen.values().length];
+        private final long[] fundedUntil = new long[Regen.values().length];
+    }
+
+    /** The reading an unreadable position answers (never cached). */
+    private static final Reading NEUTRAL =
+            new Reading(null, 0.0D, 0.0D, 0.0D, Long.MIN_VALUE);
+
+    /** Per-player field cache (server thread only, like the cycle). */
+    private static final Map<UUID, Reading> CACHE = new HashMap<>();
+
+    /** Per-player recovery funding windows (server thread only). */
+    private static final Map<UUID, RegenFund> FUNDS = new HashMap<>();
+
+    private LeyInterop() {
+    }
+
+    // --- registration -------------------------------------------------
+
+    /**
+     * Common setup (mod bus): registers our currency while the paradigm
+     * catalogue is still open, but only when Sky's Ley Lines is actually
+     * installed - without the mod no API class is ever resolved.
+     *
+     * @param event the common setup event (its work queue runs before the
+     *     catalogue freezes at load complete)
+     */
+    public static void onCommonSetup(FMLCommonSetupEvent event) {
+        if (!LoaderAccess.isLoaded(LEY_MOD_ID)) {
+            return;
+        }
+        event.enqueueWork(LeyInterop::registerCurrency);
+    }
+
+    /**
+     * Opens our paradigm with its single currency at a fixed
+     * units-per-raw rate. The supplier is read once per server start by
+     * the mod (never inside a transaction), so the rate can be a constant.
+     */
+    public static void registerCurrency() {
+        try {
+            LeyLinesApi.paradigms().register(new Paradigm<>(PARADIGM_ID,
+                    null, List.of(new Paradigm.Currency(CURRENCY,
+                            () -> MagicAmount.of(UNITS_PER_RAW)))));
+        } catch (IllegalStateException catalogueClosed) {
+            // Mod load order put the mod's freeze ahead of our task: the
+            // currency stays unknown and every draw fails neutral instead
+            // of breaking the boot.
+            DragonMineZCultivation.LOGGER.warn(
+                    "Sky's Ley Lines froze its paradigm catalogue before"
+                            + " cultivation could register {}; ley draws"
+                            + " will read neutral this session",
+                    CURRENCY);
+        }
+    }
+
+    // --- site terms ---------------------------------------------------
+
+    /**
+     * The improvement-rate term: {@code 1 + ley.purityScale x purity}.
+     * Neutral (1.0) whenever the feature is off, the mod is absent or the
+     * sitter's spot gathers nothing from a nexus.
+     *
+     * @param player the meditating player
+     * @return the ley rate multiplier (1.0 when neutral)
+     */
+    public static double rate(Player player) {
+        if (!ready(player)) {
+            return 1.0D;
+        }
+        return LeyMath.rate(reading(player).purity(),
+                CultivationConfig.leyPurityScale());
+    }
+
+    /**
+     * The quantity term: debits this cycle's share of the reachable nexus
+     * pool and returns the progress it bought ({@code drawn x ley.conversion}).
+     * Empty pool, off-line spot, disabled feature or a refused transaction
+     * all answer 0 - the yield then falls back to the feng-shui chain and
+     * never drops below today's numbers.
+     *
+     * @param player the meditating player (server thread, one cycle)
+     * @return the additive progress this draw paid for (0 when nothing
+     *     could be drawn)
+     */
+    public static double draw(Player player) {
+        if (!ready(player) || !(player.level() instanceof ServerLevel level)) {
+            return 0.0D;
+        }
+        Reading site = reading(player);
+        double taken = debit(player, level, site,
+                CultivationConfig.leyDrawAmount());
+        if (taken <= 0.0D) {
+            return 0.0D;
+        }
+        return LeyMath.progress(taken, CultivationConfig.leyConversion());
+    }
+
+    /**
+     * The recovery term: {@code 1 + ley.purityScale x purity} while a draw
+     * is funded for this second, 1.0 otherwise. Each regen (health,
+     * stamina, ki) funds at most once per game second by drawing
+     * {@code ley.regenDrawPerSecond x field} from the pool - a neutral
+     * spot, an empty pool or the mod being absent never pays for a boost,
+     * so the stock regen runs untouched.
+     *
+     * @param player the regenerating player
+     * @param regen which regen is asking (funding is per regen)
+     * @return the recovery multiplier (1.0 when unfunded or neutral)
+     */
+    public static double recoveryFactor(Player player, Regen regen) {
+        if (!ready(player) || !(player.level() instanceof ServerLevel level)) {
+            return 1.0D;
+        }
+        Reading site = reading(player);
+        double factor = LeyMath.rate(site.purity(),
+                CultivationConfig.leyPurityScale());
+        if (factor == 1.0D) {
+            // Nothing to boost and nothing worth drawing for.
+            return 1.0D;
+        }
+        long now = level.getGameTime();
+        RegenFund fund = FUNDS.computeIfAbsent(player.getUUID(),
+                key -> new RegenFund());
+        int slot = regen.ordinal();
+        if (now >= fund.attemptAt[slot]) {
+            fund.attemptAt[slot] = now + REGEN_WINDOW_TICKS;
+            double taken = debit(player, level, site,
+                    CultivationConfig.leyRegenDrawPerSecond());
+            fund.fundedUntil[slot] = taken > 0.0D
+                    ? now + REGEN_WINDOW_TICKS : now;
+        }
+        return now < fund.fundedUntil[slot] ? factor : 1.0D;
+    }
+
+    /**
+     * The sitter's raw local field strength (0 off-line) - the reading the
+     * terms derive from, exposed so tests can state the position's ley
+     * status directly.
+     *
+     * @param player the player to read under
+     * @return the natural field strength at their feet (0 when neutral)
+     */
+    public static double fieldAt(Player player) {
+        if (!ready(player)) {
+            return 0.0D;
+        }
+        return reading(player).field();
+    }
+
+    /**
+     * Drops a leaver's cached reading and funding windows - fresh on their
+     * return, and never a stale reading from another world.
+     *
+     * @param event the logout
+     */
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        UUID id = event.getEntity().getUUID();
+        CACHE.remove(id);
+        FUNDS.remove(id);
+    }
+
+    // --- internals ----------------------------------------------------
+
+    /**
+     * The feature and mod gate every entry point shares: without the mod
+     * no {@code zone.moddev...} class is ever touched, and with the feature
+     * off the terms stay exactly neutral.
+     *
+     * @param player the player under test (may be null)
+     * @return whether the ley layer may read the field for this player
+     */
+    private static boolean ready(Player player) {
+        return player != null && CultivationConfig.leyEnabled()
+                && LoaderAccess.isLoaded(LEY_MOD_ID);
+    }
+
+    /**
+     * The fresher of the cached reading and a new scan, at most one scan
+     * per {@code ley.rescanTicks} per player (and never across levels).
+     *
+     * @param player the sitter
+     * @return their current field reading
+     */
+    private static Reading reading(Player player) {
+        if (!(player.level() instanceof ServerLevel level)) {
+            return NEUTRAL;
+        }
+        long now = level.getGameTime();
+        UUID id = player.getUUID();
+        Reading cached = CACHE.get(id);
+        if (cached != null && cached.level() == level
+                && cached.expiresAt() > now) {
+            return cached;
+        }
+        Reading fresh = sample(level, player, now);
+        CACHE.put(id, fresh);
+        return fresh;
+    }
+
+    /**
+     * One field read: the local purity and raw strength from the sampler,
+     * plus the reachable nexus's remaining pool from a quote (empty
+     * outside a usable nexus, so an off-line spot quotes exactly 0).
+     *
+     * @param level the sitter's level (server thread)
+     * @param player the sitter
+     * @param now the current game time (stamps the TTL)
+     * @return the fresh reading
+     */
+    private static Reading sample(ServerLevel level, Player player, long now) {
+        BlockPos pos = player.blockPosition();
+        LeyLinesApi.Context context = LeyLinesApi.forLevel(level);
+        LeySample sample = context.field().sample(
+                pos.getX(), pos.getY(), pos.getZ());
+        double field = sample.naturalStrength();
+        double pool = context.power().quoteAt(
+                pos.getX(), pos.getY(), pos.getZ())
+                .map(snapshot -> snapshot.account().total().doubleValue())
+                .orElse(0.0D);
+        return new Reading(level, LeyMath.purity(field, sample.nexusStrength()),
+                field, pool,
+                now + CultivationConfig.leyRescanTicks());
+    }
+
+    /**
+     * The pool debit: convert this spot's share of raw into our currency
+     * and spend it - the pair that lowers the account's total charge. The
+     * amount is clamped to the field and the pool first, and a refused
+     * transaction undoes itself rather than leaving converted units
+     * behind.
+     *
+     * @param player the sitter (names the transaction's actor)
+     * @param level the sitter's level (server thread)
+     * @param site the current reading
+     * @param requested the configured raw amount for this draw
+     * @return the raw energy actually taken (0 when nothing moved)
+     */
+    private static double debit(Player player, ServerLevel level,
+                                Reading site, double requested) {
+        double drawn = LeyMath.draw(requested, site.field(), site.pool());
+        long units = (long) Math.floor(drawn * UNITS_PER_RAW);
+        if (units <= 0L) {
+            return 0.0D;
+        }
+        BlockPos pos = player.blockPosition();
+        LeyLinesApi.Context context = LeyLinesApi.forLevel(level);
+        PowerRequest.Consumer consumer = new PowerRequest.Consumer(CURRENCY,
+                Optional.of(player.getUUID()));
+        MagicAmount raw = MagicAmount.fraction(units, UNITS_PER_RAW);
+        PowerResult converted = context.power().convertAt(pos.getX(),
+                pos.getY(), pos.getZ(), CURRENCY, raw, consumer);
+        if (!converted.succeeded()) {
+            return 0.0D;
+        }
+        PowerResult spent = context.power().spendAt(pos.getX(), pos.getY(),
+                pos.getZ(), CURRENCY, units, consumer);
+        if (!spent.succeeded()) {
+            context.power().returnToRawAt(pos.getX(), pos.getY(), pos.getZ(),
+                    CURRENCY, units, consumer);
+            return 0.0D;
+        }
+        shrink(player, site, (double) units / (double) UNITS_PER_RAW);
+        return (double) units / (double) UNITS_PER_RAW;
+    }
+
+    /**
+     * Keeps the cached pool honest between rescans, so one window never
+     * offers the same energy twice (the ledger would refuse the second
+     * draw anyway; this just fails faster).
+     *
+     * @param player the sitter whose cache to adjust
+     * @param site the reading the debit came from
+     * @param taken the raw energy just debited
+     */
+    private static void shrink(Player player, Reading site, double taken) {
+        CACHE.computeIfPresent(player.getUUID(), (id, cached) ->
+                cached == site ? new Reading(cached.level(), cached.purity(),
+                        cached.field(), Math.max(0.0D, cached.pool() - taken),
+                        cached.expiresAt()) : cached);
+    }
+}
+//?}

@@ -100,6 +100,8 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
 import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
+import net.minecraftforge.fml.ModList;
+import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
 
 /**
  * Smoke test (forge variant): proves the mod loads and the GameTest harness
@@ -1443,6 +1445,59 @@ public final class SmokeGameTests {
             }
         } finally {
             restoreShippedFengShui(shippedElements, shippedTerms);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The ley economy (the ley spec's gametest): Sky's Ley Lines is staged
+     * for this run (modRuntimeOnly) and an off-line position - the empty
+     * template sits on neither a line nor a nexus - must read exactly
+     * neutral: field 0, rate 1, draw 0, recovery factor 1, and the
+     * composed yield identical to the feng-shui chain alone. If this
+     * world's seed happens to drop the template onto a ley line the terms
+     * must still fold as the model says (bounded, never below neutral);
+     * the mod-ABSENT path has no load state to fake here, so it is
+     * covered by LeyInterop's own guard (neutral without touching the
+     * API) plus LeyMathTest.
+     */
+    @GameTest(template = "empty")
+    public static void ley_site_reads_neutral(GameTestHelper helper) {
+        if (!ModList.get().isLoaded("skysleylines")) {
+            throw new IllegalStateException("Sky's Ley Lines must be"
+                    + " staged (modRuntimeOnly) for the ley gametest");
+        }
+        ServerPlayer player = new FakePlayer(helper.getLevel(),
+                new GameProfile(UUID.randomUUID(), "ley-test"));
+        BlockPos feet = helper.absolutePos(new BlockPos(0, 1, 0));
+        player.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+
+        double field = LeyInterop.fieldAt(player);
+        double rate = LeyInterop.rate(player);
+        double draw = LeyInterop.draw(player);
+        double recovery = LeyInterop.recoveryFactor(
+                player, LeyInterop.Regen.HEALTH);
+        if (field == 0.0D) {
+            if (rate != 1.0D || draw != 0.0D || recovery != 1.0D) {
+                throw new IllegalStateException("an off-line sit must read"
+                        + " exactly neutral, got rate=" + rate + " draw="
+                        + draw + " recovery=" + recovery);
+            }
+        } else if (rate < 1.0D || draw < 0.0D || recovery < 1.0D) {
+            throw new IllegalStateException("ley terms must never dip"
+                    + " below neutral (field=" + field + " rate=" + rate
+                    + " draw=" + draw + " recovery=" + recovery + ")");
+        }
+        // The neutral site keeps the composed yield on the feng-shui
+        // chain - the spec's "yield unchanged" contract.
+        double yield = MeditationYield.compose(0.05D, 0, 2.0D, 0.0D, 1.0D,
+                new MeditationYield.SiteFactors(1.0D, rate, draw));
+        double expected = MeditationYield.compose(0.05D, 0, 2.0D, 0.0D,
+                1.0D, MeditationYield.SiteFactors.NEUTRAL);
+        if (field == 0.0D && Math.abs(yield - expected) > 1.0E-12D) {
+            throw new IllegalStateException("an off-line sit must pay the"
+                    + " feng-shui chain exactly (got " + yield + ", want "
+                    + expected + ")");
         }
         helper.succeed();
     }

@@ -29,3 +29,19 @@ mandatory = true
 versionRange = "${minecraft_version_range}"
 ordering = "NONE"
 side = "BOTH"
+
+# Optional integration: Sky's Ley Lines supplies the ley field and the
+# nexus pool the [ley.*] config section draws from. Forge 1.20.1 spells
+# "optional" as mandatory = false ('type' is NeoForge 1.20.2+ syntax and
+# FML rejects the file without 'mandatory'). AFTER is the conventional
+# dependency ordering and is safe for registration: our currency joins
+# the paradigm catalogue during common setup, while the mod only freezes
+# that catalogue on FMLLoadCompleteEvent - a later loading stage. The
+# code gates every API call on the mod being loaded, so cultivation runs
+# unchanged without it.
+[[dependencies.${mod_id}]]
+modId = "skysleylines"
+mandatory = false
+versionRange = "[0.5.6.120011,)"
+ordering = "AFTER"
+side = "BOTH"

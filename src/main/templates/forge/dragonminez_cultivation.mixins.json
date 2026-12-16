@@ -28,6 +28,7 @@
     "techniques.TechniqueUpgradeCeilingMixin",
     "stats.FormDrainPurityMixin",
     "stats.KiCostPurityMixin",
+    "stats.LeyRecoveryMixin",
     "stats.RealmGradeMultiplierMixin",
     "creation.CreateTechniqueCreationMixin",
     "purchase.SkillPurchaseMixin",
