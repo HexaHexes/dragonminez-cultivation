@@ -34,7 +34,12 @@ import zone.moddev.mc.skysleylines.api.PowerResult;
  * that scales improvement and all three regens) and <b>quantity</b> (the
  * reachable nexus's remaining pool - what a draw may debit). The field
  * read is TTL-cached per player for {@code ley.rescanTicks}, the same
- * scan discipline as {@code FengShuiSite}, and is dropped on logout.</p>
+ * scan discipline as {@code FengShuiSite}, and is dropped on logout.
+ * The presence layer (the ley addendum) drifts the two values the terms
+ * derive from toward the equilibrium their inhabitants define: the drift
+ * folds in once per side - the purity read by {@link #rate} and the
+ * amount sized in the draw's reserve - and both sit exactly at the ley
+ * base whenever no source is present.</p>
  *
  * <p>The draw moves the mod's own pool through its supported path: our
  * currency is registered in the paradigm catalogue during common setup,
@@ -83,11 +88,12 @@ public final class LeyInterop {
 
     /**
      * One cached field reading: the purity and raw field the terms derive
-     * from, the reachable pool's remaining total, the level it was taken
-     * in and the tick it expires on.
+     * from, the presence-drifted amount the draw is sized by (the field
+     * itself while no source has moved it), the reachable pool's remaining
+     * total, the level it was taken in and the tick it expires on.
      */
     private record Reading(ServerLevel level, double purity, double field,
-                           double pool, long expiresAt) {
+                           double amount, double pool, long expiresAt) {
     }
 
     /**
@@ -110,7 +116,7 @@ public final class LeyInterop {
 
     /** The reading an unreadable position answers (never cached). */
     private static final Reading NEUTRAL =
-            new Reading(null, 0.0D, 0.0D, 0.0D, Long.MIN_VALUE);
+            new Reading(null, 0.0D, 0.0D, 0.0D, 0.0D, Long.MIN_VALUE);
 
     /** Per-player field cache (server thread only, like the cycle). */
     private static final Map<UUID, Reading> CACHE = new HashMap<>();
@@ -296,8 +302,9 @@ public final class LeyInterop {
     }
 
     /**
-     * Drops a leaver's cached reading and funding windows - fresh on their
-     * return, and never a stale reading from another world.
+     * Drops a leaver's cached reading, funding windows and presence
+     * state - fresh on their return, and never a stale reading from
+     * another world.
      *
      * @param event the logout
      */
@@ -305,6 +312,7 @@ public final class LeyInterop {
         UUID id = event.getEntity().getUUID();
         CACHE.remove(id);
         FUNDS.remove(id);
+        PresenceLayer.forget(id);
     }
 
     // --- internals ----------------------------------------------------
@@ -348,7 +356,9 @@ public final class LeyInterop {
     /**
      * One field read: the local purity and raw strength from the sampler,
      * plus the reachable nexus's remaining pool from a quote (empty
-     * outside a usable nexus, so an off-line spot quotes exactly 0).
+     * outside a usable nexus, so an off-line spot quotes exactly 0). The
+     * presence layer drifts the base values once here - the single fold
+     * for both sides, before the terms read them.
      *
      * @param level the sitter's level (server thread)
      * @param player the sitter
@@ -365,8 +375,10 @@ public final class LeyInterop {
                 pos.getX(), pos.getY(), pos.getZ())
                 .map(snapshot -> snapshot.account().total().doubleValue())
                 .orElse(0.0D);
-        return new Reading(level, LeyMath.purity(field, sample.nexusStrength()),
-                field, pool,
+        double purity = LeyMath.purity(field, sample.nexusStrength());
+        PresenceEquilibrium.Area area = PresenceLayer.read(player, level, pos,
+                new PresenceEquilibrium.Area(field, purity), now);
+        return new Reading(level, area.purity(), field, area.amount(), pool,
                 now + CultivationConfig.leyRescanTicks());
     }
 
@@ -374,8 +386,10 @@ public final class LeyInterop {
      * The reserve half of a draw: converts this spot's share of raw into
      * our currency - the operation that leaves the account's total charge
      * untouched, so only the spend after a landed payout ever lowers it.
-     * The amount is clamped to the field and the pool first, and a
-     * refused transaction moves nothing.
+     * The amount is clamped to the site's presence-drifted supply (the
+     * raw field while nothing has moved it) and the pool first, and a
+     * refused transaction moves nothing. This sizing runs exactly once
+     * for every draw, meditation cycle and regen debit alike.
      *
      * @param player the sitter (names the transaction's actor)
      * @param level the sitter's level (server thread)
@@ -386,7 +400,7 @@ public final class LeyInterop {
      */
     private static Draw reserve(Player player, ServerLevel level,
                                 BlockPos pos, Reading site, double requested) {
-        double drawn = LeyMath.draw(requested, site.field(), site.pool());
+        double drawn = LeyMath.draw(requested, site.amount(), site.pool());
         long units = (long) Math.floor(drawn * UNITS_PER_RAW);
         if (units <= 0L) {
             return null;
@@ -504,7 +518,8 @@ public final class LeyInterop {
     private static void shrink(UUID id, Reading site, double taken) {
         CACHE.computeIfPresent(id, (key, cached) ->
                 cached == site ? new Reading(cached.level(), cached.purity(),
-                        cached.field(), Math.max(0.0D, cached.pool() - taken),
+                        cached.field(), cached.amount(),
+                        Math.max(0.0D, cached.pool() - taken),
                         cached.expiresAt()) : cached);
     }
 }

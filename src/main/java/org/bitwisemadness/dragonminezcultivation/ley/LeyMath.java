@@ -72,23 +72,24 @@ public final class LeyMath {
     }
 
     /**
-     * The raw energy one draw may take: the requested amount scaled by the
-     * local field (0 off-line) and clamped to what the pool still holds -
-     * an empty pool, a dead field or a disabled knob all answer 0, and an
-     * over-draw takes exactly the pool's remainder.
+     * The raw energy one draw may take: the requested amount scaled by
+     * the site's energy amount - the spot's natural field strength while
+     * no presence source has moved it, 0 off-line - clamped to what the
+     * pool still holds: an empty pool, a dead supply or a disabled knob
+     * all answer 0, and an over-draw takes exactly the pool's remainder.
      *
      * @param requested the configured amount per draw
-     * @param field the spot's natural field strength (0 off-line)
+     * @param amount the site's energy amount (0 when nothing supplies it)
      * @param poolRemaining the reachable pool's remaining raw energy
      * @return the raw amount this draw may debit (never negative)
      */
-    public static double draw(double requested, double field,
+    public static double draw(double requested, double amount,
                               double poolRemaining) {
-        if (!(requested > 0.0D) || !(field > 0.0D)
+        if (!(requested > 0.0D) || !(amount > 0.0D)
                 || !(poolRemaining > 0.0D)) {
             return 0.0D;
         }
-        return Math.min(poolRemaining, requested * field);
+        return Math.min(poolRemaining, requested * amount);
     }
 
     /**
