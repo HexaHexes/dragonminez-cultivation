@@ -10,6 +10,7 @@ import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusWriters;
 import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiSite;
+import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
 import org.spongepowered.asm.mixin.Mixin;
@@ -26,8 +27,10 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * the two static captures are written and read within a single cycle): the
  * TP write ({@code Resources.addTrainingPoints}) and the form-mastery write
  * ({@code MeditationRules.mastery}) die - decision 7 bans both as payout
- * channels - and the yield {@code base x stage x place x group x feng-shui}
- * lands on the sit's focus in {@link CultivationData} instead. Sparking's
+ * channels - and the yield {@code base x stage x place x group x feng-shui x
+ * ley rate + ley draw} lands on the sit's focus in {@link CultivationData}
+ * instead (the ley terms come from {@link LeyInterop}, which debits the
+ * nexus pool once per paying cycle). Sparking's
  * budget gate ({@code pays}), its session bookkeeping and its named-place
  * bonus keep running untouched; with our config off every handler calls the
  * original through, so Sparking pays its stock rewards again (the
@@ -139,10 +142,12 @@ public final class MeditationPayoutRedirectMixin {
     }
 
     /**
-     * Composes the cycle's yield and writes it to the sit's focus:
-     * the feng-shui site factor (cultivation#1 M2) joins the product
-     * as the last term, scanned once per cycle through the cached
-     * {@link FengShuiSite} reader.
+     * Composes the cycle's yield and writes it to the sit's focus: the
+     * feng-shui site factor (cultivation#1 M2) and the ley terms (the ley
+     * spec) arrive as one {@link MeditationYield.SiteFactors} value - the
+     * purity rate scales the product, and the pool draw is read and
+     * debited here, once per paying cycle, through the cached field
+     * reader.
      *
      * @param stage the session stage Sparking computed
      * @param group Sparking's group bonus
@@ -164,11 +169,15 @@ public final class MeditationPayoutRedirectMixin {
         double base = focus.kind() == MeditationYield.FocusKind.ASPECT
                 ? CultivationConfig.focusAspectYield(focus.target())
                 : CultivationConfig.meditationBaseYield();
+        MeditationYield.SiteFactors site = new MeditationYield.SiteFactors(
+                FengShuiSite.factor(player),
+                LeyInterop.rate(player),
+                LeyInterop.draw(player));
         double yield = MeditationYield.compose(
                 base, stage,
                 CultivationConfig.meditationTopFactor(), group,
                 cultivation$currentPlaceFactor,
-                FengShuiSite.factor(player));
+                site);
         if (yield > 0.0D
                 && FocusWriters.pay(player, data, focus, yield)) {
             SitGain.record(player.getUUID(), yield);

@@ -19,6 +19,7 @@ import org.bitwisemadness.dragonminezcultivation.datagen.ProgressionProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RealmLadderProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.TrickleProvider;
 import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiReload;
+import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionReload;
 import org.bitwisemadness.dragonminezcultivation.progression.SkillUsageHandler;
 import org.bitwisemadness.dragonminezcultivation.creation.CreationReload;
@@ -70,6 +71,10 @@ public final class DragonMineZCultivation {
         CultivationNetwork.register();
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(CultivationData::onRegisterCapabilities);
+        // The ley currency opens with the paradigm catalogue (guarded
+        // inside: without Sky's Ley Lines no API class is resolved).
+        FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(LeyInterop::onCommonSetup);
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(RealmLadderProvider::onGatherData);
         FMLJavaModLoadingContext.get().getModEventBus()
@@ -83,6 +88,7 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addGenericListener(
                 Entity.class, CultivationData::onAttachCapabilities);
         MinecraftForge.EVENT_BUS.addListener(CultivationData::onPlayerClone);
+        MinecraftForge.EVENT_BUS.addListener(LeyInterop::onPlayerLoggedOut);
         MinecraftForge.EVENT_BUS.addListener(RealmLadderReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(AlchemyReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(ProgressionReload::onAddReloadListener);

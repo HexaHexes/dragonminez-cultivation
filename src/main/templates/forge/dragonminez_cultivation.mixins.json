@@ -23,6 +23,7 @@
     "techniques.TechniqueUpgradeCeilingMixin",
     "stats.FormDrainEfficiencyMixin",
     "stats.KiCostEfficiencyMixin",
+    "stats.LeyRecoveryMixin",
     "creation.CreateTechniqueCreationMixin",
     "purchase.SkillPurchaseMixin",
     "purchase.StatTpBanMixin",

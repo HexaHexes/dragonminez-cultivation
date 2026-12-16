@@ -7,9 +7,9 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
 /**
  * The meditation payout's pure math and focus vocabulary (cultivation#6,
  * M2a): the yield composition {@code base x stage factor x place factor x
- * group bonus x feng-shui score} and the focus id parser that decides
- * where a sit's progress lands. No Minecraft or Sparking types - the
- * unit suite grades this directly.
+ * group bonus x feng-shui score x ley rate + ley draw} and the focus id
+ * parser that decides where a sit's progress lands. No Minecraft or
+ * Sparking types - the unit suite grades this directly.
  *
  * <p>The stage-factor shape mirrors Sparking's {@code factor()} (linear
  * from 1.0 at Calm to the top factor at Transcendent) per #6's division of
@@ -49,6 +49,25 @@ public final class MeditationYield {
     public record Focus(FocusKind kind, Track track, String target) {
     }
 
+    /**
+     * The site's contribution to one cycle's yield (the ley spec's stop on
+     * the parameter creep): the feng-shui score as the multiplicative
+     * surroundings term, the ley purity rate on top of it, and the ley
+     * draw as the additive energy term. Every field is already neutral on
+     * a plain spot - {@link #NEUTRAL} keeps the pre-ley numbers exactly.
+     *
+     * @param fengShui the surroundings score (1.0 when neutral)
+     * @param leyRate the purity-scaled improvement rate (1.0 when neutral)
+     * @param leyDraw the progress this cycle's pool draw bought (0 when
+     *     neutral)
+     */
+    public record SiteFactors(double fengShui, double leyRate,
+                              double leyDraw) {
+        /** A plain spot: no feng-shui swing, no ley terms. */
+        public static final SiteFactors NEUTRAL =
+                new SiteFactors(1.0D, 1.0D, 0.0D);
+    }
+
     private MeditationYield() {
     }
 
@@ -67,34 +86,41 @@ public final class MeditationYield {
     }
 
     /**
-     * The per-cycle yield: {@code base x stage factor x (1 + group
-     * bonus) x place factor x feng-shui score}. Sparking's group value
-     * is a fractional bonus (0 for a solo sit, +0.5 for a half-group)
-     * applied as {@code 1 + bonus} - the same shape its own
-     * {@code points()} uses - and the place factor is already a
-     * {@code >= 1.0} multiplier. The feng-shui score is the site's
-     * surroundings score (cultivation#1 M2; exactly 1.0 for a neutral
-     * spot). Non-positive base collapses to zero (a knob at 0
-     * disables the stream without touching the redirect).
+     * The per-cycle yield (the ley spec's composition): {@code base x
+     * stage factor x (1 + group bonus) x place factor x feng-shui score x
+     * ley rate + ley draw}. Sparking's group value is a fractional bonus
+     * (0 for a solo sit, +0.5 for a half-group) applied as {@code 1 +
+     * bonus} - the same shape its own {@code points()} uses - the place
+     * factor is already a {@code >= 1.0} multiplier, and the site terms
+     * arrive together in {@link SiteFactors}: feng-shui and the ley purity
+     * rate multiply (both are rates of improvement), while the ley draw is
+     * energy <i>drawn</i> from the nexus pool, so it adds. Every site term
+     * floors at 0 and the neutral site ({@link SiteFactors#NEUTRAL}) is
+     * exactly the pre-ley product. A non-positive base collapses the
+     * multiplicative chain (the base knob still kills the rate side of the
+     * stream); only the additive draw survives it, because that energy was
+     * paid for out of the pool.
      *
      * @param base the configured base yield per cycle
      * @param stage the session stage
      * @param topFactor the Transcendent-stage multiplier
      * @param groupBonus Sparking's group bonus fraction (0 when solo)
      * @param placeFactor Sparking's named-place multiplier (1.0 for none)
-     * @param fengShui the site's feng-shui score (1.0 when neutral)
+     * @param site the feng-shui score and ley terms of this spot
      * @return the cultivation progress this cycle pays
      */
     public static double compose(double base, int stage, double topFactor,
                                  double groupBonus, double placeFactor,
-                                 double fengShui) {
+                                 SiteFactors site) {
         if (base <= 0.0D) {
-            return 0.0D;
+            return Math.max(0.0D, site.leyDraw());
         }
         double group = 1.0D + Math.max(0.0D, groupBonus);
-        return base * stageFactor(stage, topFactor)
+        double product = base * stageFactor(stage, topFactor)
                 * group * Math.max(0.0D, placeFactor)
-                * Math.max(0.0D, fengShui);
+                * Math.max(0.0D, site.fengShui())
+                * Math.max(0.0D, site.leyRate());
+        return product + Math.max(0.0D, site.leyDraw());
     }
 
     /**
