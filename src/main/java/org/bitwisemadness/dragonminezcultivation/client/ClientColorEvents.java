@@ -7,6 +7,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.client.color.AlchemyTintHelper;
+import org.bitwisemadness.dragonminezcultivation.client.color.BeastCoreTintHelper;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 
 /**
@@ -47,6 +48,15 @@ public final class ClientColorEvents {
             Items.POUCH_PILL.get(),
             Items.POUCH_MATERIALS.get(),
             Items.POUCH_GEM.get()
+        );
+
+        // Beast core (beast-core-art slice): layer0 takes the core-rank
+        // color, layer1 the bloodline hue; the bloodline comes off the
+        // stack's bloodline_class stamp (missing/unknown -> MORTAL).
+        event.register(
+            (stack, tintIndex) -> BeastCoreTintHelper.getTint(
+                stack, tintIndex, BeastCoreTintHelper.bloodlineFromNbt(stack)),
+            Items.BEAST_CORE.get()
         );
     }
 }

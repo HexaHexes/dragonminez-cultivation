@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "dragonminez_cultivation:item/beast_core_mortal_base",
+    "layer1": "dragonminez_cultivation:item/beast_core_mortal_overlay"
+  }
+}
