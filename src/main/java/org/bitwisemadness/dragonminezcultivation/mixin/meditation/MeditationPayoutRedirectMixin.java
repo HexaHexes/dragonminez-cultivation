@@ -23,10 +23,12 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * runtime integration: no code is copied, only its payout seams are
  * redirected - exactly the division of labor #6 prescribes.
  *
- * <p>The seams, all inside {@code Meditation.cycle} (one server thread, so
- * the two static captures are written and read within a single cycle): the
- * TP write ({@code Resources.addTrainingPoints}) and the form-mastery write
- * ({@code MeditationRules.mastery}) die - decision 7 bans both as payout
+ * <p>The seams, all on {@code Meditation.cycle}'s pay path (one server
+ * thread, so the two static captures are written and read within a single
+ * cycle): the TP write ({@code Resources.addTrainingPoints}), the
+ * form-mastery write ({@code MeditationRules.mastery}) and the Ultra
+ * Instinct rate ({@code MeditationRules.uiMastery} inside {@code instinct},
+ * cycle's second mastery channel) die - decision 7 bans all three as payout
  * channels - and the yield {@code base x stage x place x group x feng-shui x
  * ley rate + ley draw} lands on the sit's focus in {@link CultivationData}
  * instead (the ley terms come from {@link LeyInterop}, which reserves the
@@ -138,6 +140,24 @@ public final class MeditationPayoutRedirectMixin {
                                                            double group) {
         if (!CultivationConfig.enabled()) {
             return MeditationRules.mastery(stage, deepFactor, transcendentFactor, group);
+        }
+        return 0.0D;
+    }
+
+    /**
+     * The Ultra Instinct payout dies with the rest of decision 7's
+     * form-mastery channel: {@code instinct} reads its rate here, so a zero
+     * return skips the whole write - the {@code gainMastery} call and the
+     * session total the popup's mastery line rides. Config-off calls the
+     * original, so Sparking's stock {@code ultraInstinctPerMinute} runs.
+     */
+    @Redirect(method = "instinct", remap = false, at = @At(value = "INVOKE",
+            target = "Lcom/yami/dmzsparking/meditation/MeditationRules;uiMastery(IDDDZZ)D"))
+    private static double cultivation$uiMasteryToCultivation(int stage, double perMinute,
+                                                             double bonus, double place,
+                                                             boolean owns, boolean worn) {
+        if (!CultivationConfig.enabled()) {
+            return MeditationRules.uiMastery(stage, perMinute, bonus, place, owns, worn);
         }
         return 0.0D;
     }
