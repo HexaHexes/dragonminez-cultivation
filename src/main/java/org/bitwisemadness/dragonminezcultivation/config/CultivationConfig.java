@@ -48,6 +48,14 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue LEY_CONVERSION;
     private static final ForgeConfigSpec.DoubleValue LEY_REGEN_DRAW_PER_SECOND;
     private static final ForgeConfigSpec.IntValue LEY_RESCAN_TICKS;
+    private static final ForgeConfigSpec.BooleanValue PRESENCE_ENABLED;
+    private static final ForgeConfigSpec.DoubleValue PRESENCE_PULL_RATE;
+    private static final ForgeConfigSpec.IntValue PRESENCE_RADIUS;
+    private static final ForgeConfigSpec.IntValue PRESENCE_CADENCE_TICKS;
+    private static final ForgeConfigSpec.DoubleValue PRESENCE_PLAYER_WEIGHT;
+    private static final ForgeConfigSpec.DoubleValue PRESENCE_BEAST_WEIGHT;
+    private static final ForgeConfigSpec.DoubleValue PRESENCE_HERB_WEIGHT;
+    private static final ForgeConfigSpec.BooleanValue PRESENCE_BIDIRECTIONAL;
     private static final ForgeConfigSpec.BooleanValue TRICKLE_ENABLED;
     private static final ForgeConfigSpec.DoubleValue TRICKLE_RATE_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue FOCUS_RESEARCH_COST;
@@ -207,6 +215,57 @@ public final class CultivationConfig {
                         "(100 = one meditation cycle; the field is never",
                         "read per tick).")
                 .defineInRange("rescanTicks", 100, 1, 12000);
+
+        builder.comment("Living presence equilibrium (the ley addendum):",
+                "the area's two site values drift toward the equilibrium",
+                "their present players, spirit beasts and spirit herbs",
+                "define - each source pulls the energy amount and the",
+                "purity it carries, the ley field stays the supply side,",
+                "and with no sources present the values sit exactly at",
+                "the ley base (the pre-presence numbers).").push("presence");
+        PRESENCE_ENABLED = builder
+                .comment("Master switch: off pins the area values at the ley",
+                        "base, so the ley terms read exactly as before.")
+                .define("enabled", true);
+        PRESENCE_PULL_RATE = builder
+                .comment("Share of the gap to the equilibrium one cadence",
+                        "step closes: 0.05 at the 100-tick default covers",
+                        "most of a gap in about 100 seconds - presence",
+                        "moves slowly, as the owner ruling asks.")
+                .defineInRange("pullRate", 0.05D, 0.0D, 1.0D);
+        PRESENCE_RADIUS = builder
+                .comment("Block radius around the sitter that gathers",
+                        "sources, with the pull falling off linearly to 0",
+                        "at the edge; 16 covers a beast's lair or a herb",
+                        "glade and touches at most a 3x3 chunk window.")
+                .defineInRange("radius", 16, 1, 64);
+        PRESENCE_CADENCE_TICKS = builder
+                .comment("Ticks per drift step and source rescan (100 = one",
+                        "meditation cycle); each sitter's scans sit on",
+                        "their own phase so one tick never scans everyone.")
+                .defineInRange("cadenceTicks", 100, 1, 12000);
+        PRESENCE_PLAYER_WEIGHT = builder
+                .comment("Pull a player in range carries into the",
+                        "equilibrium: 1.0 settles the area halfway between",
+                        "the ley base and the player's own values.")
+                .defineInRange("playerWeight", 1.0D, 0.0D, 100.0D);
+        PRESENCE_BEAST_WEIGHT = builder
+                .comment("Pull one spirit beast carries (same scale as the",
+                        "player weight; its stamps read energy_amount and",
+                        "energy_density).")
+                .defineInRange("beastWeight", 1.0D, 0.0D, 100.0D);
+        PRESENCE_HERB_WEIGHT = builder
+                .comment("Pull one spirit herb carries (same scale as the",
+                        "player weight).")
+                .defineInRange("herbWeight", 1.0D, 0.0D, 100.0D);
+        PRESENCE_BIDIRECTIONAL = builder
+                .comment("Balance reads both ways: true lets a source below",
+                        "the area pull it down at the same rate (the spec's",
+                        "\"balance against\" reading); false makes presence",
+                        "upward-only, so only enriching sources move the",
+                        "area (the owner may veto to this).")
+                .define("bidirectional", true);
+        builder.pop();
         builder.pop();
 
         builder.comment("World trickle (decision 2): combat, mining,",
@@ -517,6 +576,86 @@ public final class CultivationConfig {
             return 100;
         }
         return LEY_RESCAN_TICKS.get();
+    }
+
+    /**
+     * @return whether the presence layer drifts the area values
+     */
+    public static boolean leyPresenceEnabled() {
+        if (!SPEC.isLoaded()) {
+            return true;
+        }
+        return PRESENCE_ENABLED.get();
+    }
+
+    /**
+     * @return the share of the equilibrium gap one cadence step closes
+     */
+    public static double leyPresencePullRate() {
+        if (!SPEC.isLoaded()) {
+            return 0.05D;
+        }
+        return PRESENCE_PULL_RATE.get();
+    }
+
+    /**
+     * @return the block radius that gathers presence sources
+     */
+    public static int leyPresenceRadius() {
+        if (!SPEC.isLoaded()) {
+            return 16;
+        }
+        return PRESENCE_RADIUS.get();
+    }
+
+    /**
+     * @return ticks per presence drift step and source rescan
+     */
+    public static int leyPresenceCadenceTicks() {
+        if (!SPEC.isLoaded()) {
+            return 100;
+        }
+        return PRESENCE_CADENCE_TICKS.get();
+    }
+
+    /**
+     * @return the equilibrium pull one player in range carries
+     */
+    public static double leyPresencePlayerWeight() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return PRESENCE_PLAYER_WEIGHT.get();
+    }
+
+    /**
+     * @return the equilibrium pull one spirit beast carries
+     */
+    public static double leyPresenceBeastWeight() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return PRESENCE_BEAST_WEIGHT.get();
+    }
+
+    /**
+     * @return the equilibrium pull one spirit herb carries
+     */
+    public static double leyPresenceHerbWeight() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return PRESENCE_HERB_WEIGHT.get();
+    }
+
+    /**
+     * @return whether a source below the area may pull it down
+     */
+    public static boolean leyPresenceBidirectional() {
+        if (!SPEC.isLoaded()) {
+            return true;
+        }
+        return PRESENCE_BIDIRECTIONAL.get();
     }
 
     /**
