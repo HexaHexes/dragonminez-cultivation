@@ -80,6 +80,9 @@ public final class CultivationCommands {
 
     private static final SuggestionProvider<CommandSourceStack> SPECIES =
             (ctx, builder) -> SharedSuggestionProvider.suggest(SpiritSpecies.IDS, builder);
+    private static final SuggestionProvider<CommandSourceStack> PLACEABLE_SPECIES =
+            (ctx, builder) -> SharedSuggestionProvider.suggest(
+                    SpiritSpecies.BLOCK_IDS, builder);
     private static final SuggestionProvider<CommandSourceStack> BLOODLINES =
             (ctx, builder) -> SharedSuggestionProvider.suggest(
                     SpiritRoll.BLOODLINE_CLASSES, builder);
@@ -146,7 +149,7 @@ public final class CultivationCommands {
                                                 .executes(ctx -> convertHerb(ctx))))))
                 .then(Commands.literal("place")
                         .then(Commands.argument("species", StringArgumentType.word())
-                                .suggests(SPECIES)
+                                .suggests(PLACEABLE_SPECIES)
                                 .executes(ctx -> placeHerb(ctx))
                                 .then(gradeArgument()
                                         .executes(ctx -> placeHerb(ctx))
@@ -316,7 +319,8 @@ public final class CultivationCommands {
                 .orElseThrow(() -> UNKNOWN_SPECIES.create(species));
         SpiritRoll.Roll roll = roll(ctx);
         BlockPos pos = blockPos(ctx, "pos");
-        Block block = Blocks.spiritBlock(entry.id()).orElseThrow();
+        Block block = Blocks.spiritBlock(entry.id())
+                .orElseThrow(() -> UNKNOWN_SPECIES.create(species));
         ServerLevel level = source.getLevel();
         level.setBlockAndUpdate(pos, block.defaultBlockState());
         BlockEntity entity = level.getBlockEntity(pos);
