@@ -19,6 +19,21 @@ public final class LeyMath {
      */
     static final double EPSILON = 1.0E-9D;
 
+    /**
+     * What a cycle's draw becomes once the payout's fate is known: the
+     * settlement the interop seam owes the pool (the ley spec's refund
+     * rule). Nothing drawn means nothing owed, a landed payout owes the
+     * spend, and a refused payout owes the reservation back to raw.
+     */
+    enum Settlement {
+        /** No draw, no reservation: no ledger work at all. */
+        NONE,
+        /** The payout landed: the reservation is spent. */
+        SPEND,
+        /** The payout refused: the reservation goes back to raw. */
+        RETURN
+    }
+
     private LeyMath() {
     }
 
@@ -89,6 +104,23 @@ public final class LeyMath {
             return 0.0D;
         }
         return drawn * Math.max(0.0D, conversion);
+    }
+
+    /**
+     * The settlement a draw owes the pool once the payout's fate is
+     * known: no draw owes nothing (the neutral sites never reserve), a
+     * landed payout owes the spend, and every other outcome owes the
+     * reservation back to raw.
+     *
+     * @param drew whether this cycle reserved anything
+     * @param paid whether the composed yield actually landed
+     * @return the settlement the draw owes
+     */
+    static Settlement settlement(boolean drew, boolean paid) {
+        if (!drew) {
+            return Settlement.NONE;
+        }
+        return paid ? Settlement.SPEND : Settlement.RETURN;
     }
 
     /**

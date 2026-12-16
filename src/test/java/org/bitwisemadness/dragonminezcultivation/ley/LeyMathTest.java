@@ -80,4 +80,20 @@ class LeyMathTest {
         assertEquals(0.0D, LeyMath.progress(1.0D, -1.0D), EPSILON,
                 "a negative conversion floors at 0");
     }
+
+    @Test
+    void settlementOwesThePoolNothingUntilThePayoutLands() {
+        // Nothing drawn: the neutral sites never reserve, so they owe
+        // the pool no settlement either.
+        assertEquals(LeyMath.Settlement.NONE, LeyMath.settlement(false, false),
+                "a refused payout with no draw settles nothing");
+        assertEquals(LeyMath.Settlement.NONE, LeyMath.settlement(false, true),
+                "a landed payout with no draw settles nothing");
+        // The reservation commits only with the payout that landed.
+        assertEquals(LeyMath.Settlement.SPEND, LeyMath.settlement(true, true),
+                "a landed payout spends its reservation");
+        // A refused payout owes the reservation back to raw (ley v1.1).
+        assertEquals(LeyMath.Settlement.RETURN, LeyMath.settlement(true, false),
+                "a refused payout returns its reservation to raw");
+    }
 }

@@ -1598,6 +1598,9 @@ public final class SmokeGameTests {
         double field = LeyInterop.fieldAt(player);
         double rate = LeyInterop.rate(player);
         double draw = LeyInterop.draw(player);
+        // A direct draw never settles itself: give back what it reserved
+        // so this check leaves the ledger exactly as it found it.
+        LeyInterop.settleDraw(false);
         double recovery = LeyInterop.recoveryFactor(
                 player, LeyInterop.Regen.HEALTH);
         if (field == 0.0D) {

@@ -36,12 +36,14 @@ import zone.moddev.mc.skysleylines.api.PowerResult;
  * read is TTL-cached per player for {@code ley.rescanTicks}, the same
  * scan discipline as {@code FengShuiSite}, and is dropped on logout.</p>
  *
- * <p>The draw debits the mod's own pool through its supported path: our
+ * <p>The draw moves the mod's own pool through its supported path: our
  * currency is registered in the paradigm catalogue during common setup,
- * then each draw converts raw to units and spends them ({@code convertAt}
- * + {@code spendAt}), which is the only pair that lowers the account's
- * total charge - the pool refills on the mod's own {@code rechargeTicks}
- * schedule and we never write it ourselves.</p>
+ * then each draw converts raw to units ({@code convertAt}, which leaves
+ * the account's total charge untouched) and the cycle's settlement
+ * spends them ({@code spendAt}, the only step that lowers it) or returns
+ * them to raw ({@code returnToRawAt}) with the payout's fate - so a
+ * refused payout keeps no pool energy. The pool refills on the mod's own
+ * {@code rechargeTicks} schedule and we never write it ourselves.</p>
  */
 public final class LeyInterop {
 
@@ -89,6 +91,15 @@ public final class LeyInterop {
     }
 
     /**
+     * One reserved draw awaiting its settlement: the level and spot it
+     * reserved at, the reading it was sized against, the whole units it
+     * now holds as currency and the sitter those units belong to.
+     */
+    private record Draw(ServerLevel level, BlockPos pos, Reading site,
+                        long units, UUID actor) {
+    }
+
+    /**
      * Per-player recovery funding: the next attempt tick and the tick the
      * last successful draw covers, per regen (server thread only).
      */
@@ -106,6 +117,9 @@ public final class LeyInterop {
 
     /** Per-player recovery funding windows (server thread only). */
     private static final Map<UUID, RegenFund> FUNDS = new HashMap<>();
+
+    /** The cycle's unsettled draw (null when nothing was drawn). */
+    private static Draw PENDING;
 
     private LeyInterop() {
     }
@@ -168,27 +182,65 @@ public final class LeyInterop {
     }
 
     /**
-     * The quantity term: debits this cycle's share of the reachable nexus
-     * pool and returns the progress it bought ({@code drawn x ley.conversion}).
-     * Empty pool, off-line spot, disabled feature or a refused transaction
-     * all answer 0 - the yield then falls back to the feng-shui chain and
-     * never drops below today's numbers.
+     * The quantity term: sizes this cycle's share of the reachable nexus
+     * pool and reserves it in our currency ({@code convertAt}), returning
+     * the progress it bought ({@code drawn x ley.conversion}). The reserve
+     * never lowers the pool's total charge - only the settlement's spend
+     * can - so a refused payout keeps no pool energy. Empty pool, off-line
+     * spot, disabled feature or a refused transaction all answer 0 - the
+     * yield then falls back to the feng-shui chain and never drops below
+     * today's numbers.
      *
      * @param player the meditating player (server thread, one cycle)
-     * @return the additive progress this draw paid for (0 when nothing
+     * @return the additive progress this draw reserved for (0 when nothing
      *     could be drawn)
      */
     public static double draw(Player player) {
+        releaseOrphaned();
         if (!ready(player) || !(player.level() instanceof ServerLevel level)) {
             return 0.0D;
         }
         Reading site = reading(player);
-        double taken = debit(player, level, site,
-                CultivationConfig.leyDrawAmount());
-        if (taken <= 0.0D) {
+        Draw reservation = reserve(player, level, player.blockPosition(),
+                site, CultivationConfig.leyDrawAmount());
+        PENDING = reservation;
+        if (reservation == null) {
             return 0.0D;
         }
-        return LeyMath.progress(taken, CultivationConfig.leyConversion());
+        return LeyMath.progress(
+                (double) reservation.units() / (double) UNITS_PER_RAW,
+                CultivationConfig.leyConversion());
+    }
+
+    /**
+     * Settles the cycle's draw with the payout's fate: a landed payout
+     * spends the reservation (the one step that lowers the pool's total
+     * charge), every other outcome returns it to raw - so a refused payout
+     * keeps no pool energy. The reservation is consumed here, so a repeat
+     * settle finds nothing to spend and nothing to return.
+     *
+     * @param paid whether the composed yield actually landed
+     */
+    public static void settleDraw(boolean paid) {
+        Draw draw = PENDING;
+        PENDING = null;
+        // NONE only when nothing was drawn: the neutral paths never
+        // reserve, so they owe the pool no settlement either.
+        LeyMath.Settlement settlement = LeyMath.settlement(draw != null, paid);
+        if (settlement == LeyMath.Settlement.NONE) {
+            return;
+        }
+        try {
+            boolean spent = settlement == LeyMath.Settlement.SPEND
+                    && spend(draw);
+            if (!spent) {
+                release(draw);
+            }
+        } catch (RuntimeException failure) {
+            DragonMineZCultivation.LOGGER.warn(
+                    "The ley draw could not settle; the pool keeps its"
+                            + " reservation", failure);
+        }
     }
 
     /**
@@ -319,11 +371,95 @@ public final class LeyInterop {
     }
 
     /**
-     * The pool debit: convert this spot's share of raw into our currency
-     * and spend it - the pair that lowers the account's total charge. The
-     * amount is clamped to the field and the pool first, and a refused
-     * transaction undoes itself rather than leaving converted units
-     * behind.
+     * The reserve half of a draw: converts this spot's share of raw into
+     * our currency - the operation that leaves the account's total charge
+     * untouched, so only the spend after a landed payout ever lowers it.
+     * The amount is clamped to the field and the pool first, and a
+     * refused transaction moves nothing.
+     *
+     * @param player the sitter (names the transaction's actor)
+     * @param level the sitter's level (server thread)
+     * @param pos the spot the reservation is taken at
+     * @param site the current reading
+     * @param requested the configured raw amount for this draw
+     * @return the reservation (null when nothing moved)
+     */
+    private static Draw reserve(Player player, ServerLevel level,
+                                BlockPos pos, Reading site, double requested) {
+        double drawn = LeyMath.draw(requested, site.field(), site.pool());
+        long units = (long) Math.floor(drawn * UNITS_PER_RAW);
+        if (units <= 0L) {
+            return null;
+        }
+        LeyLinesApi.Context context = LeyLinesApi.forLevel(level);
+        PowerResult converted = context.power().convertAt(pos.getX(),
+                pos.getY(), pos.getZ(), CURRENCY,
+                MagicAmount.fraction(units, UNITS_PER_RAW),
+                consumer(player.getUUID()));
+        return converted.succeeded()
+                ? new Draw(level, pos, site, units, player.getUUID()) : null;
+    }
+
+    /**
+     * Spends a reservation's units - the one step that lowers the pool's
+     * total charge - and keeps the cached pool honest with the take.
+     *
+     * @param draw the reservation to spend
+     * @return whether the spend committed
+     */
+    private static boolean spend(Draw draw) {
+        LeyLinesApi.Context context = LeyLinesApi.forLevel(draw.level());
+        PowerResult spent = context.power().spendAt(draw.pos().getX(),
+                draw.pos().getY(), draw.pos().getZ(), CURRENCY, draw.units(),
+                consumer(draw.actor()));
+        if (!spent.succeeded()) {
+            return false;
+        }
+        shrink(draw.actor(), draw.site(),
+                (double) draw.units() / (double) UNITS_PER_RAW);
+        return true;
+    }
+
+    /**
+     * Returns a reservation's units to raw - the exact inverse of the
+     * reserve, same currency, spot and actor. A refusal leaves the units
+     * in currency form: the pool's total charge is intact either way,
+     * because only a spend ever lowers it.
+     *
+     * @param draw the reservation to return
+     */
+    private static void release(Draw draw) {
+        LeyLinesApi.Context context = LeyLinesApi.forLevel(draw.level());
+        PowerResult released = context.power().returnToRawAt(
+                draw.pos().getX(), draw.pos().getY(), draw.pos().getZ(),
+                CURRENCY, draw.units(), consumer(draw.actor()));
+        if (!released.succeeded()) {
+            DragonMineZCultivation.LOGGER.warn(
+                    "Sky's Ley Lines refused to return {} units of {} at"
+                            + " ({}, {}, {}): {}", draw.units(), CURRENCY,
+                    draw.pos().getX(), draw.pos().getY(), draw.pos().getZ(),
+                    released.status());
+        }
+    }
+
+    /**
+     * Returns a reservation that outlived its cycle: the settlement is
+     * the statement right after the payout decision, so a survivor means
+     * the payout never landed and the pool is owed its units back.
+     */
+    private static void releaseOrphaned() {
+        Draw orphan = PENDING;
+        if (orphan == null) {
+            return;
+        }
+        PENDING = null;
+        release(orphan);
+    }
+
+    /**
+     * One whole debit for the recovery draws: reserve and spend inside
+     * the same call, answering the raw energy that moved - a refused
+     * spend gives its reservation back instead of leaving units behind.
      *
      * @param player the sitter (names the transaction's actor)
      * @param level the sitter's level (server thread)
@@ -333,30 +469,27 @@ public final class LeyInterop {
      */
     private static double debit(Player player, ServerLevel level,
                                 Reading site, double requested) {
-        double drawn = LeyMath.draw(requested, site.field(), site.pool());
-        long units = (long) Math.floor(drawn * UNITS_PER_RAW);
-        if (units <= 0L) {
+        Draw draw = reserve(player, level, player.blockPosition(), site,
+                requested);
+        if (draw == null) {
             return 0.0D;
         }
-        BlockPos pos = player.blockPosition();
-        LeyLinesApi.Context context = LeyLinesApi.forLevel(level);
-        PowerRequest.Consumer consumer = new PowerRequest.Consumer(CURRENCY,
-                Optional.of(player.getUUID()));
-        MagicAmount raw = MagicAmount.fraction(units, UNITS_PER_RAW);
-        PowerResult converted = context.power().convertAt(pos.getX(),
-                pos.getY(), pos.getZ(), CURRENCY, raw, consumer);
-        if (!converted.succeeded()) {
-            return 0.0D;
+        if (spend(draw)) {
+            return (double) draw.units() / (double) UNITS_PER_RAW;
         }
-        PowerResult spent = context.power().spendAt(pos.getX(), pos.getY(),
-                pos.getZ(), CURRENCY, units, consumer);
-        if (!spent.succeeded()) {
-            context.power().returnToRawAt(pos.getX(), pos.getY(), pos.getZ(),
-                    CURRENCY, units, consumer);
-            return 0.0D;
-        }
-        shrink(player, site, (double) units / (double) UNITS_PER_RAW);
-        return (double) units / (double) UNITS_PER_RAW;
+        release(draw);
+        return 0.0D;
+    }
+
+    /**
+     * The consumer every transaction of ours is booked under: our single
+     * currency, attributed to the sitter the draw belongs to.
+     *
+     * @param actor the player the transaction belongs to
+     * @return the ledger's consumer record
+     */
+    private static PowerRequest.Consumer consumer(UUID actor) {
+        return new PowerRequest.Consumer(CURRENCY, Optional.of(actor));
     }
 
     /**
@@ -364,12 +497,12 @@ public final class LeyInterop {
      * offers the same energy twice (the ledger would refuse the second
      * draw anyway; this just fails faster).
      *
-     * @param player the sitter whose cache to adjust
+     * @param id the sitter whose cache to adjust
      * @param site the reading the debit came from
      * @param taken the raw energy just debited
      */
-    private static void shrink(Player player, Reading site, double taken) {
-        CACHE.computeIfPresent(player.getUUID(), (id, cached) ->
+    private static void shrink(UUID id, Reading site, double taken) {
+        CACHE.computeIfPresent(id, (key, cached) ->
                 cached == site ? new Reading(cached.level(), cached.purity(),
                         cached.field(), Math.max(0.0D, cached.pool() - taken),
                         cached.expiresAt()) : cached);
