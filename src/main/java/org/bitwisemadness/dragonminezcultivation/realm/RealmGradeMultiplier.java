@@ -1,0 +1,162 @@
+//? if forge {
+package org.bitwisemadness.dragonminezcultivation.realm;
+
+import com.dragonminez.common.stats.StatsData;
+import net.minecraft.world.entity.player.Player;
+import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+
+/**
+ * Realm/grade as a stat multiplier (owner ruling: the realm/grade
+ * multipliers are injected into DMZ's {@code getTotalMultiplier} like
+ * forms, everything else goes through BonusStats): the factor is
+ * {@code 1 + [realm.multiplierPerGrade] x grades earned}, where a
+ * grade earned is one layer - the sum of the layers in the tiers
+ * below the holder's tier plus the live layer progress.
+ *
+ * <p>Derived state only: it reads the ladder (one map read) and the
+ * capability, so it needs no storage and survives death and relog.
+ * The related sets are the owner's ruling - PHYSICAL covers STR, SKP,
+ * STM, DEF and VIT (plus speed, which DMZ reads outside
+ * {@code getTotalMultiplier} and therefore needs its own seam),
+ * ENERGY covers PWR and ENE, and SPIRITUAL is attribute-less. The
+ * aspect map answers the stats-page rows, whose aspects name the
+ * track that feeds them: RES rides PHYSICAL because its payouts land
+ * in DEF and STM, and ki Purity has no factor - it is a cost
+ * divisor.</p>
+ */
+public final class RealmGradeMultiplier {
+
+    private RealmGradeMultiplier() {
+    }
+
+    /**
+     * The track DMZ's stat key belongs to, per the owner's related
+     * sets (the keys arrive uppercased from DMZ; the comparison is
+     * case-insensitive so a stray lowercase read still resolves).
+     *
+     * @param statKey the queried {@code getTotalMultiplier} key
+     * @return the owning track, or null when no realm scales it
+     */
+    public static Track trackForStat(String statKey) {
+        if (statKey == null) {
+            return null;
+        }
+        if ("STR".equalsIgnoreCase(statKey)
+                || "SKP".equalsIgnoreCase(statKey)
+                || "STM".equalsIgnoreCase(statKey)
+                || "DEF".equalsIgnoreCase(statKey)
+                || "VIT".equalsIgnoreCase(statKey)) {
+            return Track.PHYSICAL;
+        }
+        if ("PWR".equalsIgnoreCase(statKey)
+                || "ENE".equalsIgnoreCase(statKey)) {
+            return Track.ENERGY;
+        }
+        return null;
+    }
+
+    /**
+     * The track an aspect feeds - the stats-page rows' side of the
+     * same mapping (their aspects name their track, see the class
+     * doc for RES and ki Purity).
+     *
+     * @param aspectId the aspect id
+     * @return the owning track, or null when no realm scales it
+     */
+    public static Track trackForAspect(String aspectId) {
+        if (aspectId == null) {
+            return null;
+        }
+        return switch (aspectId) {
+            case "str", "skp", "res", "vit" -> Track.PHYSICAL;
+            case "pwr", "ene" -> Track.ENERGY;
+            default -> null;
+        };
+    }
+
+    /**
+     * Grades earned on one track: every layer of the tiers below the
+     * holder's tier, plus the progress inside the current tier.
+     *
+     * @param track the cultivation track
+     * @param data the holder's cultivation state
+     * @return the continuous grade count (0 without a loaded ladder)
+     */
+    public static double gradesEarned(Track track, CultivationData data) {
+        if (track == null || data == null) {
+            return 0.0D;
+        }
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track)
+                .orElse(null);
+        if (ladder == null) {
+            return 0.0D;
+        }
+        int tier = Math.min(Math.max(data.tier(track), 0),
+                ladder.tiers().size());
+        double earned = 0.0D;
+        for (int i = 0; i < tier; i++) {
+            earned += ladder.tier(i).layers();
+        }
+        return earned + data.layerProgress(track);
+    }
+
+    /**
+     * The realm factor for one track: 1.0 with no grades, no ladder
+     * or the knob at zero, otherwise the configured per-grade step.
+     *
+     * @param track the cultivation track
+     * @param data the holder's cultivation state
+     * @return the multiplier to fold into DMZ's result
+     */
+    public static double factor(Track track, CultivationData data) {
+        double perGrade = CultivationConfig.realmMultiplierPerGrade();
+        if (perGrade == 0.0D || track == null || data == null) {
+            return 1.0D;
+        }
+        double grades = gradesEarned(track, data);
+        return grades > 0.0D ? 1.0D + perGrade * grades : 1.0D;
+    }
+
+    /**
+     * The realm factor behind a {@code getTotalMultiplier} key - the
+     * read the realm mixin scales, null-safe down to 1.0.
+     *
+     * @param statKey the queried stat key
+     * @param stats the reader's stats (carries the player)
+     * @return the multiplier for that key (1.0 when none applies)
+     */
+    public static double factorForStat(String statKey, StatsData stats) {
+        Track track = trackForStat(statKey);
+        return track == null ? 1.0D : factor(track, stats);
+    }
+
+    /**
+     * The physical realm factor behind {@code getSpeed()}: DMZ reads
+     * speed outside {@code getTotalMultiplier} (the SPEED form
+     * multiplier only), so speed needs this own seam to grow with the
+     * body realm at all.
+     *
+     * @param stats the reader's stats (carries the player)
+     * @return the multiplier to fold into DMZ's speed result
+     */
+    public static double factorForSpeed(StatsData stats) {
+        return factor(Track.PHYSICAL, stats);
+    }
+
+    /**
+     * @param track the cultivation track
+     * @param stats the holder's stats (carries the player)
+     * @return that track's factor, 1.0 without a usable holder
+     */
+    private static double factor(Track track, StatsData stats) {
+        Player player = stats == null ? null : stats.getPlayer();
+        if (player == null) {
+            return 1.0D;
+        }
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve().orElse(null);
+        return factor(track, data);
+    }
+}
+//?}

@@ -9,8 +9,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Ki efficiency discounts the form drain (owner ruling: the unified ki
- * sub-stat is "costs less"). One target: {@code StatsData}'s
+ * Ki Purity discounts the form drain (owner ruling: the xianxia name
+ * is Ki Purity, the job is discounting ki prices - a 1.0 neutral
+ * divisor, minimum 1.0). One target: {@code StatsData}'s
  * {@code getAdjustedEnergyDrain}, the base both the instant-transform
  * activation price and the dominant form-upkeep term read - so the UI
  * (which reaches it through {@code getEffectiveEnergyDrain} and
@@ -25,13 +26,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * divisor actually moves and the drain is positive.</p>
  */
 @Mixin(value = StatsData.class, remap = false)
-public final class FormDrainEfficiencyMixin {
+public final class FormDrainPurityMixin {
 
-    private FormDrainEfficiencyMixin() {
+    private FormDrainPurityMixin() {
     }
 
     /**
-     * Divides the adjusted drain by the payer's ki efficiency.
+     * Divides the adjusted drain by the payer's ki Purity.
      *
      * @param cir the callback - the target returns the drain, so Mixin
      *     demands the returnable form
@@ -39,11 +40,11 @@ public final class FormDrainEfficiencyMixin {
     @Inject(method = "getAdjustedEnergyDrain()D", at = @At("RETURN"),
             cancellable = true)
     private void cultivation$discountDrain(CallbackInfoReturnable<Double> cir) {
-        double efficiency = CultivationAttributes.efficiency(
+        double divisor = CultivationAttributes.costDivisor(
                 (StatsData) (Object) this);
         double drain = cir.getReturnValue();
-        if (efficiency != 1.0D && drain > 0.0D) {
-            cir.setReturnValue(drain / efficiency);
+        if (divisor != 1.0D && drain > 0.0D) {
+            cir.setReturnValue(drain / divisor);
         }
     }
 }

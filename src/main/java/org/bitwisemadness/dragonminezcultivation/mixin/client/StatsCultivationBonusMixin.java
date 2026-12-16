@@ -11,6 +11,9 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
+import org.bitwisemadness.dragonminezcultivation.realm.RealmGradeMultiplier;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,16 +29,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * shift pressed").
  *
  * <p>Each row appends one line to its advanced section: the
- * accumulated focus gains that land on that row's stats as additions
- * (the figures the cultivation menu's left plate used to carry,
- * moved here by the same ruling). No aspect multiplies a number any
- * more - the ki sub-stats unified into ki efficiency, a cost discount
- * no statistics row shows - so the line is additions only, and the
- * rows with nothing gained show no line. The line exists only while
- * shift is held - the section it joins is built exactly that way
- * (their {@code advancedHint} carries the "press SHIFT" note
- * otherwise; on rows where the advanced content is only ours, this
- * mixin offers that same note itself, never twice).</p>
+ * accumulated focus gains that land on that row's stats as additions,
+ * then - when the realm factor moves - the row's realm multiplier as
+ * a trailing entry (the owner's realm/grade ruling: the multiplier
+ * injected into DMZ's total reads per row, so a row whose track has
+ * earned grades states it). Aspect labels resolve through
+ * {@link FocusOptions#aspectLabelKey}, one source of truth for what a
+ * stat is called (SKP reads SPD with dragonminez-overhaul). No
+ * aspect multiplies a number any more - the ki sub-stat unified into
+ * ki Purity, a cost discount no statistics row shows - so the entries
+ * are additions plus the realm factor, and rows with neither show no
+ * line. The line exists only while shift is held - the section it
+ * joins is built exactly that way (their {@code advancedHint} carries
+ * the "press SHIFT" note otherwise; on rows where the advanced
+ * content is only ours, this mixin offers that same note itself,
+ * never twice).</p>
  *
  * <p>{@code StatsTexts} is package-private, hence the string
  * {@code @Mixin} form and the fully-disambiguated {@code statistic}
@@ -54,7 +62,7 @@ public final class StatsCultivationBonusMixin {
             "gui.dragonminez_cultivation.stats.";
     private static final String CULTIVATION_KEY = PREFIX + "cultivation";
     private static final String ADD_KEY = PREFIX + "add";
-    private static final String BONUS_KEY = PREFIX + "bonus.";
+    private static final String REALM_KEY = PREFIX + "realm";
 
     /**
      * Their own "press SHIFT" note ({@code StatsTexts.advancedHint}),
@@ -73,12 +81,12 @@ public final class StatsCultivationBonusMixin {
      * The statistics rows in order (their {@code STATISTICS}): the
      * aspects whose accumulated focus gain is an addition on that row.
      * RES drives stamina, defense and speed, SKP the strike row (and
-     * overhaul's SPD row), and ki efficiency rides the ENE row - its
+     * overhaul's SPD row), and ki Purity rides the ENE row - its
      * effect shows where technique costs are shown.
      */
     private static final String[][] ROW_ADDS = {
         {"str"}, {"skp"}, {"res"}, {"res"}, {"vit"}, {"pwr"},
-        {"ene", "ki_efficiency"}, {"res", "skp"}
+        {"ene", "ki_purity"}, {"res", "skp"}
     };
 
     /**
@@ -216,6 +224,11 @@ public final class StatsCultivationBonusMixin {
     }
 
     /**
+     * The row's cultivation line: its accumulated focus gains as
+     * additions, then the realm factor for the row's track as the
+     * trailing entry (owner ruling: the realm/grade multiplier shows
+     * where the additions do).
+     *
      * @param adds the aspects whose focus gain is an addition here
      * @return the joined cultivation line, or null when nothing applies
      */
@@ -238,10 +251,52 @@ public final class StatsCultivationBonusMixin {
             cultivation$append(entries, ADD_KEY,
                     cultivation$value(gain), cultivation$label(aspect));
         }
+        double factor = cultivation$realmFactor(data, adds);
+        if (factor != 1.0D) {
+            cultivation$appendRealm(entries, factor);
+        }
         if (entries.length() == 0) {
             return null;
         }
         return MenuPaint.tr(CULTIVATION_KEY, entries.toString());
+    }
+
+    /**
+     * The realm factor behind this row: the track its aspects feed
+     * (one track per row - ki Purity feeds none and is skipped).
+     *
+     * @param data the viewed player's cultivation state
+     * @param adds the aspects landing on this row
+     * @return the multiplier, 1.0 when no realm scales the row
+     */
+    private static double cultivation$realmFactor(CultivationData data,
+                                                  String[] adds) {
+        for (String aspect : adds) {
+            Track track = RealmGradeMultiplier.trackForAspect(aspect);
+            if (track != null) {
+                return RealmGradeMultiplier.factor(track, data);
+            }
+        }
+        return 1.0D;
+    }
+
+    /**
+     * Adds the trailing realm entry: two decimals, three while that
+     * would still read 1.00 (a grade is worth 0.005 by default).
+     *
+     * @param entries the list built so far
+     * @param factor the realm multiplier to state
+     */
+    private static void cultivation$appendRealm(StringBuilder entries,
+                                                double factor) {
+        if (entries.length() > 0) {
+            entries.append(", ");
+        }
+        String value = String.format(Locale.ROOT, "%.2f", factor);
+        if (Double.parseDouble(value) == 1.0D) {
+            value = String.format(Locale.ROOT, "%.3f", factor);
+        }
+        entries.append(Component.translatable(REALM_KEY, value).getString());
     }
 
     /**
@@ -262,10 +317,12 @@ public final class StatsCultivationBonusMixin {
 
     /**
      * @param aspect the aspect id
-     * @return the stat's display name (the bonus label)
+     * @return the stat's display name (the bonus label), resolved
+     *     through the focus picker's own spelling (SKP/SPD)
      */
     private static String cultivation$label(String aspect) {
-        return Component.translatable(BONUS_KEY + aspect).getString();
+        return Component.translatable(
+                FocusOptions.aspectLabelKey(aspect)).getString();
     }
 
     /**

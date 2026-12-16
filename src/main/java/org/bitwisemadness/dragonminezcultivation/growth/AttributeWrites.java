@@ -8,32 +8,22 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraftforge.registries.ForgeRegistries;
 
 /**
- * The write primitive behind breakthrough and focus gains (written for
- * overhaul#1 WP3, moved here by the focus re-home): gains land through
- * one of two disciplines, chosen by how DMZ reads the attribute.
+ * The write primitive behind focus gains (written for overhaul#1 WP3,
+ * moved here by the focus re-home): every gain lands as an
+ * accumulating additive modifier with a stable identity - the
+ * modifier's UUID derives from the source label plus the attribute's
+ * registry name, so re-applying the same source <i>accumulates</i>
+ * into one modifier instead of stacking duplicates or throwing on a
+ * repeated UUID.
  *
- * <p>Two rules the discipline encodes:</p>
- * <ul>
- * <li><b>Never overwrite a base another system owns</b> - DMZ derives
- * health from battle power and lore recalibrates the same values, so our
- * gain must compose with theirs instead of replacing anything.</li>
- * <li><b>Stable identity</b> - the modifier's UUID derives from the
- * source label plus the attribute's registry name, so re-applying the
- * same source <i>accumulates</i> into one modifier instead of stacking
- * duplicates or throwing on a repeated UUID.</li>
- * </ul>
- *
- * <p>Ordinary attributes (vanilla ones and DMZ's secondary numbers like
- * {@code ki_damage}) are read through {@code getValue()}, so
- * {@link #addGain} composes as a modifier. DMZ's <b>main stats</b>
- * ({@code ki_power} and friends) are a documented exception: every
- * consumer - the damage formula, the battle power curve, the stats
- * screen - reads them through {@code Stats.getKiPower()}-style helpers
- * that round the <i>base value</i> only, so a modifier would be
- * invisible; those go through {@link #addGainToBase}, which accumulates
- * onto whatever base exists (never absolute - DMZ's own allocation, NBT
- * persistence and capsules all compose with it, and the deliberate
- * respec flows reset everything together).</p>
+ * <p>Composition overwrites: DMZ derives health from battle power and
+ * lore recalibrates the same values, so a gain adds to whatever
+ * already exists and never replaces a base another system owns.
+ * {@link #removeGain} takes a source back off - the death-clone path
+ * rebuilds ki Purity with it, idempotent because it removes first.
+ * DMZ's main stats are read base-only, so cultivation never writes
+ * them here at all: realm/grade multiplies them through
+ * {@code getTotalMultiplier} and focus feeding lands in BonusStats.</p>
  */
 public final class AttributeWrites {
 
@@ -44,7 +34,7 @@ public final class AttributeWrites {
      * Adds a gain to an attribute as an accumulating additive modifier.
      *
      * @param instance the attribute to write (null = nothing to do)
-     * @param source the stable source label (e.g. our breakthrough id)
+     * @param source the stable source label (e.g. our focus id)
      * @param amount the amount to add this time
      */
     public static void addGain(AttributeInstance instance, String source,
@@ -52,10 +42,7 @@ public final class AttributeWrites {
         if (instance == null || amount == 0.0D || source == null) {
             return;
         }
-        String registryName = String.valueOf(
-                ForgeRegistries.ATTRIBUTES.getKey(instance.getAttribute()));
-        UUID id = UUID.nameUUIDFromBytes(
-                (source + '|' + registryName).getBytes(StandardCharsets.UTF_8));
+        UUID id = modifierId(instance, source);
         AttributeModifier existing = instance.getModifier(id);
         double total = amount + (existing == null ? 0.0D : existing.getAmount());
         if (existing != null) {
@@ -66,25 +53,18 @@ public final class AttributeWrites {
     }
 
     /**
-     * Adds a gain to an attribute's <b>base value</b> - the path DMZ's
-     * main stats are actually read through (see the class doc for why
-     * modifiers are invisible there).
+     * Removes everything one source has written to an attribute -
+     * the same stable UUID {@link #addGain} derives, so the pair is
+     * idempotent: remove first, then re-add a known total.
      *
-     * <p>Accumulation, never absolute: the current base is read and
-     * increased, so DMZ's allocation ({@code addKiPower}), its NBT
-     * save/load and stat capsules all compose with the gain. No modifier
-     * identity applies to a base write - re-application simply adds
-     * again, exactly like DMZ's own stat increases.</p>
-     *
-     * @param instance the attribute to write (null = nothing to do)
-     * @param amount the amount to add this time
+     * @param instance the attribute to clean (null = nothing to do)
+     * @param source the source label the gain was written with
      */
-    public static void addGainToBase(AttributeInstance instance, double amount) {
-        if (instance == null || amount <= 0.0D || Double.isNaN(amount)) {
+    public static void removeGain(AttributeInstance instance, String source) {
+        if (instance == null || source == null) {
             return;
         }
-        double current = instance.getBaseValue();
-        instance.setBaseValue(current + amount);
+        instance.removeModifier(modifierId(instance, source));
     }
 
     /**
@@ -96,12 +76,24 @@ public final class AttributeWrites {
         if (instance == null || source == null) {
             return 0.0D;
         }
+        AttributeModifier existing = instance.getModifier(
+                modifierId(instance, source));
+        return existing == null ? 0.0D : existing.getAmount();
+    }
+
+    /**
+     * The stable modifier UUID: source label + attribute registry
+     * name, so one source owns exactly one modifier per attribute.
+     *
+     * @param instance the attribute the modifier sits on
+     * @param source the stable source label
+     * @return the derived UUID
+     */
+    private static UUID modifierId(AttributeInstance instance, String source) {
         String registryName = String.valueOf(
                 ForgeRegistries.ATTRIBUTES.getKey(instance.getAttribute()));
-        UUID id = UUID.nameUUIDFromBytes(
+        return UUID.nameUUIDFromBytes(
                 (source + '|' + registryName).getBytes(StandardCharsets.UTF_8));
-        AttributeModifier existing = instance.getModifier(id);
-        return existing == null ? 0.0D : existing.getAmount();
     }
 }
 //?}
