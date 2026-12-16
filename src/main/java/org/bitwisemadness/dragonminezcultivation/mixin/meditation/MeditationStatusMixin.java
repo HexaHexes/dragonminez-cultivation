@@ -2,6 +2,7 @@
 package org.bitwisemadness.dragonminezcultivation.mixin.meditation;
 
 import com.yami.dmzsparking.meditation.Meditation;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import net.minecraft.network.chat.Component;
@@ -22,14 +23,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * The meditation status popup speaks cultivation (cultivation#6,
  * directive "update the meditation status popup"): Sparking's per-20-tick
  * sit popup showed session TP and form mastery - both dead since M2a's
- * payout redirect - so those two lines now carry this sit's cultivation
+ * payout redirect - so those lines now carry this sit's cultivation
  * harvest and the focus it lands on, and the once-per-player hint drops
  * its "pays TP and form mastery" claim.
  *
  * <p>The player is stashed at {@code tick} HEAD: {@code showLine} is
  * always called from inside that same dispatch, so the redirect pairs
  * with the right player even with several sits running (one server
- * thread, sequential events). The two redirects target
+ * thread, sequential events). The message redirects target
  * {@code Component.translatable} - an MC method whose production name
  * is an SRG symbol - so each carries an explicit {@code remap = true}:
  * the annotation processor only honours remap values written in the
@@ -37,12 +38,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * Sparking's own {@code showLine}/{@code hintOnce} selectors) would
  * otherwise silence them - the injection then matches nothing on a
  * production launch, as the first live run proved.</p>
+ *
+ * <p>Three of Sparking's messages are reworded here: the sit popup's
+ * gain line, the end-of-sit summary and the daily-limit line. The focus
+ * line no longer waits on Sparking's mastery gate - it rides the gain
+ * add in {@code showLine} instead, so it renders for every sit.</p>
  */
 @Mixin(value = Meditation.class, remap = false)
 public final class MeditationStatusMixin {
 
     /** The player whose tick dispatch is running (overwritten every event). */
     private static ServerPlayer cultivation$currentPlayer;
+
+    /** The player whose sit is ending (stashed at stop HEAD, read once). */
+    private static ServerPlayer cultivation$stoppingPlayer;
 
     private MeditationStatusMixin() {
     }
@@ -82,7 +91,10 @@ public final class MeditationStatusMixin {
 
     /**
      * Every sit ending (moved, hurt, logout, stop) clears the aura
-     * stage, so the outline fades with the sit.
+     * stage, so the outline fades with the sit. The player is stashed
+     * for the summary redirect below - stop also fires from hurt,
+     * death, dimension and logout events, where the tick-stashed player
+     * may be a different one.
      *
      * @param player the player whose sit ends
      * @param reason Sparking's stop reason
@@ -94,17 +106,63 @@ public final class MeditationStatusMixin {
                                                     String reason,
                                                     boolean silent,
                                                     CallbackInfo ci) {
+        cultivation$stoppingPlayer = player;
         player.getCapability(CultivationData.INSTANCE).ifPresent(
                 data -> data.setMeditationStage(-1));
     }
 
     /**
-     * The sit popup's two dead lines: the TP slot becomes this sit's
-     * cultivation harvest, the mastery slot the focus it lands on.
+     * The end-of-sit summary's two dead slots: the stock "+0 TP,
+     * mastery +0.00" args become this sit's cultivation harvest and the
+     * focus it landed on. The player comes from the stop HEAD stash
+     * (the tick-stashed one may belong to another player), so the
+     * harvest and focus are read from the sit that is actually ending.
+     *
+     * @param key the translation key Sparking asked for
+     * @param args the translation args Sparking prepared (7 slots)
+     * @return our summary for Sparking's key, Sparking's otherwise
+     */
+    @Redirect(method = "stop", remap = true, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/network/chat/Component;translatable(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"))
+    private static MutableComponent cultivation$summaryLine(String key, Object[] args) {
+        if (!"message.dmzsparking.meditation.summary".equals(key)) {
+            return Component.translatable(key, args);
+        }
+        ServerPlayer player = cultivation$stoppingPlayer;
+        args[3] = String.format(Locale.ROOT, "%.2f",
+                SitGain.of(player == null ? null : player.getUUID()));
+        args[4] = cultivation$focusLabel(player);
+        return Component.translatable(key, args);
+    }
+
+    /**
+     * The daily-limit line: Sparking's cooldown clock is dropped and
+     * the day wording becomes ours. The session limit and every other
+     * key pass through with their original args.
      *
      * @param key the translation key Sparking asked for
      * @param args the translation args Sparking prepared
-     * @return our line for the two redirected keys, Sparking's otherwise
+     * @return our line for Sparking's day key, Sparking's otherwise
+     */
+    @Redirect(method = "cycle", remap = true, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/network/chat/Component;translatable(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"))
+    private static MutableComponent cultivation$limitLine(String key, Object[] args) {
+        if ("message.dmzsparking.meditation.limit.day".equals(key)) {
+            return Component.translatable(
+                    "message.dragonminez_cultivation.meditation.limit.day");
+        }
+        return Component.translatable(key, args);
+    }
+
+    /**
+     * The sit popup's dead TP slot: it becomes this sit's cultivation
+     * harvest. The stock mastery slot passes through - it only renders
+     * for players whose UI mastery still grows, and the focus line is
+     * appended by {@code cultivation$focusAfterGain} instead.
+     *
+     * @param key the translation key Sparking asked for
+     * @param args the translation args Sparking prepared
+     * @return our line for the redirected key, Sparking's otherwise
      */
     @Redirect(method = "showLine", remap = true, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/network/chat/Component;translatable(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"))
@@ -118,12 +176,28 @@ public final class MeditationStatusMixin {
                     String.format(Locale.ROOT, "%.2f",
                             SitGain.of(cultivation$uuid())));
         }
-        if ("message.dmzsparking.meditation.line.mastery".equals(key)) {
-            return Component.translatable(
-                    "message.dragonminez_cultivation.meditation.focus",
-                    cultivation$focusLabel());
-        }
         return Component.translatable(key, args);
+    }
+
+    /**
+     * The focus line must always render: Sparking only adds its mastery
+     * line when {@code session.mastery > 0}, and decision 7 keeps that
+     * at zero for everyone but the UI-mastery leak. The focus therefore
+     * rides the gain add (the popup's first element), so every sit
+     * shows it right after the harvest.
+     *
+     * @param parts the popup's lines, gain first
+     * @param gain the gain element Sparking is adding
+     * @return true - the gain element was added
+     */
+    @Redirect(method = "showLine", remap = false, at = @At(value = "INVOKE",
+            ordinal = 0,
+            target = "Ljava/util/List;add(Ljava/lang/Object;)Z"))
+    private static boolean cultivation$focusAfterGain(List<Object> parts,
+                                                      Object gain) {
+        parts.add(gain);
+        parts.add(cultivation$focusLabel());
+        return true;
     }
 
     /**
@@ -204,10 +278,17 @@ public final class MeditationStatusMixin {
      * The sit's focus, stated the way the picker names it (owner
      * ruling: the popup names the focus in words, never a raw id).
      *
-     * @return the focus label (empty without a stashed player)
+     * @return the ticking player's focus label (empty without one)
      */
     private static Component cultivation$focusLabel() {
-        ServerPlayer player = cultivation$currentPlayer;
+        return cultivation$focusLabel(cultivation$currentPlayer);
+    }
+
+    /**
+     * @param player the player whose focus is named (may be null)
+     * @return that player's focus label (empty without one)
+     */
+    private static Component cultivation$focusLabel(ServerPlayer player) {
         if (player == null) {
             return Component.literal("");
         }
