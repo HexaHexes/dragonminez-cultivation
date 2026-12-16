@@ -84,6 +84,30 @@ public final class RealmGradeMultiplier {
     }
 
     /**
+     * The Bonus entry name for the realm factor (owner ruling: the
+     * entry reads {@code <Path> Realm:} - Body/Ki/Spirit from the
+     * #38 path rename). The stock {@code BonusNameFormatter} is just
+     * an underscore replace, so {@code Body_Realm} renders as
+     * {@code Body Realm} with no lang key - the Sacred Water route.
+     * The shared {@code AspectCatalog.BONUS_NAME} stays with the
+     * aspect-fed flat entries; the realm entry no longer uses it.
+     *
+     * @param statKey the queried {@code getTotalMultiplier} key
+     * @return the entry name, or null when no realm scales the key
+     */
+    public static String bonusName(String statKey) {
+        Track track = trackForStat(statKey);
+        if (track == null) {
+            return null;
+        }
+        return switch (track) {
+            case PHYSICAL -> "Body_Realm";
+            case ENERGY -> "Ki_Realm";
+            case SPIRITUAL -> "Spirit_Realm";
+        };
+    }
+
+    /**
      * Grades earned on one track: every layer of the tiers below the
      * holder's tier, plus the <em>completed</em> layers of the
      * current tier (owner stepping ruling - the live progress

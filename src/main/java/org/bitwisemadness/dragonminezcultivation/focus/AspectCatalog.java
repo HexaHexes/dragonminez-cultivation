@@ -122,7 +122,7 @@ public final class AspectCatalog {
     /**
      * The BonusStats entry name for every cultivation payout (owner
      * ruling: the entry renders inside its own stat's tooltip, so
-     * the name needs no stat suffix - {@code Cultivation: +0.34}
+     * the name needs no stat suffix - {@code Cultivation: +0.340}
      * reads right wherever it lands). Each stat keeps its own
      * bucket, so the shared name never collides across stats, and
      * the RES split writes the same name into DEF and STM (shown

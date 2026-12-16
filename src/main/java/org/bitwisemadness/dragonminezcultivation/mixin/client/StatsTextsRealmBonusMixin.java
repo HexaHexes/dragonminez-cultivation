@@ -4,7 +4,6 @@ package org.bitwisemadness.dragonminezcultivation.mixin.client;
 import com.dragonminez.common.stats.StatsData;
 import com.dragonminez.common.stats.character.BonusStats;
 import java.util.List;
-import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmGradeMultiplier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -24,12 +23,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * injected into {@code getTotalMultiplier} (the realm/grade ruling),
  * never a stored {@code BonusStats} entry, so it is appended to the
  * defensive copy {@code getBonuses} returns and never reaches NBT
- * or {@code calculateBonus}. It carries the shared
- * {@link AspectCatalog#BONUS_NAME} (the #38 ruling - no stat
- * suffix), operation {@code *} and the live factor, and their own
- * loop prints it in the stock Sacred Water style -
- * {@code Cultivation: x1.15}, green, sorted under the aqua
- * {@code Bonus:} header.</p>
+ * or {@code calculateBonus}. It is named for the path that governs
+ * the stat (owner ruling: the entry reads {@code Body Realm:
+ * x1.15} / {@code Ki Realm: x1.15} - the raw name is
+ * {@code Body_Realm}/{@code Ki_Realm} and their stock
+ * {@code BonusNameFormatter} does the underscore replace, the
+ * Sacred Water route, no lang keys), operation {@code *} and the
+ * live factor, and their own loop prints it in the stock style -
+ * green, sorted under the aqua {@code Bonus:} header.</p>
  *
  * <p>{@code stat} is static and its {@code StatsData} parameter is
  * invisible to a {@code @Redirect}, so a HEAD inject notes it in a
@@ -38,9 +39,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * tooltip builds at a time). The redirect fires on both
  * {@code getBonuses} calls (jar-verified: the row's own bucket,
  * then the DEF/STM merge under RES); each adds at most one entry
- * and the RES row's name dedupe keeps it to a single line. A factor
- * of 1.0 adds nothing, so an ungraded realm leaves the section
- * exactly as Sparking ships it.</p>
+ * and the RES row's name dedupe keeps it to a single line (RES
+ * rides PHYSICAL: {@code Body Realm}). A factor of 1.0 adds
+ * nothing, so an ungraded realm leaves the section exactly as
+ * Sparking ships it.</p>
  */
 @Mixin(targets = "com.yami.dmzsparking.client.menu.frame.StatsTexts",
         remap = false)
@@ -87,11 +89,14 @@ public final class StatsTextsRealmBonusMixin {
     private static List<BonusStats.StatBonus> cultivation$realmEntry(
             BonusStats bonusStats, String stat) {
         List<BonusStats.StatBonus> bonuses = bonusStats.getBonuses(stat);
+        String name = RealmGradeMultiplier.bonusName(stat);
+        if (name == null) {
+            return bonuses;
+        }
         double factor = RealmGradeMultiplier.factorForStat(stat,
                 cultivation$stats);
         if (factor != 1.0D) {
-            bonuses.add(new BonusStats.StatBonus(AspectCatalog.BONUS_NAME,
-                    "*", factor, true));
+            bonuses.add(new BonusStats.StatBonus(name, "*", factor, true));
         }
         return bonuses;
     }

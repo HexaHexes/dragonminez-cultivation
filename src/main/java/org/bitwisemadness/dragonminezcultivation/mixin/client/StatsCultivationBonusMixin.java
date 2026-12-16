@@ -35,13 +35,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <p>Each statistics row appends one line to its advanced section
  * carrying the row's realm multiplier when it moves (the owner's
  * realm/grade ruling: the multiplier reads per row, so a row whose
- * track has earned grades states it - two decimals, three while
- * that still reads 1.00). Rows whose track earned no grades show
- * no line. The line exists only while shift is held - the section
- * it joins is built exactly that way (their {@code advancedHint}
- * carries the "press SHIFT" note otherwise; on rows where the
- * advanced content is only ours, this mixin offers that same note
- * itself, never twice).</p>
+ * track has earned grades states it - three decimals, the owner's
+ * "bump to 3 decimals everywhere": a grade is worth 0.005 by
+ * default, so the third digit is the step). Rows whose track earned
+ * no grades show no line. The line exists only while shift is held -
+ * the section it joins is built exactly that way (their
+ * {@code advancedHint} carries the "press SHIFT" note otherwise; on
+ * rows where the advanced content is only ours, this mixin offers
+ * that same note itself, never twice).</p>
  *
  * <p>{@code StatsTexts} is package-private, hence the string
  * {@code @Mixin} form and the fully-disambiguated {@code statistic}
@@ -211,18 +212,16 @@ public final class StatsCultivationBonusMixin {
     }
 
     /**
-     * Adds the realm entry: two decimals, three while that would
-     * still read 1.00 (a grade is worth 0.005 by default).
+     * Adds the realm entry: three decimals (owner bump - the
+     * two-decimal render plus its 1.00 fallback is gone; a grade is
+     * worth 0.005 by default, so the third digit carries the step).
      *
      * @param entries the list built so far
      * @param factor the realm multiplier to state
      */
     private static void cultivation$appendRealm(StringBuilder entries,
                                                 double factor) {
-        String value = String.format(Locale.ROOT, "%.2f", factor);
-        if (Double.parseDouble(value) == 1.0D) {
-            value = String.format(Locale.ROOT, "%.3f", factor);
-        }
+        String value = String.format(Locale.ROOT, "%.3f", factor);
         entries.append(Component.translatable(REALM_KEY, value).getString());
     }
 }
