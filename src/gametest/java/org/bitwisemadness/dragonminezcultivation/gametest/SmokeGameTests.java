@@ -1943,16 +1943,16 @@ public final class SmokeGameTests {
         }
 
         // herb place: the species block lands stamped with the arguments.
-        Block sacredSpirit = ForgeRegistries.BLOCKS.getValue(
-                new ResourceLocation(DragonMineZCultivation.MOD_ID, "spirit_sacred_fern"));
-        if (sacredSpirit == null) {
-            throw new IllegalStateException("the sacred_fern spirit block must be registered");
+        Block placedSpirit = ForgeRegistries.BLOCKS.getValue(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, "spirit_meteor_flower"));
+        if (placedSpirit == null) {
+            throw new IllegalStateException("the meteor_flower spirit block must be registered");
         }
         BlockPos placedRel = new BlockPos(4, 1, 0);
         BlockPos placed = helper.absolutePos(placedRel);
         runCommand(dispatcher, source,
-                "cultivation herb place sacred_fern 9 demon " + coords(placed));
-        helper.assertBlockPresent(sacredSpirit, placedRel);
+                "cultivation herb place meteor_flower 9 demon " + coords(placed));
+        helper.assertBlockPresent(placedSpirit, placedRel);
         BlockEntity placedStored = level.getBlockEntity(placed);
         if (!(placedStored instanceof SpiritHerbBlockEntity placedHerb)
                 || placedHerb.roll().grade() != 9

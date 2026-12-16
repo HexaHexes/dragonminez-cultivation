@@ -12,8 +12,9 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.block.SpiritHerbBlock;
 
 /**
- * The block registry: one spirit herb block per species, all built from the
- * single {@link SpiritHerbBlock} class and all carrying the one spirit herb
+ * The block registry: one spirit herb block per block-form species (the
+ * senzu seeds are items only), all built from the single
+ * {@link SpiritHerbBlock} class and all carrying the one spirit herb
  * block entity type.
  */
 public final class Blocks {
@@ -27,6 +28,9 @@ public final class Blocks {
 
     static {
         for (SpiritSpecies.Entry entry : SpiritSpecies.ALL) {
+            if (!entry.blockForm()) {
+                continue;
+            }
             String id = entry.id();
             SPIRIT.put(id, REGISTER.register(SpiritSpecies.spiritPath(id),
                     SpiritHerbBlock::new));
