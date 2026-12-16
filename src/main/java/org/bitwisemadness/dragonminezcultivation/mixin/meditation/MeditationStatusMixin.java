@@ -9,10 +9,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.TickEvent;
+import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -40,9 +42,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * production launch, as the first live run proved.</p>
  *
  * <p>Three of Sparking's messages are reworded here: the sit popup's
- * gain line, the end-of-sit summary and the daily-limit line. The focus
- * line no longer waits on Sparking's mastery gate - it rides the gain
- * add in {@code showLine} instead, so it renders for every sit.</p>
+ * gain line, the end-of-sit summary and the daily-limit line. The
+ * focus line no longer waits on Sparking's mastery gate - it rides the
+ * gain add in {@code showLine} instead, so it renders for every sit.
+ *
+ * <p>The session-limit line is not a reword: session time at 0 ends
+ * the sit (owner ruling), through Sparking's own {@code stop} with the
+ * stock reason slot carrying our {@code reason.session} wording. The
+ * day limit still only announces - the sit continues.</p>
  */
 @Mixin(value = Meditation.class, remap = false)
 public final class MeditationStatusMixin {
@@ -54,6 +61,35 @@ public final class MeditationStatusMixin {
     private static ServerPlayer cultivation$stoppingPlayer;
 
     private MeditationStatusMixin() {
+    }
+
+    /**
+     * Sparking's session budget in seconds ({@code SESSION_MINUTES * 60}).
+     * A 0-minute config means "no rewards" (MeditationConfig's own
+     * comment), not an exhausted session, so the session-limit redirect
+     * must read this before it terminates a sit.
+     *
+     * @return the configured session length in seconds
+     */
+    @Shadow
+    private static int sessionSeconds() {
+        throw new AssertionError();
+    }
+
+    /**
+     * Sparking's sit terminator: drops the session from {@code ACTIVE},
+     * ends the float, stamps the budget's cooldown and sends the
+     * end-of-sit summary when {@code tell} is set. Shadowed so the
+     * session-limit redirect can end a sit exactly like every other
+     * stop reason does.
+     *
+     * @param player the player whose sit ends
+     * @param reason Sparking's stop reason
+     * @param tell whether the end is announced
+     */
+    @Shadow
+    static void stop(ServerPlayer player, String reason, boolean tell) {
+        throw new AssertionError();
     }
 
     /**
@@ -137,12 +173,16 @@ public final class MeditationStatusMixin {
 
     /**
      * The daily-limit line: Sparking's cooldown clock is dropped and
-     * the day wording becomes ours. The session limit and every other
-     * key pass through with their original args.
+     * the day wording becomes ours. The session-limit line ends the
+     * sit instead (owner ruling: session time at 0 terminates) - the
+     * stock yellow once-line is replaced by the end-of-sit summary,
+     * whose reason slot carries our {@code reason.session} wording.
+     * Every other key passes through with its original args.
      *
      * @param key the translation key Sparking asked for
      * @param args the translation args Sparking prepared
-     * @return our line for Sparking's day key, Sparking's otherwise
+     * @return our line for Sparking's day key, empty once a session
+     *         is stopped, Sparking's otherwise
      */
     @Redirect(method = "cycle", remap = true, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/network/chat/Component;translatable(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"))
@@ -150,6 +190,21 @@ public final class MeditationStatusMixin {
         if ("message.dmzsparking.meditation.limit.day".equals(key)) {
             return Component.translatable(
                     "message.dragonminez_cultivation.meditation.limit.day");
+        }
+        // A 0-minute config reads as an exhausted session too; it means
+        // "no rewards", so it must keep the announce-and-sit behaviour.
+        if ("message.dmzsparking.meditation.limit.session".equals(key)
+                && sessionSeconds() > 0) {
+            ServerPlayer player = cultivation$currentPlayer;
+            if (player == null) {
+                // Never stop a wrong player: log, keep the stock line.
+                DragonMineZCultivation.LOGGER.warn(
+                        "Session limit reached with no ticking player stashed;"
+                        + " leaving the meditation session running");
+            } else {
+                stop(player, "session", true);
+                return Component.empty();
+            }
         }
         return Component.translatable(key, args);
     }

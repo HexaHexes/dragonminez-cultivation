@@ -64,6 +64,7 @@
   "message.dragonminez_cultivation.meditation.hint": "Meditating cultivates your realms: the sit pays progress to your focus - key %1$s (Controls > DMZ Sparking > Meditate) or /dmzsparking meditate. DragonMineZ' meditation skill only speeds up your regeneration.",
   "message.dragonminez_cultivation.meditation.limit.day": "Today's meditation has yielded all it will. Sit on if you like - the qi no longer settles into your realms.",
   "message.dragonminez_cultivation.meditation.summary": "Meditation ended (%1$s): %2$s, stage %3$s. The sit yielded %4$s progress to %5$s. Today %6$s left · session %7$s left.",
+  "message.dmzsparking.meditation.reason.session": "your session time ran out",
   "message.dragonminez_cultivation.technique_upgrade.ceiling": "Your cultivation cannot support further technique upgrades yet - keep practicing, or advance your realms.",
   "message.dragonminez_cultivation.teaching.cannot_afford": "Teaching costs %1$s x %2$s.",
   "message.dragonminez_cultivation.teaching.unavailable": "This teaching price is not available right now - a datapack must define it.",
