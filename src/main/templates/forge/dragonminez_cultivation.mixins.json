@@ -15,8 +15,7 @@
     "client.StatsCultivationBonusMixin",
     "client.StatsPageMixin",
     "client.StatsTextsDecimalsMixin",
-    "client.TechniqueDraftAffordMixin",
-    "client.UtilityMenuFanSeedMixin"
+    "client.TechniqueDraftAffordMixin"
   ],
   "mixins": [
     "meditation.MeditationPayoutRedirectMixin",
