@@ -109,6 +109,7 @@ public final class CultivationConfig {
             PouchCategory.CORE, 16,
             PouchCategory.RARITY_MATERIAL, 16,
             PouchCategory.GEM, 64);
+    private static final ForgeConfigSpec.IntValue BACKPACK_MAX_UPGRADE_SLOTS;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -541,6 +542,26 @@ public final class CultivationConfig {
                         "around the viewer (Sky's own vision fades out at",
                         "its fixed 320 blocks regardless of this knob).")
                 .defineInRange("leyRenderDistance", 128, 32, 384);
+
+        builder.pop();
+
+        builder.comment("Spatial storage backpack (M4a): the stamped ceilings",
+                "for the collapsed Sophisticated Backpacks basic backpack.",
+                "A stamped max_* on a bag must stay at or below these;",
+                "the per-bag current_* lock values are stamped NBT sitting",
+                "below the stamped caps. Defaults mirror the stock basic",
+                "backpack - canon gives no numbers (flagged for the owner).")
+                .push("backpack");
+        BACKPACK_MAX_STORAGE = builder
+                .comment("Ceiling for a stamped max_storage (canon",
+                        "config_max_storage); range matches Sophisticated",
+                        "Backpacks' own inventorySlotCount bounds.")
+                .defineInRange("maxStorage", 27, 1, 144);
+        BACKPACK_MAX_UPGRADE_SLOTS = builder
+                .comment("Ceiling for a stamped max_upgrade_slots (canon",
+                        "config_max_upgrade_slots); range matches",
+                        "Sophisticated Backpacks' own upgradeSlotCount bounds.")
+                .defineInRange("maxUpgradeSlots", 1, 0, 10);
         builder.pop();
 
         SPEC = builder.build();
@@ -971,6 +992,33 @@ public final class CultivationConfig {
             return "dragonminez:sabertooth";
         }
         return SPIRIT_VARIANTS_DEFAULT_SPECIES.get();
+    }
+
+    /**
+     * The stamped {@code max_storage} ceiling for the spatial storage
+     * backpack (canon {@code config_max_storage}); M4b clamps every
+     * stamped value to this at the stamping moment.
+     *
+     * @return the highest max_storage a stamp may write
+     */
+    public static int backpackMaxStorage() {
+        if (!SPEC.isLoaded()) {
+            return 27;
+        }
+        return BACKPACK_MAX_STORAGE.get();
+    }
+
+    /**
+     * The stamped {@code max_upgrade_slots} ceiling for the spatial
+     * storage backpack (canon {@code config_max_upgrade_slots}).
+     *
+     * @return the highest max_upgrade_slots a stamp may write
+     */
+    public static int backpackMaxUpgradeSlots() {
+        if (!SPEC.isLoaded()) {
+            return 1;
+        }
+        return BACKPACK_MAX_UPGRADE_SLOTS.get();
     }
 
     /**
