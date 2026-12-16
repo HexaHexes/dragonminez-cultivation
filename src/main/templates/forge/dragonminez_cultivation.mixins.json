@@ -6,6 +6,7 @@
   "refmap": "dragonminez_cultivation.mixins.refmap.json",
   "client": [
     "client.CharacterStatsDecimalsMixin",
+    "client.CharacterStatsRealmBonusMixin",
     "client.CreatorLockTooltipMixin",
     "client.FrameNavCultivationMixin",
     "client.MastersSkillsMaterialCostMixin",
@@ -15,6 +16,7 @@
     "client.StatsCultivationBonusMixin",
     "client.StatsPageMixin",
     "client.StatsTextsDecimalsMixin",
+    "client.StatsTextsRealmBonusMixin",
     "client.TechniqueDraftAffordMixin"
   ],
   "mixins": [

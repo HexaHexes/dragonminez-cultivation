@@ -998,9 +998,11 @@ public final class SmokeGameTests {
      * into DMZ's {@code getTotalMultiplier} like forms): a fresh
      * player reads exactly 1.0, physical progress raises the VIT
      * multiplier and {@code getSpeed()} to {@code 1 + perGrade x
-     * grades earned}, more progress raises both further, and
+     * completed grades}, progress inside a grade leaves both flat,
+     * crossing a grade steps them up by exactly one knob step, and
      * spiritual progress - attribute-less by the same ruling -
-     * changes nothing.
+     * changes nothing (owner stepping ruling: "increase only with
+     * each grade and realm and not with a grade's progress").
      */
     @GameTest(template = "empty")
     public static void realm_multiplier_grows(GameTestHelper helper) {
@@ -1035,19 +1037,41 @@ public final class SmokeGameTests {
         }
 
         // A breakthrough banks the finished tier's 9 grades; the next
-        // tier's progress adds to them (13.5 at 4.5 layers in).
+        // tier counts completed grades only (owner stepping ruling):
+        // 4.5 layers in = 4 grades, so 13 - not the old 13.5.
         if (!data.tryBreakthrough(player, Track.PHYSICAL)) {
             throw new IllegalStateException("a filled physical tier must"
                     + " break through");
         }
         data.addProgress(Track.PHYSICAL, 4.5D);
-        double secondExpected = 1.0D + perGrade * 13.5D;
+        double secondExpected = 1.0D + perGrade * 13.0D;
         double secondVit = stats.getTotalMultiplier("VIT");
         if (Math.abs(secondVit - secondExpected) > 1.0E-9D
                 || !(stats.getSpeed() > firstSpeed)) {
-            throw new IllegalStateException("more progress must raise both"
-                    + " further, got VIT " + secondVit + " (expected "
+            throw new IllegalStateException("a stepped realm must raise both"
+                    + " by 1 + perGrade x 13, got VIT " + secondVit
+                    + " (expected " + secondExpected + ")");
+        }
+
+        // Progress inside a grade must not move the factor (4.5 ->
+        // 4.75 stays in grade four), while completing that grade
+        // (-> 5.0) steps it up by exactly one knob step.
+        data.addProgress(Track.PHYSICAL, 0.25D);
+        if (Math.abs(stats.getTotalMultiplier("VIT") - secondExpected)
+                > 1.0E-9D) {
+            throw new IllegalStateException("progress inside a grade must"
+                    + " not move the realm multiplier, got "
+                    + stats.getTotalMultiplier("VIT") + " (expected "
                     + secondExpected + ")");
+        }
+        data.addProgress(Track.PHYSICAL, 0.25D);
+        double steppedExpected = secondExpected + perGrade;
+        if (Math.abs(stats.getTotalMultiplier("VIT") - steppedExpected)
+                > 1.0E-9D) {
+            throw new IllegalStateException("crossing a grade must step the"
+                    + " realm multiplier up by one knob step, got "
+                    + stats.getTotalMultiplier("VIT") + " (expected "
+                    + steppedExpected + ")");
         }
 
         // Spiritual progress scales nothing: no related stats.

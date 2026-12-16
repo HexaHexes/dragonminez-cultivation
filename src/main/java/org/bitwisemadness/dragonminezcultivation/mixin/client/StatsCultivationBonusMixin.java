@@ -21,22 +21,27 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * The statistics rows' cultivation line - the realm factor only
- * (owner trim ruling: DMZ's native {@code Bonus:} section now
- * renders our BonusStats entries itself, so the additions that used
- * to ride this line are dropped here rather than shown twice; what
- * DMZ cannot state is the realm multiplier injected into its total,
- * so that is what remains).
+ * (owner trim ruling: DMZ's native {@code Bonus:} section renders
+ * our BonusStats entries itself, so the additions that used to ride
+ * this line are dropped here rather than shown twice). The left
+ * plate's attribute rows carry no line any more: their Bonus
+ * section now states the realm factor itself (owner ruling: "shown
+ * under Bonus just like the Sacred Water stats multiplier" - see
+ * {@link CharacterStatsRealmBonusMixin} and
+ * {@link StatsTextsRealmBonusMixin}), so keeping the line would
+ * show the same factor twice in one tooltip. Only the statistics
+ * list rows keep it - their tooltip has no Bonus section at all.
  *
- * <p>Each row appends one line to its advanced section carrying the
- * row's realm multiplier when it moves (the owner's realm/grade
- * ruling: the multiplier reads per row, so a row whose track has
- * earned grades states it - two decimals, three while that still
- * reads 1.00). Rows whose track earned no grades show no line. The
- * line exists only while shift is held - the section it joins is
- * built exactly that way (their {@code advancedHint} carries the
- * "press SHIFT" note otherwise; on rows where the advanced content
- * is only ours, this mixin offers that same note itself, never
- * twice).</p>
+ * <p>Each statistics row appends one line to its advanced section
+ * carrying the row's realm multiplier when it moves (the owner's
+ * realm/grade ruling: the multiplier reads per row, so a row whose
+ * track has earned grades states it - two decimals, three while
+ * that still reads 1.00). Rows whose track earned no grades show
+ * no line. The line exists only while shift is held - the section
+ * it joins is built exactly that way (their {@code advancedHint}
+ * carries the "press SHIFT" note otherwise; on rows where the
+ * advanced content is only ours, this mixin offers that same note
+ * itself, never twice).</p>
  *
  * <p>{@code StatsTexts} is package-private, hence the string
  * {@code @Mixin} form and the fully-disambiguated {@code statistic}
@@ -66,9 +71,6 @@ public final class StatsCultivationBonusMixin {
     /** The row whose tooltip is being built (client render thread). */
     private static int cultivation$row = -1;
 
-    /** The attribute row (left plate) whose tooltip is building. */
-    private static int cultivation$attrRow = -1;
-
     /**
      * The statistics rows in order (their {@code STATISTICS}): the
      * aspects whose track feeds that row, for the realm factor. RES
@@ -79,15 +81,6 @@ public final class StatsCultivationBonusMixin {
     private static final String[][] ROW_ADDS = {
         {"str"}, {"skp"}, {"res"}, {"res"}, {"vit"}, {"pwr"},
         {"ene", "ki_purity"}, {"res", "skp"}
-    };
-
-    /**
-     * The left plate's six attribute rows (their {@code STATS} order):
-     * the aspect whose track feeds that attribute - a clean 1:1 since
-     * focus re-homed to DMZ's main stats.
-     */
-    private static final String[][] ATTR_ADDS = {
-        {"str"}, {"skp"}, {"res"}, {"vit"}, {"pwr"}, {"ene"}
     };
 
     private StatsCultivationBonusMixin() {
@@ -108,23 +101,6 @@ public final class StatsCultivationBonusMixin {
     private static void cultivation$noteRow(StatsData data, int row,
             CallbackInfoReturnable<?> cir) {
         cultivation$row = row;
-    }
-
-    /**
-     * The left plate's attribute row under construction (its own
-     * field: {@code stat} and {@code statistic} never nest).
-     *
-     * @param data the viewed stats
-     * @param row the attribute row (0..5)
-     * @param cir the injection callback (the target returns a Tip, so
-     *     Mixin demands the returnable form even though we ignore it)
-     */
-    @Inject(method = "stat(Lcom/dragonminez/common/stats/StatsData;I)"
-            + "Lcom/yami/dmzsparking/client/menu/frame/StatsTexts$Tip;",
-            at = @At("HEAD"))
-    private static void cultivation$noteAttrRow(StatsData data, int row,
-            CallbackInfoReturnable<?> cir) {
-        cultivation$attrRow = row;
     }
 
     /**
@@ -157,34 +133,6 @@ public final class StatsCultivationBonusMixin {
             return extras;
         }
         cultivation$place(extras, cultivation$line(ROW_ADDS[row]));
-        return extras;
-    }
-
-    /**
-     * The same rule for the left plate's attribute rows: the line
-     * joins their advanced section, shift-gated and last. Their
-     * extras list is the {@code ArrayList} the target built (only
-     * their description is a fixed {@code List.of}), so appending in
-     * place needs no copy.
-     *
-     * @param extras the attribute row's advanced-description lines
-     * @return the same list, with the line or the offer appended
-     */
-    @ModifyArg(method = "stat(Lcom/dragonminez/common/stats/StatsData;I)"
-            + "Lcom/yami/dmzsparking/client/menu/frame/StatsTexts$Tip;",
-            at = @At(value = "INVOKE",
-                    target = "Lcom/yami/dmzsparking/client/menu/frame"
-                            + "/StatsTexts$Tip;<init>(Lnet/minecraft/network"
-                            + "/chat/Component;Ljava/util/List;Ljava/util/"
-                            + "List;I)V"),
-            index = 2)
-    private static List<Component> cultivation$attributeBonus(
-            List<Component> extras) {
-        int row = cultivation$attrRow;
-        if (row < 0 || row >= ATTR_ADDS.length) {
-            return extras;
-        }
-        cultivation$place(extras, cultivation$line(ATTR_ADDS[row]));
         return extras;
     }
 
