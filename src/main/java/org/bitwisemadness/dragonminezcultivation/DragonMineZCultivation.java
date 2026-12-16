@@ -94,6 +94,7 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onBlockBreak);
         MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onBlockPlace);
         MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onQuestCompleted);
+        MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onPlayerLoggedOut);
         MinecraftForge.EVENT_BUS.addListener(TrickleTravel::onPlayerTick);
         MinecraftForge.EVENT_BUS.addListener(TrickleTravel::onPlayerLoggedOut);
         MinecraftForge.EVENT_BUS.addListener(SkillUsageHandler::onPlayerTick);
