@@ -1,0 +1,56 @@
+//? if forge {
+package org.bitwisemadness.dragonminezcultivation.mixin.stats;
+
+import com.dragonminez.common.stats.StatsData;
+import com.dragonminez.common.stats.techniques.EvasionAttackData;
+import com.dragonminez.common.stats.techniques.KiAttackData;
+import com.dragonminez.common.stats.techniques.StrikeAttackData;
+import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+/**
+ * Ki efficiency discounts every technique's ki price (owner ruling:
+ * the unified ki sub-stat is "costs less" - density and purity are
+ * gone). The three targets are the concrete
+ * {@code TechniqueData.getCalculatedCost(StatsData)} overrides (the
+ * base method is abstract, so it cannot be injected): ki charge, ki
+ * fire, strikes and evasions, and every technique cost line in the
+ * skills, masters and creator screens for free - they all call the
+ * same method. {@code ReviveTechniqueData} is not targeted: it returns
+ * 0.0, there is nothing to discount.
+ *
+ * <p>RETURN injection - the stock computation runs first and we scale
+ * its result (no recursion, no duplicated math), only while the
+ * divisor actually moves and the price is positive. The efficiency
+ * read never throws: no player, no attribute or a non-finite value
+ * answers 1.0.</p>
+ */
+@Mixin(value = {KiAttackData.class, StrikeAttackData.class,
+        EvasionAttackData.class}, remap = false)
+public final class KiCostEfficiencyMixin {
+
+    private KiCostEfficiencyMixin() {
+    }
+
+    /**
+     * Divides the computed price by the payer's ki efficiency.
+     *
+     * @param stats the payer's stats (carries the player)
+     * @param cir the callback - the target returns the cost, so Mixin
+     *     demands the returnable form
+     */
+    @Inject(method = "getCalculatedCost", at = @At("RETURN"),
+            cancellable = true)
+    private void cultivation$discountCost(StatsData stats,
+            CallbackInfoReturnable<Double> cir) {
+        double efficiency = CultivationAttributes.efficiency(stats);
+        double cost = cir.getReturnValue();
+        if (efficiency != 1.0D && cost > 0.0D) {
+            cir.setReturnValue(cost / efficiency);
+        }
+    }
+}
+//?}

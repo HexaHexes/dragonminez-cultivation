@@ -22,16 +22,17 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * <p>The split rules are the plan's: a realm focus advances the
  * dantian's ladder (the yield is grade-progress points, converted to
  * layers at this single write); an aspect grows one stat through the
- * no-cap curve; a group splits evenly across its members; a general
- * focus spreads evenly across <i>that track's</i> aspects - or, on the
- * spirit path, across every alchemy family's research; a research
- * focus banks points into one family until a tier tips over, held
- * below the spirit-realm ceiling; and the form focus polishes the
- * current base and stack forms through DMZ's own
+ * no-cap curve; a general focus spreads evenly across <i>that track's</i>
+ * aspects - or, on the spirit path, across every alchemy family's
+ * research; a research focus banks points into one family until a tier
+ * tips over, held below the spirit-realm ceiling; and the form focus
+ * polishes the current base and stack forms through DMZ's own
  * {@code Character.gainMastery}, so its rate seam, share split and
- * max-mastery cap all apply unchanged. The infusion focus waits on
- * growing equipment (M4) and pays nothing yet. Anything that cannot
- * land logs once and skips (decision 9).</p>
+ * max-mastery cap all apply unchanged. Groups are gone (owner ruling:
+ * the focus re-homes to single aspects) - a stale group id logs once
+ * and pays nothing. The infusion focus waits on growing equipment (M4)
+ * and pays nothing yet. Anything that cannot land logs once and skips
+ * (decision 9).</p>
  */
 public final class FocusWriters {
 
@@ -92,12 +93,15 @@ public final class FocusWriters {
     }
 
     /**
-     * A group splits its yield evenly across its member aspects.
+     * A stale group focus pays nothing (owner ruling: groups are gone,
+     * the catalog answers every id with an empty list) - the log line
+     * documents the removal for a saved pick.
      *
      * @param player the aspect holder
      * @param groupId the group id
      * @param yield the composed yield
-     * @return true when any member was paid
+     * @return false while the catalog keeps answering with an empty
+     *     member list (always, since groups were removed)
      */
     private static boolean group(Player player, String groupId,
                                  double yield) {

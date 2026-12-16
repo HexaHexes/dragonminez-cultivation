@@ -21,6 +21,8 @@
     "meditation.MeditationStatusMixin",
     "techniques.KiAttackDataInvoker",
     "techniques.TechniqueUpgradeCeilingMixin",
+    "stats.FormDrainEfficiencyMixin",
+    "stats.KiCostEfficiencyMixin",
     "creation.CreateTechniqueCreationMixin",
     "purchase.SkillPurchaseMixin",
     "purchase.StatTpBanMixin",
