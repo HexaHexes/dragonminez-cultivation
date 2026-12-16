@@ -1422,5 +1422,83 @@ public final class SmokeGameTests {
                         })));
         FengShuiManager.INSTANCE.apply(rows);
     }
+
+    /**
+     * The training-minigame trickle (cultivation#1's minigame table):
+     * fractional payouts bank until whole stat points accumulate, a
+     * file that parses but fails keeps its last good row, and unknown
+     * or removed sources pay nothing (decision 9).
+     */
+    @GameTest(template = "empty")
+    public static void minigame_trickle_pays(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        StatsData data = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "StatsData missing"));
+        ResourceLocation id = new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "minigame_control");
+        // Loading the mixin targets proves the two training mixins
+        // apply: a bad Coerce/accessor signature fails here loudly
+        // instead of the first live minigame (docs/mixin-rules.md).
+        try {
+            Class.forName(
+                    "com.dragonminez.common.training.MinigameSessionManager",
+                    false, SmokeGameTests.class.getClassLoader());
+            Class.forName("com.dragonminez.common.stats.character.Resources",
+                    false, SmokeGameTests.class.getClassLoader());
+        } catch (ClassNotFoundException exception) {
+            throw new IllegalStateException("DMZ training classes missing",
+                    exception);
+        }
+        int before = data.getStats().getEnergy();
+        try {
+            JsonObject row = new JsonObject();
+            row.addProperty("id", "minigame_control");
+            row.addProperty("stat", "ene");
+            row.addProperty("rate", 0.5D);
+            TrickleManager.INSTANCE.apply(Map.of(id, row));
+
+            // Half a point banks; the whole one grants.
+            TrickleManager.INSTANCE.payMinigame(
+                    player, "minigame_control", 1.0D);
+            if (data.getStats().getEnergy() != before) {
+                throw new IllegalStateException("half a point must bank, not"
+                        + " grant, got "
+                        + (data.getStats().getEnergy() - before));
+            }
+            TrickleManager.INSTANCE.payMinigame(
+                    player, "minigame_control", 1.0D);
+            if (data.getStats().getEnergy() != before + 1) {
+                throw new IllegalStateException("a whole banked point must"
+                        + " grant, got "
+                        + (data.getStats().getEnergy() - before));
+            }
+
+            // A file that parses but fails keeps its last good row.
+            TrickleManager.INSTANCE.apply(
+                    Map.of(id, new JsonPrimitive("broken")));
+            TrickleManager.INSTANCE.payMinigame(
+                    player, "minigame_control", 2.0D);
+            if (data.getStats().getEnergy() != before + 2) {
+                throw new IllegalStateException("a broken file must keep the"
+                        + " last good row paying");
+            }
+
+            // Unknown and removed sources pay nothing.
+            TrickleManager.INSTANCE.payMinigame(
+                    player, "minigame_gravity", 10.0D);
+            TrickleManager.INSTANCE.apply(Map.of());
+            TrickleManager.INSTANCE.payMinigame(
+                    player, "minigame_control", 10.0D);
+            if (data.getStats().getEnergy() != before + 2) {
+                throw new IllegalStateException("unknown or removed sources"
+                        + " must pay nothing");
+            }
+        } finally {
+            TrickleManager.INSTANCE.clear();
+        }
+        helper.succeed();
+    }
 }
 //?}

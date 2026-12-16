@@ -4,6 +4,7 @@ package org.bitwisemadness.dragonminezcultivation.trickle;
 import com.dragonminez.common.events.DMZEvent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.BlockEvent;
 
 /**
@@ -78,6 +79,16 @@ public final class TrickleEvents {
      */
     public static void onQuestCompleted(DMZEvent.QuestCompletedEvent event) {
         TrickleManager.INSTANCE.pay(event.getPlayer(), "quest", 1.0D);
+    }
+
+    /**
+     * Drops a leaver's banked minigame fractions - their partial stat
+     * points never outlive the player who earned them.
+     *
+     * @param event the logout
+     */
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        TrickleManager.INSTANCE.forget(event.getEntity().getUUID());
     }
 }
 //?}

@@ -1,15 +1,22 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.trickle;
 
+import com.dragonminez.common.network.StatsDeltaSync;
+import com.dragonminez.common.stats.StatsCapability;
+import com.dragonminez.common.stats.StatsData;
 import com.google.gson.JsonElement;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
@@ -48,6 +55,28 @@ public final class TrickleManager {
 
     private final Map<String, TrickleRow> rows = new LinkedHashMap<>();
     private final Map<String, MinigameRow> minigames = new LinkedHashMap<>();
+
+    /**
+     * Banked fractions per player and stat: DMZ's stats are integers,
+     * so a sub-1 payout waits here until whole points accumulate
+     * (server thread only, dropped on logout).
+     */
+    private final Map<UUID, Map<String, Double>> minigameBank =
+            new HashMap<>();
+
+    /**
+     * The {@code finish()} run awaiting its grant - the handshake
+     * between the two training mixins (set at the session's HEAD,
+     * dropped when {@code finish} returns, read by the grant's HEAD).
+     * Server thread only.
+     *
+     * @param session the session being finished (type unseen here)
+     * @param player the run's player
+     */
+    public record Pending(Object session, ServerPlayer player) {
+    }
+
+    private Pending pendingFinish;
 
     /**
      * Applies one reload pass: successful rows move to the next table,
@@ -233,10 +262,102 @@ public final class TrickleManager {
         }
     }
 
-    /** Drops all loaded rows (tests only). */
+    /**
+     * Pays one training minigame's row: {@code rate x units x
+     * trickle.rateMultiplier} stat points into the row's DMZ stat.
+     * DMZ's stats are integers, so fractions bank per player and stat
+     * until whole points accumulate; the write runs through DMZ's own
+     * cap guard ({@code getMaxAllowedIncreaseForStat}) and marks the
+     * stat delta dirty so DMZ's periodic sync reaches the client.
+     * Silent when the feature is off or the source has no row.
+     *
+     * @param player the player who finished the run
+     * @param source the minigame row id ({@code minigame_control}, ...)
+     * @param units the reward units this run carried (DMZ's post-boost
+     *     training points, so difficulty and performance scale it)
+     */
+    public void payMinigame(Player player, String source, double units) {
+        if (player == null || source == null || !(units > 0.0D)) {
+            return;
+        }
+        if (!CultivationConfig.enabled() || !CultivationConfig.trickleEnabled()) {
+            return;
+        }
+        MinigameRow row = minigames.get(source);
+        if (row == null) {
+            return;
+        }
+        double points = row.rate() * units
+                * CultivationConfig.trickleRateMultiplier();
+        if (!(points > 0.0D)) {
+            return;
+        }
+        StatsData data = player.getCapability(StatsCapability.INSTANCE)
+                .resolve().orElse(null);
+        if (data == null) {
+            return;
+        }
+        Map<String, Double> bank = minigameBank.computeIfAbsent(
+                player.getUUID(), id -> new HashMap<>());
+        double total = bank.merge(row.stat(), points, Double::sum);
+        int whole = (int) Math.floor(total);
+        if (whole <= 0) {
+            return;
+        }
+        int allowed = data.getMaxAllowedIncreaseForStat(
+                row.stat().toUpperCase(Locale.ROOT), whole);
+        if (allowed <= 0) {
+            return;
+        }
+        bank.put(row.stat(), total - allowed);
+        data.getStats().addStat(row.stat(), allowed);
+        if (player instanceof ServerPlayer serverPlayer) {
+            StatsDeltaSync.markDirty(serverPlayer);
+        }
+    }
+
+    /**
+     * Drops a leaver's banked fractions - partial stat points never
+     * outlive the player who earned them.
+     *
+     * @param playerId the leaving player's id
+     */
+    public void forget(UUID playerId) {
+        minigameBank.remove(playerId);
+    }
+
+    /**
+     * Records the run whose grant is about to run - set at
+     * {@code finish}'s HEAD so the grant's HEAD knows a finished run
+     * is being paid (mixin handshake, server thread only).
+     *
+     * @param session the session being finished (type unseen here)
+     * @param player the run's player
+     */
+    public void beginFinish(Object session, ServerPlayer player) {
+        pendingFinish = new Pending(session, player);
+    }
+
+    /**
+     * Drops the pending run when {@code finish} returns, so an
+     * unrelated later grant never pays a finished run.
+     */
+    public void endFinish() {
+        pendingFinish = null;
+    }
+
+    /**
+     * @return the run awaiting its grant, or null when none is
+     */
+    public Pending pendingFinish() {
+        return pendingFinish;
+    }
+
+    /** Drops all loaded rows and banks (tests only). */
     public void clear() {
         rows.clear();
         minigames.clear();
+        minigameBank.clear();
     }
 }
 //?}
