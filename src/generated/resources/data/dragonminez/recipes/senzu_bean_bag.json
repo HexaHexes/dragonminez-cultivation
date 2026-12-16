@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "conditions": [
+    {
+      "type": "forge:false"
+    }
+  ],
+  "ingredients": [],
+  "result": {
+    "item": "minecraft:air"
+  }
+}
