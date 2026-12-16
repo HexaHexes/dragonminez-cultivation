@@ -21,6 +21,12 @@ public final class SpiritRoll {
     /** Highest grade a roll may hand out: grade N mirrors stage N. */
     public static final int MAX_GRADE = 9;
 
+    /** Energy stored per grade on the placeholder ladder (issue #2). */
+    public static final float AMOUNT_PER_GRADE = 100.0F;
+
+    /** The placeholder ladder's top amount: a grade-9 carrier's energy. */
+    public static final float MAX_ENERGY_AMOUNT = AMOUNT_PER_GRADE * MAX_GRADE;
+
     private static final Random RANDOM = new Random();
 
     private SpiritRoll() {
@@ -76,7 +82,8 @@ public final class SpiritRoll {
     }
 
     private static Roll derive(int grade, String bloodlineClass) {
-        return new Roll(grade, bloodlineClass, grade, 100.0F * grade,
+        return new Roll(grade, bloodlineClass, grade,
+                AMOUNT_PER_GRADE * grade,
                 0.2F * (BLOODLINE_CLASSES.indexOf(bloodlineClass) + 1));
     }
 
