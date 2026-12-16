@@ -1,0 +1,39 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "dragonminez_cultivation:item/beast_core_mortal_base",
+    "layer1": "dragonminez_cultivation:item/beast_core_mortal_overlay"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "dragonminez_cultivation:bloodline": 0
+      },
+      "model": "dragonminez_cultivation:item/beast_core_mortal"
+    },
+    {
+      "predicate": {
+        "dragonminez_cultivation:bloodline": 1
+      },
+      "model": "dragonminez_cultivation:item/beast_core_spirit"
+    },
+    {
+      "predicate": {
+        "dragonminez_cultivation:bloodline": 2
+      },
+      "model": "dragonminez_cultivation:item/beast_core_demon"
+    },
+    {
+      "predicate": {
+        "dragonminez_cultivation:bloodline": 3
+      },
+      "model": "dragonminez_cultivation:item/beast_core_holy"
+    },
+    {
+      "predicate": {
+        "dragonminez_cultivation:bloodline": 4
+      },
+      "model": "dragonminez_cultivation:item/beast_core_divine"
+    }
+  ]
+}
