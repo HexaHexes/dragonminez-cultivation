@@ -41,9 +41,12 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.util.Map;
 import java.util.Optional;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.BundleItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -1723,6 +1726,41 @@ public final class SmokeGameTests {
             }
         } finally {
             TrickleManager.INSTANCE.clear();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The alchemy slice's registry contract: the eight items resolve
+     * under our namespace at their pinned stack sizes (64 pills/oils, 1
+     * bundle pouch), pouches are BundleItem subclasses (canon A3.3),
+     * and the Cultivation creative tab is registered.
+     */
+    @GameTest(template = "empty")
+    public static void alchemy_items_register(GameTestHelper helper) {
+        for (String id : new String[] {
+                "pill_body", "pill_ki", "pill_spirit", "oil_ki", "oil_demonic"}) {
+            Item item = ForgeRegistries.ITEMS.getValue(
+                    new ResourceLocation(DragonMineZCultivation.MOD_ID, id));
+            if (item == null || item.getMaxStackSize() != 64) {
+                throw new IllegalStateException(id
+                        + " must register as a 64-stack, got " + item);
+            }
+        }
+        for (String id : new String[] {
+                "pouch_pill", "pouch_materials", "pouch_gem"}) {
+            Item item = ForgeRegistries.ITEMS.getValue(
+                    new ResourceLocation(DragonMineZCultivation.MOD_ID, id));
+            if (item == null || !(item instanceof BundleItem)
+                    || item.getMaxStackSize() != 1) {
+                throw new IllegalStateException(id
+                        + " must register as a 1-stack BundleItem, got " + item);
+            }
+        }
+        if (!BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "cultivation"))) {
+            throw new IllegalStateException(
+                    "the Cultivation creative tab must be registered");
         }
         helper.succeed();
     }

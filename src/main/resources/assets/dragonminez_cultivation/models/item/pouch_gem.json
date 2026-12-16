@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "dragonminez_cultivation:item/pouch_gem_base",
+    "layer1": "dragonminez_cultivation:item/pouch_gem_overlay"
+  }
+}

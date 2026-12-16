@@ -73,5 +73,14 @@
   "message.dragonminez_cultivation.creation.no_cultivation": "Your %1$s is not deep enough to pay this technique's creation cost.",
   "message.dragonminez_cultivation.creation.no_resource": "You lack the %1$s to create this technique.",
   "message.dragonminez_cultivation.creation.price_line": "Creating this technique costs %1$s %2$s progress and %3$s %4$s.",
-  "gui.dragonminez_cultivation.realm_ladder.line": "%1$s: %2$s (%3$s/%4$s)"
+  "gui.dragonminez_cultivation.realm_ladder.line": "%1$s: %2$s (%3$s/%4$s)",
+  "item.dragonminez_cultivation.pill_body": "Body Tempering Pill",
+  "item.dragonminez_cultivation.pill_ki": "Ki-Condensing Pill",
+  "item.dragonminez_cultivation.pill_spirit": "Spirit Pill",
+  "item.dragonminez_cultivation.oil_ki": "Ki-Nourishing Oil",
+  "item.dragonminez_cultivation.oil_demonic": "Demonic-Nourishing Oil",
+  "item.dragonminez_cultivation.pouch_pill": "Pill Pouch",
+  "item.dragonminez_cultivation.pouch_materials": "Materials Pouch",
+  "item.dragonminez_cultivation.pouch_gem": "Gem Pouch",
+  "itemGroup.dragonminez_cultivation.cultivation": "Cultivation"
 }

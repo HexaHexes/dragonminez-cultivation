@@ -29,6 +29,7 @@ import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.teaching.TeachingReload;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderReload;
+import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleEvents;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleReload;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleTravel;
@@ -69,6 +70,7 @@ public final class DragonMineZCultivation {
         CultivationConfig.register();
         CultivationAttributes.register(
                 FMLJavaModLoadingContext.get().getModEventBus());
+        Items.register(FMLJavaModLoadingContext.get().getModEventBus());
         CultivationNetwork.register();
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(CultivationData::onRegisterCapabilities);
