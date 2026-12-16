@@ -19,6 +19,7 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.util.FormattedCharSequence;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyFamily;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyManager;
+import org.bitwisemadness.dragonminezcultivation.alchemy.DeGatedFamilies;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
@@ -321,8 +322,9 @@ public final class CultivationScreen extends MenuFrame {
      * The right plate: the alchemy families and the research tier each
      * has unlocked - the pane the owner dedicated to alchemy (the
      * meditation pane moved here). Hovering a family reports its
-     * research state, the spirit-realm ceiling and what the family
-     * covers.
+     * research state, the spirit-realm ceiling (gated families only -
+     * the ruling's de-gated three read as fully unlocked) and what the
+     * family covers.
      *
      * @param graphics the frame
      * @param box the right plate
@@ -352,8 +354,13 @@ public final class CultivationScreen extends MenuFrame {
         float y = box.y() + 22 * k;
         float pitch = Math.max(24.0F, FrameRules.pitch(24, box));
         for (AlchemyFamily family : families) {
-            int unlocked = Math.min(data.researchTier(family.id()),
-                    family.tiers().size());
+            // The ruling's de-gated families carry no spirit gate, so
+            // their ladder reads as fully unlocked whatever the save
+            // holds (research unlocks nothing else today - M4).
+            int unlocked = DeGatedFamilies.contains(family.id())
+                    ? family.tiers().size()
+                    : Math.min(data.researchTier(family.id()),
+                            family.tiers().size());
             Component label = MenuPaint.tr(
                     "gui.dragonminez_cultivation.alchemy." + family.id());
             FormattedCharSequence fitted = MenuPaint.fit(minecraft.font,
@@ -471,7 +478,7 @@ public final class CultivationScreen extends MenuFrame {
 
     /**
      * The alchemy hover's lines: research state, the spirit-realm
-     * ceiling and the family's flavour.
+     * ceiling (gated families only) and the family's flavour.
      *
      * @param family the alchemy family
      * @param unlocked the unlocked tier count
@@ -490,7 +497,9 @@ public final class CultivationScreen extends MenuFrame {
                     "gui.dragonminez_cultivation.tooltip.alchemy.progress",
                     unlocked, family.tiers().size()));
         }
-        String ceiling = spiritRealmName(minecraft);
+        // The ruling's de-gated families never report a spirit ceiling.
+        String ceiling = DeGatedFamilies.contains(family.id())
+                ? null : spiritRealmName(minecraft);
         if (ceiling != null) {
             lines.add(MenuPaint.tr(
                     "gui.dragonminez_cultivation.tooltip.alchemy.ceiling",

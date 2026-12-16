@@ -1002,7 +1002,9 @@ public final class SmokeGameTests {
      * pane directive): five families load from the datapack in pane
      * order with five-tier ladders, the research state round-trips
      * through NBT, and the focus picker validates against the loaded
-     * families.
+     * families - minus the ruling's de-gated research picks (potions,
+     * charms, improvements), which leave the picker while the families
+     * themselves stay.
      */
     @GameTest(template = "empty")
     public static void alchemy_families_load(GameTestHelper helper) {
@@ -1036,11 +1038,16 @@ public final class SmokeGameTests {
                     + restored.researchTier("charms") + ")");
         }
         if (!FocusOptions.known("research:pills")
+                || !FocusOptions.known("research:growing")
                 || !FocusOptions.known("realm:spiritual")
                 || !FocusOptions.known("aspect:" + AspectCatalog.KI_PURITY)
-                || FocusOptions.known("research:not_a_family")) {
+                || FocusOptions.known("research:not_a_family")
+                || FocusOptions.known("research:potions")
+                || FocusOptions.known("research:charms")
+                || FocusOptions.known("research:improvements")) {
             throw new IllegalStateException("the focus picker must validate against"
-                    + " the loaded families and the plan's option lists");
+                    + " the loaded families and the plan's option lists, minus the"
+                    + " ruling's de-gated research picks");
         }
         // The picker's shape (owner rulings): no groups, no
         // everything, the held item under spirit alone, and the realm
@@ -1068,6 +1075,28 @@ public final class SmokeGameTests {
         if (!heldItem) {
             throw new IllegalStateException("the held item must live under the"
                     + " spiritual menu alone");
+        }
+        // The ruling: potions, charms and improvements leave the
+        // spiritual picker; pills and growing keep their research
+        // options, and the families themselves all still load.
+        List<String> spiritualIds = spiritual.stream()
+                .map(FocusOptions.Option::id).toList();
+        if (!spiritualIds.contains("research:pills")
+                || !spiritualIds.contains("research:growing")
+                || spiritualIds.contains("research:potions")
+                || spiritualIds.contains("research:charms")
+                || spiritualIds.contains("research:improvements")) {
+            throw new IllegalStateException("the spiritual picker must offer only"
+                    + " the gated families' research options, got " + spiritualIds);
+        }
+        // A saved de-gated research id still labels as its family
+        // (the family exists), never a missing translation key.
+        Component staleResearch = FocusOptions.labelFor("research:potions");
+        if (!(staleResearch.getContents() instanceof TranslatableContents potions)
+                || !"gui.dragonminez_cultivation.alchemy.potions"
+                        .equals(potions.getKey())) {
+            throw new IllegalStateException("a saved de-gated research id must"
+                    + " fall back to its family label, got " + staleResearch);
         }
         // The sit popup states the focus the way the picker names it.
         Component realmLabel = FocusOptions.labelFor("realm:physical");
@@ -1099,7 +1128,9 @@ public final class SmokeGameTests {
      * attribute base stays put (realm/grade multipliers replaced the
      * flat feeding), ki Purity grows its cost-divisor modifier, a
      * stale group focus refuses (groups are gone), research banks a
-     * tier and stops at the spirit ceiling, general spreads across
+     * tier and stops at the spirit ceiling, the ruling's de-gated
+     * families refuse a stale research focus and every share of the
+     * spiritual spread, general spreads across
      * the track, an unfilled form focus refuses, and a realm focus
      * moves the ladder at points-to-layers scale.
      */
@@ -1226,6 +1257,32 @@ public final class SmokeGameTests {
                 MeditationYield.parseFocus("research:pills"), 10.0D)) {
             throw new IllegalStateException(
                     "the spirit ceiling must hold the second payout");
+        }
+
+        // The ruling's de-gated families refuse a stale research
+        // payout: log-and-skip, banking nothing (never the wrong track).
+        if (FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("research:potions"), 10.0D)) {
+            throw new IllegalStateException(
+                    "a de-gated family's research focus must refuse to pay");
+        }
+        if (data.researchTier("potions") != 0
+                || data.researchProgress("potions") != 0.0D) {
+            throw new IllegalStateException("a refused de-gated payout must"
+                    + " bank nothing, got tier " + data.researchTier("potions")
+                    + " progress " + data.researchProgress("potions"));
+        }
+
+        // The spiritual spread still pays the gated families, but a
+        // de-gated family never receives a share of it.
+        if (!FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("general:spiritual"), 10.0D)) {
+            throw new IllegalStateException("the spiritual spread must still"
+                    + " pay the gated families");
+        }
+        if (data.researchTier("potions") != 0) {
+            throw new IllegalStateException("the spiritual spread must not"
+                    + " feed a de-gated family");
         }
 
         // General spreads across the track: the str bonus grows.
