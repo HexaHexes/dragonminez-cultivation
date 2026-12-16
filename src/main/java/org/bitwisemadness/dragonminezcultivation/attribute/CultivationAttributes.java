@@ -16,9 +16,10 @@ import net.minecraftforge.registries.RegistryObject;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 
 /**
- * Cultivation's own attribute: the unified <b>ki efficiency</b> sub-stat
- * (owner ruling - density and purity are gone; efficiency is "costs
- * less", which no DMZ main stat does).
+ * Cultivation's own attribute: the unified <b>ki Purity</b> sub-stat
+ * (the paused rename folded into the stat-feeding rework - the
+ * xianxia name is Ki Purity, its job is discounting ki prices, which
+ * no DMZ main stat does).
  *
  * <p>It is a divisor on every ki price: 1.0 is neutral, anything above
  * discounts. The base ships at 1.0 (can only ever discount) and focus
@@ -33,9 +34,9 @@ public final class CultivationAttributes {
             DeferredRegister.create(ForgeRegistries.ATTRIBUTES,
                     DragonMineZCultivation.MOD_ID);
 
-    /** Ki efficiency - divisor on every ki price, 1.0 neutral. */
-    public static final RegistryObject<Attribute> KI_EFFICIENCY =
-            register("ki_efficiency", 1.0D, 1.0D, 10.0D);
+    /** Ki Purity - divisor on every ki price, 1.0 neutral. */
+    public static final RegistryObject<Attribute> KI_PURITY =
+            register("ki_purity", 1.0D, 1.0D, 10.0D);
 
     private CultivationAttributes() {
     }
@@ -53,15 +54,15 @@ public final class CultivationAttributes {
     }
 
     /**
-     * The efficiency both cost mixins divide by: the holder's live
-     * ki efficiency, or 1.0 when the holder has no usable one (no
-     * player, no attribute, a non-finite or non-positive value) - the
-     * neutral divisor, so stock costs stand.
+     * The divisor both cost mixins divide by: the holder's live ki
+     * Purity, or 1.0 when the holder has no usable one (no player, no
+     * attribute, a non-finite or non-positive value) - the neutral
+     * divisor, so stock costs stand.
      *
      * @param data the payer's stats (null reads as stock)
      * @return the divisor to discount the raw price by
      */
-    public static double efficiency(StatsData data) {
+    public static double costDivisor(StatsData data) {
         Player player = data == null ? null : data.getPlayer();
         if (player == null) {
             return 1.0D;
@@ -70,7 +71,7 @@ public final class CultivationAttributes {
         // attribute must discount nothing instead of throwing.
         Attribute attribute = ForgeRegistries.ATTRIBUTES.getValue(
                 new ResourceLocation(DragonMineZCultivation.MOD_ID,
-                        "ki_efficiency"));
+                        "ki_purity"));
         AttributeInstance instance = attribute == null
                 ? null : player.getAttribute(attribute);
         if (instance == null) {
@@ -82,7 +83,7 @@ public final class CultivationAttributes {
 
     private static void onEntityAttributeModification(
             EntityAttributeModificationEvent event) {
-        event.add(EntityType.PLAYER, KI_EFFICIENCY.get());
+        event.add(EntityType.PLAYER, KI_PURITY.get());
     }
 
     private static RegistryObject<Attribute> register(String name,

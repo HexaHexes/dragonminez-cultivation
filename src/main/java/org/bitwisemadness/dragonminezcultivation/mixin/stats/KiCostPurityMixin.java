@@ -12,9 +12,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Ki efficiency discounts every technique's ki price (owner ruling:
- * the unified ki sub-stat is "costs less" - density and purity are
- * gone). The three targets are the concrete
+ * Ki Purity discounts every technique's ki price (owner ruling: the
+ * xianxia name is Ki Purity, the job is discounting ki prices - a
+ * 1.0 neutral divisor, minimum 1.0; density and purity are gone).
+ * The three targets are the concrete
  * {@code TechniqueData.getCalculatedCost(StatsData)} overrides (the
  * base method is abstract, so it cannot be injected): ki charge, ki
  * fire, strikes and evasions, and every technique cost line in the
@@ -24,19 +25,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *
  * <p>RETURN injection - the stock computation runs first and we scale
  * its result (no recursion, no duplicated math), only while the
- * divisor actually moves and the price is positive. The efficiency
- * read never throws: no player, no attribute or a non-finite value
- * answers 1.0.</p>
+ * divisor actually moves and the price is positive. The divisor read
+ * never throws: no player, no attribute or a non-finite value answers
+ * 1.0.</p>
  */
 @Mixin(value = {KiAttackData.class, StrikeAttackData.class,
         EvasionAttackData.class}, remap = false)
-public final class KiCostEfficiencyMixin {
+public final class KiCostPurityMixin {
 
-    private KiCostEfficiencyMixin() {
+    private KiCostPurityMixin() {
     }
 
     /**
-     * Divides the computed price by the payer's ki efficiency.
+     * Divides the computed price by the payer's ki Purity.
      *
      * @param stats the payer's stats (carries the player)
      * @param cir the callback - the target returns the cost, so Mixin
@@ -46,10 +47,10 @@ public final class KiCostEfficiencyMixin {
             cancellable = true)
     private void cultivation$discountCost(StatsData stats,
             CallbackInfoReturnable<Double> cir) {
-        double efficiency = CultivationAttributes.efficiency(stats);
+        double divisor = CultivationAttributes.costDivisor(stats);
         double cost = cir.getReturnValue();
-        if (efficiency != 1.0D && cost > 0.0D) {
-            cir.setReturnValue(cost / efficiency);
+        if (divisor != 1.0D && cost > 0.0D) {
+            cir.setReturnValue(cost / divisor);
         }
     }
 }

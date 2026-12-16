@@ -19,6 +19,7 @@ import org.bitwisemadness.dragonminezcultivation.datagen.ProgressionProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RealmLadderProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.TrickleProvider;
 import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiReload;
+import org.bitwisemadness.dragonminezcultivation.focus.FocusReconcile;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionReload;
 import org.bitwisemadness.dragonminezcultivation.progression.SkillUsageHandler;
 import org.bitwisemadness.dragonminezcultivation.creation.CreationReload;
@@ -100,6 +101,7 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(CreationReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(PricesSyncS2C::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(CultivationSyncS2C::onPlayerLoggedIn);
+        MinecraftForge.EVENT_BUS.addListener(FocusReconcile::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(CultivationSyncS2C::onPlayerTick);
         LOGGER.info("DragonMine Z: Cultivation initialized");
     }
