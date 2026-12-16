@@ -12,8 +12,9 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 /**
  * The one species constant every spirit registry and command builds from:
  * the DMZ plant each spirit variant mirrors, keyed by its block id for the
- * {@code herb convert} lookup. Crops and flowers only - the list changes on
- * the owner's word.
+ * {@code herb convert} lookup. The owner's herb scope: eight crops, the
+ * three senzu beans and their seed items - the list changes on the
+ * owner's word.
  */
 public final class SpiritSpecies {
 
@@ -33,24 +34,18 @@ public final class SpiritSpecies {
             crop("senzu_blue"),
             crop("senzu_red"),
             crop("senzu_yellow"),
-            flower("amaryllis_flower"),
-            flower("marigold_flower"),
-            flower("catharanthus_roseus_flower"),
-            flower("chrysanthemum_flower"),
-            flower("trillium_flower"),
-            flower("namek_fern"),
-            flower("lotus_flower"),
-            flower("makai_bush"),
-            flower("makai_shrub"),
-            flower("sacred_amaryllis_flower"),
-            flower("sacred_catharanthus_roseus_flower"),
-            flower("sacred_chrysanthemum_flower"),
-            flower("sacred_marigold_flower"),
-            flower("sacred_trillium_flower"),
-            flower("sacred_fern"));
+            seed("senzu_bean_seeds_blue", "senzu_blue"),
+            seed("senzu_bean_seeds_red", "senzu_red"),
+            seed("senzu_bean_seeds_yellow", "senzu_yellow"));
 
     /** The species ids, ready for command suggestions. */
     public static final List<String> IDS = ALL.stream().map(Entry::id).toList();
+
+    /** The ids that have a spirit block, for the {@code herb place} argument. */
+    public static final List<String> BLOCK_IDS = ALL.stream()
+            .filter(Entry::blockForm)
+            .map(Entry::id)
+            .toList();
 
     private static final Map<ResourceLocation, Entry> BY_SOURCE_BLOCK =
             new LinkedHashMap<>();
@@ -58,7 +53,9 @@ public final class SpiritSpecies {
 
     static {
         for (Entry entry : ALL) {
-            BY_SOURCE_BLOCK.put(entry.sourceBlock(), entry);
+            if (entry.blockForm()) {
+                BY_SOURCE_BLOCK.put(entry.sourceBlock(), entry);
+            }
         }
     }
 
@@ -114,20 +111,22 @@ public final class SpiritSpecies {
     }
 
     private static Entry crop(String id) {
-        return new Entry(id, new ResourceLocation("dragonminez", id + "_crop"));
+        return new Entry(id, new ResourceLocation("dragonminez", id + "_crop"), true);
     }
 
-    private static Entry flower(String id) {
-        return new Entry(id, new ResourceLocation("dragonminez", id));
+    private static Entry seed(String id, String cropId) {
+        return new Entry(id, new ResourceLocation("dragonminez", cropId + "_crop"), false);
     }
 
     /**
-     * One species: its spirit id and the DMZ plant it mirrors.
+     * One species: its spirit id, the DMZ plant it mirrors, and whether a
+     * spirit block form exists - the senzu seeds are items only.
      *
      * @param id the species id
      * @param sourceBlock the DMZ plant block id
+     * @param blockForm true when a spirit block registers for the species
      */
-    public record Entry(String id, ResourceLocation sourceBlock) {
+    public record Entry(String id, ResourceLocation sourceBlock, boolean blockForm) {
     }
 }
 //?}
