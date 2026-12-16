@@ -111,7 +111,7 @@ public abstract class CreateTechniqueCreationMixin {
         // Both affordances before either payment.
         if (cultivation.layerProgress(cost.track()) < cost.progress()) {
             deny(buyer, "message.dragonminez_cultivation.creation.no_cultivation",
-                    cost.track().id());
+                    Component.translatable(cost.track().labelKey()));
             return false;
         }
         String resource = cost.resource().toLowerCase(Locale.ROOT);

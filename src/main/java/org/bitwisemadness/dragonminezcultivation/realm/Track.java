@@ -30,6 +30,29 @@ public enum Track {
     }
 
     /**
+     * The lang key of this track's display name - the one source for
+     * "Body Path" / "Ki Path" / "Spirit Path" (owner rename ruling:
+     * the display names carry no "cultivation" suffix; the datapack
+     * ids stay {@code physical}/{@code energy}/{@code spiritual}).
+     *
+     * @return the translation key of this track's label
+     */
+    public String labelKey() {
+        return labelKey(id);
+    }
+
+    /**
+     * The lang key of a track label by raw id (for cached rows that
+     * carry the id as a string).
+     *
+     * @param id the track id ({@code physical}, ...)
+     * @return the translation key of that track's label
+     */
+    public static String labelKey(String id) {
+        return "gui.dragonminez_cultivation.focus.track." + id;
+    }
+
+    /**
      * Resolves a datapack track id.
      *
      * @param id the id from a ladder file name

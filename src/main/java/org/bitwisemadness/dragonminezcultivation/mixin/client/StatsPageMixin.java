@@ -70,10 +70,15 @@ public final class StatsPageMixin {
     }
 
     /**
-     * Drops the hover tooltip of the removed cost line: the second
-     * hover rect in {@code leftPlate} is the cost row's - with the
-     * line gone, hovering it must stay silent (the affordable row
-     * below keeps its own tooltip-free text).
+     * Drops the hover tooltip of the removed cost line: the fourth
+     * hover rect in {@code leftPlate} is the cost row's (jar-verified
+     * against dmzsparking-1.5.1: ordinal 0 = TPS, 1 = form/mastery,
+     * 2 = the stat rows, 3 = cost - the previous build redirected
+     * ordinal 1, which silenced the still-visible mastery row's
+     * tooltip instead and left the invisible cost line's TPC tooltip
+     * alive; re-verify the ordinals on any Sparking update). With the
+     * line gone, hovering its rect must stay silent (the affordable
+     * row below keeps its own tooltip-free text).
      *
      * @param page the stats page
      * @param mouseX the mouse x
@@ -84,7 +89,7 @@ public final class StatsPageMixin {
      * @param h the rect height
      * @return false - never hover the removed line
      */
-    @Redirect(method = "leftPlate", at = @At(value = "INVOKE", ordinal = 1,
+    @Redirect(method = "leftPlate", at = @At(value = "INVOKE", ordinal = 3,
             target = "Lcom/yami/dmzsparking/client/menu/frame/StatsPage;over(IIFFFF)Z"))
     private boolean cultivation$noCostHover(StatsPage page, int mouseX,
                                             int mouseY, float x, float y,
