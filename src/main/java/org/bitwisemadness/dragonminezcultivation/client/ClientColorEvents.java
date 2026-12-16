@@ -6,8 +6,10 @@ import net.minecraftforge.client.event.RegisterColorHandlersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
 import org.bitwisemadness.dragonminezcultivation.client.color.AlchemyTintHelper;
 import org.bitwisemadness.dragonminezcultivation.client.color.BeastCoreTintHelper;
+import org.bitwisemadness.dragonminezcultivation.item.PouchKind;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 
 /**
@@ -15,7 +17,9 @@ import org.bitwisemadness.dragonminezcultivation.registry.Items;
  * pills share {@code getPillTint}, each oil tints by its demonic flag,
  * and the pouch trio shares {@code getPouchTint}. Items are referenced
  * through the {@link Items} suppliers; no incense entry (A7 dropped
- * it).
+ * it). The gem pouch registers only while Apotheosis is loaded (A9.1),
+ * so its tint registers behind the same guard - otherwise the
+ * unregistered {@code RegistryObject} would throw here.
  */
 @Mod.EventBusSubscriber(modid = DragonMineZCultivation.MOD_ID,
         bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
@@ -46,8 +50,7 @@ public final class ClientColorEvents {
         event.register(
             AlchemyTintHelper::getPouchTint,
             Items.POUCH_PILL.get(),
-            Items.POUCH_MATERIALS.get(),
-            Items.POUCH_GEM.get()
+            Items.POUCH_MATERIALS.get()
         );
 
         // Beast core (beast-core-art slice): layer0 takes the core-rank
@@ -58,6 +61,10 @@ public final class ClientColorEvents {
                 stack, tintIndex, BeastCoreTintHelper.bloodlineFromNbt(stack)),
             Items.BEAST_CORE.get()
         );
+
+        if (PouchKind.registers(PouchKind.GEM, LoaderAccess::isLoaded)) {
+            event.register(AlchemyTintHelper::getPouchTint, Items.POUCH_GEM.get());
+        }
     }
 }
 //?}

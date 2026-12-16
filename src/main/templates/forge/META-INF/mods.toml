@@ -58,3 +58,15 @@ mandatory = false
 versionRange = "*"
 ordering = "AFTER"
 side = "BOTH"
+
+# Optional integration: Apotheosis supplies the gem pouch's items (canon
+# A9.1 - the pouch registers only while Apotheosis is loaded, and the
+# tint guard repeats the check). Forge 1.20.1 spells "optional" as
+# mandatory = false; AFTER orders it ahead of us so the conditional
+# registration sees it. Floor = the 1.20.1 line (spec FLAG 4.10).
+[[dependencies.${mod_id}]]
+modId = "apotheosis"
+mandatory = false
+versionRange = "[7.0.0,)"
+ordering = "AFTER"
+side = "BOTH"
