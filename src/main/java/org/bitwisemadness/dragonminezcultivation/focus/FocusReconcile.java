@@ -56,11 +56,9 @@ public final class FocusReconcile {
             return;
         }
         BonusStats bonuses = stats.getBonusStats();
-        for (String aspectId : AspectCatalog.IDS) {
-            if (!AspectCatalog.KI_PURITY.equals(aspectId)) {
-                bonuses.removeAllBonuses(AspectCatalog.bonusName(aspectId));
-            }
-        }
+        // One shared name spans every bucket: a single clear removes
+        // all six (and the RES split's DEF/STM copies) at once.
+        bonuses.removeAllBonuses(AspectCatalog.BONUS_NAME);
         for (Map.Entry<String, Double> gain : data.focusGains().entrySet()) {
             if (gain.getValue() > 0.0D) {
                 AspectCatalog.payBonus(bonuses, gain.getKey(),

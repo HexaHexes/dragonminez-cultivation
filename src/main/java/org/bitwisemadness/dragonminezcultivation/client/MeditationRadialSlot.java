@@ -142,8 +142,7 @@ public final class MeditationRadialSlot
         private final int tint;
 
         private TrackNode(Track track) {
-            super(MenuPaint.tr("gui.dragonminez_cultivation.focus.track."
-                    + track.id()), icon("godforms"));
+            super(MenuPaint.tr(track.labelKey()), icon("godforms"));
             this.track = track;
             this.tint = switch (track) {
                 case PHYSICAL -> 0xFFFF8A7A;

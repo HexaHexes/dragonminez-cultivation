@@ -110,11 +110,11 @@ class MeditationYieldTest {
 
     @Test
     void focusLabelFormatsEveryKind() {
-        assertEquals("Energy", MeditationYield.focusLabel("realm"),
+        assertEquals("Ki Path", MeditationYield.focusLabel("realm"),
                 "the default sit labels its dantian");
-        assertEquals("Physical", MeditationYield.focusLabel("realm:physical"),
+        assertEquals("Body Path", MeditationYield.focusLabel("realm:physical"),
                 "a named dantian capitalizes");
-        assertEquals("Spiritual", MeditationYield.focusLabel("realm:spiritual"));
+        assertEquals("Spirit Path", MeditationYield.focusLabel("realm:spiritual"));
         assertEquals("hp", MeditationYield.focusLabel("aspect:hp"),
                 "an aspect shows its raw target");
         assertEquals("hp_regen", MeditationYield.focusLabel("group:hp_regen"));

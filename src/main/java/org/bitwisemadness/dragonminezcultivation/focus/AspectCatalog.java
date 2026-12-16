@@ -38,8 +38,10 @@ import org.bitwisemadness.dragonminezcultivation.util.NoCapCurve;
  * attribute bases (owner ruling: realm/grade multipliers replace the
  * flat feeding): each landed pay upserts one entry through DMZ's
  * universal {@code addBonusSplit} writer - it routes RES to DEF+STM
- * and passes every other stat through - named {@link #bonusName} and
- * valued at the aspect's accumulated ledger total, so a re-pay and a
+ * and passes every other stat through - named {@link #BONUS_NAME}
+ * for every stat (owner ruling: the entry shows inside its own
+ * stat's tooltip, so the name carries no stat) and valued at the
+ * aspect's accumulated ledger total, so a re-pay and a
  * reconcile land on the same number. ki Purity's write stays an
  * attribute modifier: it is a cost divisor, not stat feeding. An
  * unknown or unregistered id logs once and pays nothing (decision
@@ -118,20 +120,15 @@ public final class AspectCatalog {
     }
 
     /**
-     * The BonusStats entry name for one aspect: {@code Cultivation_}
-     * plus the stat's display spelling, so the stats page renders
-     * {@code Cultivation STR: +123} (BonusNameFormatter turns the
-     * underscore into a space) and the strike-power entry reads
-     * {@code Cultivation SPD} exactly when dragonminez-overhaul
-     * renames that stat.
-     *
-     * @param aspectId the aspect id
-     * @return the stored bonus name
+     * The BonusStats entry name for every cultivation payout (owner
+     * ruling: the entry renders inside its own stat's tooltip, so
+     * the name needs no stat suffix - {@code Cultivation: +0.34}
+     * reads right wherever it lands). Each stat keeps its own
+     * bucket, so the shared name never collides across stats, and
+     * the RES split writes the same name into DEF and STM (shown
+     * once by the row's name dedupe).
      */
-    public static String bonusName(String aspectId) {
-        return "Cultivation_" + FocusOptions.statLabel(aspectId)
-                .toUpperCase(Locale.ROOT);
-    }
+    public static final String BONUS_NAME = "Cultivation";
 
     /**
      * Upserts one main-stat aspect's bonus entry through DMZ's
@@ -153,7 +150,7 @@ public final class AspectCatalog {
         switch (aspectId) {
             case "str", "skp", "res", "vit", "pwr", "ene" ->
                 bonuses.addBonusSplit(aspectId.toUpperCase(Locale.ROOT),
-                        bonusName(aspectId), "+", total, true);
+                        BONUS_NAME, "+", total, true);
             default -> {
                 // ki Purity pays its modifier, never a bonus entry.
             }

@@ -6,6 +6,7 @@ import com.dragonminez.client.gui.character.TechniqueDraft;
 import java.util.List;
 import net.minecraft.network.chat.Component;
 import org.bitwisemadness.dragonminezcultivation.client.PriceCache;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -36,7 +37,8 @@ public final class CreatorLockTooltipMixin {
         }
         lines.add(Component.translatable(
                 "message.dragonminez_cultivation.creation.price_line",
-                num(price.progress()), price.track(),
+                num(price.progress()),
+                Component.translatable(Track.labelKey(price.track())),
                 num(price.amount()), price.resource()));
         return true;
     }

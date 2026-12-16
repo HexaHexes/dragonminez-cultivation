@@ -895,8 +895,8 @@ public final class SmokeGameTests {
         if (strLedger <= 0.0D || pwrLedger <= 0.0D) {
             throw new IllegalStateException("both payouts must be ledgered");
         }
-        if (bonus(bonuses, "STR", AspectCatalog.bonusName("str")) == null
-                || bonus(bonuses, "PWR", AspectCatalog.bonusName("pwr")) == null) {
+        if (bonus(bonuses, "STR", AspectCatalog.BONUS_NAME) == null
+                || bonus(bonuses, "PWR", AspectCatalog.BONUS_NAME) == null) {
             throw new IllegalStateException("both payouts must sit in BonusStats"
                     + " before the reset");
         }
@@ -910,15 +910,15 @@ public final class SmokeGameTests {
         }
 
         FocusReconcile.reconcile(player, data);
-        StatBonus str = bonus(bonuses, "STR", AspectCatalog.bonusName("str"));
-        StatBonus pwr = bonus(bonuses, "PWR", AspectCatalog.bonusName("pwr"));
+        StatBonus str = bonus(bonuses, "STR", AspectCatalog.BONUS_NAME);
+        StatBonus pwr = bonus(bonuses, "PWR", AspectCatalog.BONUS_NAME);
         if (str == null || pwr == null
                 || Math.abs(str.value - strLedger) > 1.0E-9D
                 || Math.abs(pwr.value - pwrLedger) > 1.0E-9D) {
             throw new IllegalStateException("the reconcile must restore every"
                     + " entry at its ledger total, got " + str + " / " + pwr);
         }
-        if (bonus(bonuses, "VIT", AspectCatalog.bonusName("vit")) != null) {
+        if (bonus(bonuses, "VIT", AspectCatalog.BONUS_NAME) != null) {
             throw new IllegalStateException("an aspect with no ledger entry"
                     + " must gain no bonus entry");
         }
@@ -1130,12 +1130,12 @@ public final class SmokeGameTests {
                     + " its base any more");
         }
         StatBonus strBonus = bonus(bonuses, "STR",
-                AspectCatalog.bonusName("str"));
+                AspectCatalog.BONUS_NAME);
         if (strBonus == null || data.focusGain("str") <= 0.0D
                 || Math.abs(strBonus.value - data.focusGain("str"))
                 > 1.0E-9D) {
             throw new IllegalStateException("the str payout must land as "
-                    + AspectCatalog.bonusName("str") + " at the ledger total"
+                    + AspectCatalog.BONUS_NAME + " at the ledger total"
                     + " (entry " + strBonus + ", ledger "
                     + data.focusGain("str") + ")");
         }
@@ -1161,12 +1161,12 @@ public final class SmokeGameTests {
                     + " write bases");
         }
         StatBonus pwrBonus = bonus(bonuses, "PWR",
-                AspectCatalog.bonusName("pwr"));
+                AspectCatalog.BONUS_NAME);
         if (pwrBonus == null || data.focusGain("pwr") <= 0.0D
                 || Math.abs(pwrBonus.value - data.focusGain("pwr"))
                 > 1.0E-9D) {
             throw new IllegalStateException("the pwr payout must land as "
-                    + AspectCatalog.bonusName("pwr") + " at the ledger total,"
+                    + AspectCatalog.BONUS_NAME + " at the ledger total,"
                     + " got " + pwrBonus);
         }
 
@@ -1228,7 +1228,7 @@ public final class SmokeGameTests {
 
         // General spreads across the track: the str bonus grows.
         StatBonus beforeSpread = bonus(bonuses, "STR",
-                AspectCatalog.bonusName("str"));
+                AspectCatalog.BONUS_NAME);
         if (beforeSpread == null) {
             throw new IllegalStateException("the str bonus must exist"
                     + " before the spread");
@@ -1238,7 +1238,7 @@ public final class SmokeGameTests {
             throw new IllegalStateException("a general focus must spread");
         }
         StatBonus afterSpread = bonus(bonuses, "STR",
-                AspectCatalog.bonusName("str"));
+                AspectCatalog.BONUS_NAME);
         if (afterSpread == null || !(afterSpread.value > beforeSpread.value)) {
             throw new IllegalStateException("the spread must reach strength"
                     + " (was " + beforeSpread.value + ", now "
