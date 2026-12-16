@@ -136,19 +136,30 @@ public final class FocusOptions {
     }
 
     /**
-     * The picker's label key for one aspect: SKP reads as SPD while
-     * dragonminez-overhaul is loaded (owner ruling - its stat rework
-     * renames strike power in place), every other aspect states its
-     * own id, ki efficiency included.
+     * The picker's label key for one aspect: every aspect states its
+     * own id, SKP included (owner ruling - dragonminez-overhaul's
+     * stat rework renames strike power in place, so {@link #statLabel}
+     * flips it there).
      *
      * @param id the aspect id
      * @return the lang key for that aspect's display label
      */
-    private static String aspectLabelKey(String id) {
-        String key = "skp".equals(id)
+    public static String aspectLabelKey(String id) {
+        return "gui.dragonminez_cultivation.focus.aspect." + statLabel(id);
+    }
+
+    /**
+     * The aspect id as the stats page names it: SKP reads SPD while
+     * dragonminez-overhaul is loaded, SKP otherwise. One source of
+     * truth for the focus labels and the BonusStats entry names.
+     *
+     * @param id the aspect id
+     * @return the id under its display spelling ({@code spd}/{@code skp})
+     */
+    static String statLabel(String id) {
+        return "skp".equals(id)
                 && ModList.get().isLoaded("dragonminez_overhaul")
                 ? "spd" : id;
-        return "gui.dragonminez_cultivation.focus.aspect." + key;
     }
 
     private static List<Option> aspects(List<String> ids) {

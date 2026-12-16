@@ -33,6 +33,8 @@ package org.bitwisemadness.dragonminezcultivation.gametest;
 
 import com.dragonminez.common.stats.StatsCapability;
 import com.dragonminez.common.stats.StatsData;
+import com.dragonminez.common.stats.character.BonusStats;
+import com.dragonminez.common.stats.character.BonusStats.StatBonus;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -46,6 +48,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.progression.CultivationRates;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionManager;
@@ -73,14 +76,15 @@ import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.TickEvent;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyFamily;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyManager;
+import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
+import org.bitwisemadness.dragonminezcultivation.focus.FocusReconcile;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusWriters;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleManager;
@@ -96,7 +100,6 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
 import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
-import org.bitwisemadness.dragonminezcultivation.growth.BreakthroughGains;
 import net.minecraftforge.fml.ModList;
 import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
 
@@ -866,144 +869,131 @@ public final class SmokeGameTests {
     }
 
     /**
-     * The breakthrough seam: a filled tier calls BreakthroughGains
-     * directly (cultivation's own since the focus re-home), so max
-     * health must move - proving the track id contract lines up and
-     * the gains land on a real holder.
+     * The login reconcile (spec 2c): focus gains land as BonusStats
+     * entries, DMZ's reset clears them the way
+     * {@code resetPlayerProgress -> clearAllStats()} does, and the
+     * reconcile rebuilds every entry from the ledger - same names,
+     * same values - while aspects with no ledger stay out.
      */
     @GameTest(template = "empty")
-    public static void breakthrough_writes_attributes(GameTestHelper helper) {
+    public static void focus_bonuses_reconcile(GameTestHelper helper) {
         Player player = helper.makeMockPlayer();
         CultivationData data = player.getCapability(CultivationData.INSTANCE)
                 .resolve()
                 .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
-        double hpBefore = player.getAttribute(Attributes.MAX_HEALTH).getValue();
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("StatsData missing"));
+        BonusStats bonuses = stats.getBonusStats();
 
-        data.addProgress(Track.PHYSICAL, 1000.0D);
-        if (!data.tryBreakthrough(player, Track.PHYSICAL)) {
-            throw new IllegalStateException("a filled physical tier must break through");
+        if (!FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("aspect:str"), 10.0D)
+                || !FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("aspect:pwr"), 10.0D)) {
+            throw new IllegalStateException("both aspects must take their payout");
         }
-        double gained = player.getAttribute(Attributes.MAX_HEALTH).getValue() - hpBefore;
-        if (gained <= 0.0D) {
-            throw new IllegalStateException("our breakthrough gains must move"
-                    + " max health (gained " + gained + ") - is the track id"
-                    + " physical?");
+        double strLedger = data.focusGain("str");
+        double pwrLedger = data.focusGain("pwr");
+        if (strLedger <= 0.0D || pwrLedger <= 0.0D) {
+            throw new IllegalStateException("both payouts must be ledgered");
+        }
+        if (bonus(bonuses, "STR", AspectCatalog.BONUS_NAME) == null
+                || bonus(bonuses, "PWR", AspectCatalog.BONUS_NAME) == null) {
+            throw new IllegalStateException("both payouts must sit in BonusStats"
+                    + " before the reset");
+        }
+
+        // DMZ's reset wipes every bonus entry; the ledger survives in
+        // our capability, which is what makes the rebuild possible.
+        bonuses.clearAllStats();
+        if (!bonuses.getBonuses("STR").isEmpty()
+                || !bonuses.getBonuses("PWR").isEmpty()) {
+            throw new IllegalStateException("clearAllStats must empty the buckets");
+        }
+
+        FocusReconcile.reconcile(player, data);
+        StatBonus str = bonus(bonuses, "STR", AspectCatalog.BONUS_NAME);
+        StatBonus pwr = bonus(bonuses, "PWR", AspectCatalog.BONUS_NAME);
+        if (str == null || pwr == null
+                || Math.abs(str.value - strLedger) > 1.0E-9D
+                || Math.abs(pwr.value - pwrLedger) > 1.0E-9D) {
+            throw new IllegalStateException("the reconcile must restore every"
+                    + " entry at its ledger total, got " + str + " / " + pwr);
+        }
+        if (bonus(bonuses, "VIT", AspectCatalog.BONUS_NAME) != null) {
+            throw new IllegalStateException("an aspect with no ledger entry"
+                    + " must gain no bonus entry");
         }
         helper.succeed();
     }
 
     /**
-     * Breakthrough gains: a breakthrough writes the configured amounts
-     * as additive modifiers on the expected attributes, re-application
-     * accumulates into one modifier, and a second identical
-     * breakthrough yields less - the no-cap curve bites and never caps.
-     * The knobs are CultivationConfig's [breakthrough.*] section and
-     * its [growth.*] curve shape, read through their unloaded-config
-     * fallbacks.
+     * Realm/grade as the total multiplier (owner ruling: injected
+     * into DMZ's {@code getTotalMultiplier} like forms): a fresh
+     * player reads exactly 1.0, physical progress raises the VIT
+     * multiplier and {@code getSpeed()} to {@code 1 + perGrade x
+     * grades earned}, more progress raises both further, and
+     * spiritual progress - attribute-less by the same ruling -
+     * changes nothing.
      */
     @GameTest(template = "empty")
-    public static void breakthrough_gains_curve(GameTestHelper helper) {
+    public static void realm_multiplier_grows(GameTestHelper helper) {
         Player player = helper.makeMockPlayer();
-        double hpBefore = player.getAttribute(Attributes.MAX_HEALTH)
-                .getValue();
-        double armorBefore = player.getAttribute(Attributes.ARMOR)
-                .getValue();
-        double speedBefore = player.getAttribute(Attributes.MOVEMENT_SPEED)
-                .getValue();
-        double damageBefore = player.getAttribute(Attributes.ATTACK_DAMAGE)
-                .getValue();
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("StatsData missing"));
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+        double perGrade = CultivationConfig.realmMultiplierPerGrade();
 
-        BreakthroughGains.apply(player, "physical");
-        double hpFirst = player.getAttribute(Attributes.MAX_HEALTH)
-                .getValue() - hpBefore;
-        double armorFirst = player.getAttribute(Attributes.ARMOR)
-                .getValue() - armorBefore;
-        double speedFirst = player.getAttribute(Attributes.MOVEMENT_SPEED)
-                .getValue() - speedBefore;
-        double damageFirst = player.getAttribute(Attributes.ATTACK_DAMAGE)
-                .getValue() - damageBefore;
-        if (hpFirst <= 0.0D || armorFirst <= 0.0D
-                || speedFirst <= 0.0D || damageFirst <= 0.0D) {
-            throw new IllegalStateException("a physical breakthrough must"
-                    + " move all four configured attributes, got hp="
-                    + hpFirst + " armor=" + armorFirst + " speed="
-                    + speedFirst + " damage=" + damageFirst);
+        double neutralVit = stats.getTotalMultiplier("VIT");
+        double neutralSpeed = stats.getSpeed();
+        if (Math.abs(neutralVit - 1.0D) > 1.0E-9D) {
+            throw new IllegalStateException("a fresh player must read a neutral"
+                    + " 1.0 total multiplier, got " + neutralVit);
         }
 
-        BreakthroughGains.apply(player, "physical");
-        double hpSecond = player.getAttribute(Attributes.MAX_HEALTH)
-                .getValue() - hpBefore - hpFirst;
-        double armorSecond = player.getAttribute(Attributes.ARMOR)
-                .getValue() - armorBefore - armorFirst;
-        if (hpSecond <= 0.0D || armorSecond <= 0.0D) {
-            throw new IllegalStateException("the second breakthrough must"
-                    + " still gain (no cap), got hp=" + hpSecond
-                    + " armor=" + armorSecond);
-        }
-        if (!(hpSecond < hpFirst) || !(armorSecond < armorFirst)) {
-            throw new IllegalStateException("the no-cap curve must bite:"
-                    + " first hp=" + hpFirst + " second=" + hpSecond
-                    + ", first armor=" + armorFirst + " second="
-                    + armorSecond);
-        }
-        double accumulated = AttributeWrites.gainAmount(
-                player.getAttribute(Attributes.MAX_HEALTH),
-                BreakthroughGains.SOURCE);
-        if (Math.abs(accumulated - (hpFirst + hpSecond)) > 1.0E-9D) {
-            throw new IllegalStateException("re-application must"
-                    + " accumulate into one modifier, got " + accumulated
-                    + " expected " + (hpFirst + hpSecond));
+        // Tier 0 holds 9 layers: ten points clamp there - 9 grades.
+        data.addProgress(Track.PHYSICAL, 1000.0D);
+        double firstExpected = 1.0D + perGrade * 9.0D;
+        double firstVit = stats.getTotalMultiplier("VIT");
+        double firstSpeed = stats.getSpeed();
+        if (Math.abs(firstVit - firstExpected) > 1.0E-9D
+                || Math.abs(firstSpeed - neutralSpeed * firstExpected)
+                > 1.0E-9D) {
+            throw new IllegalStateException("physical progress must scale VIT"
+                    + " and speed by 1 + perGrade x 9, got " + firstVit + " / "
+                    + firstSpeed + " (expected " + firstExpected + " / "
+                    + neutralSpeed * firstExpected + ")");
         }
 
-        // The spiritual track writes no attribute: its gain IS the
-        // ladder advance (owner ruling) - everything spiritual reads
-        // realm and grade instead.
-        BreakthroughGains.apply(player, "spiritual");
-
-        // The energy track moves the PWR main stat's BASE (DMZ reads
-        // main stats base-only) plus the ki pool.
-        Attribute kiPower = ForgeRegistries.ATTRIBUTES.getValue(
-                new ResourceLocation("dragonminez", "ki_power"));
-        Attribute maxEnergy = ForgeRegistries.ATTRIBUTES.getValue(
-                new ResourceLocation("dragonminez", "max_energy"));
-        if (kiPower == null || maxEnergy == null) {
-            throw new IllegalStateException("DMZ registers ki_power and"
-                    + " max_energy on players");
+        // A breakthrough banks the finished tier's 9 grades; the next
+        // tier's progress adds to them (13.5 at 4.5 layers in).
+        if (!data.tryBreakthrough(player, Track.PHYSICAL)) {
+            throw new IllegalStateException("a filled physical tier must"
+                    + " break through");
         }
-        AttributeInstance pwr = player.getAttribute(kiPower);
-        AttributeInstance pool = player.getAttribute(maxEnergy);
-        if (pwr == null || pool == null) {
-            throw new IllegalStateException("DMZ main stats must sit on"
-                    + " players");
-        }
-        double pwrBaseBefore = pwr.getBaseValue();
-        double poolBefore = pool.getValue();
-        BreakthroughGains.apply(player, "energy");
-        double pwrFirst = pwr.getBaseValue() - pwrBaseBefore;
-        if (pwrFirst <= 0.0D) {
-            throw new IllegalStateException("an energy breakthrough must"
-                    + " raise the PWR base, got " + pwrBaseBefore + " -> "
-                    + pwr.getBaseValue());
-        }
-        if (pool.getValue() <= poolBefore) {
-            throw new IllegalStateException("an energy breakthrough must"
-                    + " raise the ki pool");
-        }
-        // The main stat is no-cap too: a second breakthrough still
-        // grows it, and the curve bites (a smaller step than the first).
-        BreakthroughGains.apply(player, "energy");
-        double pwrSecond = pwr.getBaseValue() - pwrBaseBefore - pwrFirst;
-        if (pwrSecond <= 0.0D) {
-            throw new IllegalStateException("a second energy"
-                    + " breakthrough must still gain PWR (no cap), got "
-                    + pwrSecond);
-        }
-        if (!(pwrSecond < pwrFirst)) {
-            throw new IllegalStateException("the no-cap curve must bite"
-                    + " on PWR: first=" + pwrFirst + " second=" + pwrSecond);
+        data.addProgress(Track.PHYSICAL, 4.5D);
+        double secondExpected = 1.0D + perGrade * 13.5D;
+        double secondVit = stats.getTotalMultiplier("VIT");
+        if (Math.abs(secondVit - secondExpected) > 1.0E-9D
+                || !(stats.getSpeed() > firstSpeed)) {
+            throw new IllegalStateException("more progress must raise both"
+                    + " further, got VIT " + secondVit + " (expected "
+                    + secondExpected + ")");
         }
 
-        BreakthroughGains.apply(player, "no_such_track");
+        // Spiritual progress scales nothing: no related stats.
+        double vitBefore = stats.getTotalMultiplier("VIT");
+        double eneBefore = stats.getTotalMultiplier("ENE");
+        data.addProgress(Track.SPIRITUAL, 1000.0D);
+        if (Math.abs(stats.getTotalMultiplier("VIT") - vitBefore) > 1.0E-9D
+                || Math.abs(stats.getTotalMultiplier("ENE") - eneBefore)
+                > 1.0E-9D) {
+            throw new IllegalStateException("spiritual progress must scale"
+                    + " nothing");
+        }
         helper.succeed();
     }
 
@@ -1047,7 +1037,7 @@ public final class SmokeGameTests {
         }
         if (!FocusOptions.known("research:pills")
                 || !FocusOptions.known("realm:spiritual")
-                || !FocusOptions.known("aspect:ki_efficiency")
+                || !FocusOptions.known("aspect:" + AspectCatalog.KI_PURITY)
                 || FocusOptions.known("research:not_a_family")) {
             throw new IllegalStateException("the focus picker must validate against"
                     + " the loaded families and the plan's option lists");
@@ -1104,12 +1094,14 @@ public final class SmokeGameTests {
     }
 
     /**
-     * M2 focus writers: an aspect pays onto its attribute (DMZ main
-     * stats accumulate on the base), ki efficiency grows the discount
-     * layer, a stale group focus refuses (groups are gone), research
-     * banks a tier and stops at the spirit ceiling, general spreads
-     * across the track, an unfilled form focus refuses, and a realm
-     * focus moves the ladder at points-to-layers scale.
+     * M2 focus writers: a main-stat aspect pays a BonusStats entry
+     * named Cultivation &lt;STAT&gt; at its ledger total while the
+     * attribute base stays put (realm/grade multipliers replaced the
+     * flat feeding), ki Purity grows its cost-divisor modifier, a
+     * stale group focus refuses (groups are gone), research banks a
+     * tier and stops at the spirit ceiling, general spreads across
+     * the track, an unfilled form focus refuses, and a realm focus
+     * moves the ladder at points-to-layers scale.
      */
     @GameTest(template = "empty")
     public static void focus_writers_pay(GameTestHelper helper) {
@@ -1118,8 +1110,13 @@ public final class SmokeGameTests {
                 .resolve()
                 .orElseThrow(() -> new IllegalStateException(
                         "CultivationData missing"));
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("StatsData missing"));
+        BonusStats bonuses = stats.getBonusStats();
 
-        // A main-stat aspect grows on its base (base-read in DMZ).
+        // A main-stat aspect grows its bonus entry, never the base -
+        // the attribute stays the storage the no-cap curve reads.
         Attribute strength = ForgeRegistries.ATTRIBUTES.getValue(
                 new ResourceLocation("dragonminez", "strength"));
         if (strength == null) {
@@ -1130,15 +1127,27 @@ public final class SmokeGameTests {
                 MeditationYield.parseFocus("aspect:str"), 10.0D)) {
             throw new IllegalStateException("the str aspect must take the payout");
         }
-        if (player.getAttribute(strength).getBaseValue() <= strBaseBefore) {
-            throw new IllegalStateException("the str aspect must raise its base");
+        if (player.getAttribute(strength).getBaseValue() != strBaseBefore) {
+            throw new IllegalStateException("the str aspect must not write"
+                    + " its base any more");
         }
-        if (data.focusGain("str") <= 0.0D) {
-            throw new IllegalStateException("the str payout must be recorded on"
-                    + " the path's focus gains");
+        StatBonus strBonus = bonus(bonuses, "STR",
+                AspectCatalog.BONUS_NAME);
+        if (strBonus == null || data.focusGain("str") <= 0.0D
+                || Math.abs(strBonus.value - data.focusGain("str"))
+                > 1.0E-9D) {
+            throw new IllegalStateException("the str payout must land as "
+                    + AspectCatalog.BONUS_NAME + " at the ledger total"
+                    + " (entry " + strBonus + ", ledger "
+                    + data.focusGain("str") + ")");
+        }
+        if (!"+".equals(strBonus.operation) || !strBonus.applyMultipliers) {
+            throw new IllegalStateException("the str bonus must be additive"
+                    + " and composed before scaling, got " + strBonus);
         }
 
-        // PWR is base-read too: the ki_power BASE must move.
+        // PWR pays the same way (it is base-read in DMZ, so a base
+        // write would be the only thing that ever showed before).
         Attribute kiPower = ForgeRegistries.ATTRIBUTES.getValue(
                 new ResourceLocation("dragonminez", "ki_power"));
         if (kiPower == null) {
@@ -1149,35 +1158,50 @@ public final class SmokeGameTests {
                 MeditationYield.parseFocus("aspect:pwr"), 10.0D)) {
             throw new IllegalStateException("the pwr aspect must pay");
         }
-        if (player.getAttribute(kiPower).getBaseValue() <= pwrBaseBefore) {
-            throw new IllegalStateException(
-                    "main-stat aspects accumulate on the base");
+        if (player.getAttribute(kiPower).getBaseValue() != pwrBaseBefore) {
+            throw new IllegalStateException("main-stat aspects must not"
+                    + " write bases");
+        }
+        StatBonus pwrBonus = bonus(bonuses, "PWR",
+                AspectCatalog.BONUS_NAME);
+        if (pwrBonus == null || data.focusGain("pwr") <= 0.0D
+                || Math.abs(pwrBonus.value - data.focusGain("pwr"))
+                > 1.0E-9D) {
+            throw new IllegalStateException("the pwr payout must land as "
+                    + AspectCatalog.BONUS_NAME + " at the ledger total,"
+                    + " got " + pwrBonus);
         }
 
-        // The unified ki sub-stat is an additive discount layer: the
-        // mock player carries it through the same attribute-modification
-        // event DMZ's main stats ride, and the payout grows it.
-        Attribute kiEfficiency = ForgeRegistries.ATTRIBUTES.getValue(
+        // ki Purity is the cost divisor: it grows its attribute
+        // modifier - never a BonusStats entry - and the ledger records
+        // the same amount the modifier carries.
+        Attribute kiPurity = ForgeRegistries.ATTRIBUTES.getValue(
                 new ResourceLocation("dragonminez_cultivation",
-                        "ki_efficiency"));
-        if (kiEfficiency == null
-                || CultivationAttributes.KI_EFFICIENCY.get() != kiEfficiency) {
+                        AspectCatalog.KI_PURITY));
+        if (kiPurity == null
+                || CultivationAttributes.KI_PURITY.get() != kiPurity) {
             throw new IllegalStateException(
-                    "ki_efficiency must be registered under our namespace");
+                    "ki_purity must be registered under our namespace");
         }
-        AttributeInstance efficiency = player.getAttribute(kiEfficiency);
-        if (efficiency == null) {
-            throw new IllegalStateException("ki_efficiency must sit on players");
+        AttributeInstance purity = player.getAttribute(kiPurity);
+        if (purity == null) {
+            throw new IllegalStateException("ki_purity must sit on players");
         }
-        double effBefore = efficiency.getValue();
+        double purityBefore = purity.getValue();
         if (!FocusWriters.pay(player, data,
-                MeditationYield.parseFocus("aspect:ki_efficiency"), 10.0D)) {
+                MeditationYield.parseFocus("aspect:" + AspectCatalog.KI_PURITY),
+                10.0D)) {
             throw new IllegalStateException(
-                    "the ki efficiency aspect must take the payout");
+                    "the ki Purity aspect must take the payout");
         }
-        if (efficiency.getValue() <= effBefore) {
+        if (purity.getValue() <= purityBefore) {
             throw new IllegalStateException(
-                    "the ki efficiency payout must grow the divisor");
+                    "the ki Purity payout must grow the divisor");
+        }
+        if (Math.abs(AttributeWrites.gainAmount(purity, AspectCatalog.SOURCE)
+                - data.focusGain(AspectCatalog.KI_PURITY)) > 1.0E-9D) {
+            throw new IllegalStateException("the modifier must carry the"
+                    + " ledgered ki Purity total");
         }
 
         // A group focus pays nothing now (owner ruling: groups are
@@ -1204,14 +1228,23 @@ public final class SmokeGameTests {
                     "the spirit ceiling must hold the second payout");
         }
 
-        // General spreads across the track: the strength base moves.
-        double strMid = player.getAttribute(strength).getBaseValue();
+        // General spreads across the track: the str bonus grows.
+        StatBonus beforeSpread = bonus(bonuses, "STR",
+                AspectCatalog.BONUS_NAME);
+        if (beforeSpread == null) {
+            throw new IllegalStateException("the str bonus must exist"
+                    + " before the spread");
+        }
         if (!FocusWriters.pay(player, data,
                 MeditationYield.parseFocus("general:physical"), 10.0D)) {
             throw new IllegalStateException("a general focus must spread");
         }
-        if (player.getAttribute(strength).getBaseValue() <= strMid) {
-            throw new IllegalStateException("the spread must reach strength");
+        StatBonus afterSpread = bonus(bonuses, "STR",
+                AspectCatalog.BONUS_NAME);
+        if (afterSpread == null || !(afterSpread.value > beforeSpread.value)) {
+            throw new IllegalStateException("the spread must reach strength"
+                    + " (was " + beforeSpread.value + ", now "
+                    + (afterSpread == null ? "gone" : afterSpread.value) + ")");
         }
 
         // No current form: the form focus refuses instead of guessing.
@@ -1234,6 +1267,24 @@ public final class SmokeGameTests {
                     - progressBefore));
         }
         helper.succeed();
+    }
+
+    /**
+     * Finds one aspect's entry in a bonus bucket by its stored name.
+     *
+     * @param bonuses the holder's bonus stats
+     * @param bucket the bucket to search ({@code STR} ... {@code ENE})
+     * @param name the entry name ({@code Cultivation STR} ...)
+     * @return the entry, or null when absent
+     */
+    private static StatBonus bonus(BonusStats bonuses, String bucket,
+                                   String name) {
+        for (StatBonus entry : bonuses.getBonuses(bucket)) {
+            if (name.equals(entry.name)) {
+                return entry;
+            }
+        }
+        return null;
     }
 
     /**
@@ -1476,6 +1527,84 @@ public final class SmokeGameTests {
                             throw new IllegalStateException(message);
                         })));
         FengShuiManager.INSTANCE.apply(rows);
+    }
+
+    /**
+     * The training-minigame trickle (cultivation#1's minigame table):
+     * fractional payouts bank until whole stat points accumulate, a
+     * file that parses but fails keeps its last good row, and unknown
+     * or removed sources pay nothing (decision 9).
+     */
+    @GameTest(template = "empty")
+    public static void minigame_trickle_pays(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        StatsData data = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "StatsData missing"));
+        ResourceLocation id = new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "minigame_control");
+        // Loading the mixin targets proves the two training mixins
+        // apply: a bad Coerce/accessor signature fails here loudly
+        // instead of the first live minigame (docs/mixin-rules.md).
+        try {
+            Class.forName(
+                    "com.dragonminez.common.training.MinigameSessionManager",
+                    false, SmokeGameTests.class.getClassLoader());
+            Class.forName("com.dragonminez.common.stats.character.Resources",
+                    false, SmokeGameTests.class.getClassLoader());
+        } catch (ClassNotFoundException exception) {
+            throw new IllegalStateException("DMZ training classes missing",
+                    exception);
+        }
+        int before = data.getStats().getEnergy();
+        try {
+            JsonObject row = new JsonObject();
+            row.addProperty("id", "minigame_control");
+            row.addProperty("stat", "ene");
+            row.addProperty("rate", 0.5D);
+            TrickleManager.INSTANCE.apply(Map.of(id, row));
+
+            // Half a point banks; the whole one grants.
+            TrickleManager.INSTANCE.payMinigame(
+                    player, "minigame_control", 1.0D);
+            if (data.getStats().getEnergy() != before) {
+                throw new IllegalStateException("half a point must bank, not"
+                        + " grant, got "
+                        + (data.getStats().getEnergy() - before));
+            }
+            TrickleManager.INSTANCE.payMinigame(
+                    player, "minigame_control", 1.0D);
+            if (data.getStats().getEnergy() != before + 1) {
+                throw new IllegalStateException("a whole banked point must"
+                        + " grant, got "
+                        + (data.getStats().getEnergy() - before));
+            }
+
+            // A file that parses but fails keeps its last good row.
+            TrickleManager.INSTANCE.apply(
+                    Map.of(id, new JsonPrimitive("broken")));
+            TrickleManager.INSTANCE.payMinigame(
+                    player, "minigame_control", 2.0D);
+            if (data.getStats().getEnergy() != before + 2) {
+                throw new IllegalStateException("a broken file must keep the"
+                        + " last good row paying");
+            }
+
+            // Unknown and removed sources pay nothing.
+            TrickleManager.INSTANCE.payMinigame(
+                    player, "minigame_gravity", 10.0D);
+            TrickleManager.INSTANCE.apply(Map.of());
+            TrickleManager.INSTANCE.payMinigame(
+                    player, "minigame_control", 10.0D);
+            if (data.getStats().getEnergy() != before + 2) {
+                throw new IllegalStateException("unknown or removed sources"
+                        + " must pay nothing");
+            }
+        } finally {
+            TrickleManager.INSTANCE.clear();
+        }
+        helper.succeed();
     }
 }
 //?}

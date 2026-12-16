@@ -19,6 +19,7 @@ import org.bitwisemadness.dragonminezcultivation.datagen.ProgressionProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RealmLadderProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.TrickleProvider;
 import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiReload;
+import org.bitwisemadness.dragonminezcultivation.focus.FocusReconcile;
 import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionReload;
 import org.bitwisemadness.dragonminezcultivation.progression.SkillUsageHandler;
@@ -99,6 +100,7 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onBlockBreak);
         MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onBlockPlace);
         MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onQuestCompleted);
+        MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onPlayerLoggedOut);
         MinecraftForge.EVENT_BUS.addListener(TrickleTravel::onPlayerTick);
         MinecraftForge.EVENT_BUS.addListener(TrickleTravel::onPlayerLoggedOut);
         MinecraftForge.EVENT_BUS.addListener(SkillUsageHandler::onPlayerTick);
@@ -106,6 +108,7 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(CreationReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(PricesSyncS2C::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(CultivationSyncS2C::onPlayerLoggedIn);
+        MinecraftForge.EVENT_BUS.addListener(FocusReconcile::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(CultivationSyncS2C::onPlayerTick);
         LOGGER.info("DragonMine Z: Cultivation initialized");
     }

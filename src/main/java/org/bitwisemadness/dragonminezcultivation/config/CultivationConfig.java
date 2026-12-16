@@ -27,14 +27,9 @@ public final class CultivationConfig {
 
     private static final ForgeConfigSpec.BooleanValue ENABLED;
     private static final ForgeConfigSpec.DoubleValue PROGRESS_RATE_MULTIPLIER;
+    private static final ForgeConfigSpec.DoubleValue REALM_MULTIPLIER_PER_GRADE;
     private static final ForgeConfigSpec.DoubleValue CURVE_EXPONENT;
     private static final ForgeConfigSpec.DoubleValue CURVE_KNEE;
-    private static final ForgeConfigSpec.DoubleValue BREAKTHROUGH_HEALTH;
-    private static final ForgeConfigSpec.DoubleValue BREAKTHROUGH_ARMOR;
-    private static final ForgeConfigSpec.DoubleValue BREAKTHROUGH_SPEED;
-    private static final ForgeConfigSpec.DoubleValue BREAKTHROUGH_DAMAGE;
-    private static final ForgeConfigSpec.DoubleValue BREAKTHROUGH_KI;
-    private static final ForgeConfigSpec.DoubleValue BREAKTHROUGH_KI_POWER;
     private static final ForgeConfigSpec.DoubleValue SKILL_XP_PER_LEVEL;
     private static final ForgeConfigSpec.IntValue SKILL_USAGE_INTERVAL;
     private static final ForgeConfigSpec.DoubleValue SKILL_XP_PER_USE;
@@ -82,6 +77,13 @@ public final class CultivationConfig {
         PROGRESS_RATE_MULTIPLIER = builder
                 .comment("Multiplier on realm progress gains (meditation, trickle).")
                 .defineInRange("progressRateMultiplier", 1.0D, 0.0D, 100.0D);
+        REALM_MULTIPLIER_PER_GRADE = builder
+                .comment("Realm/grade multiplier added to DMZ's total stat",
+                        "multiplier per earned grade - the breakthrough reward",
+                        "since the flat gains were dropped (0.005 x a full",
+                        "~120-grade ladder lands near x1.6 end-game; 0 turns",
+                        "the realm factor off entirely).")
+                .defineInRange("multiplierPerGrade", 0.005D, 0.0D, 10.0D);
         builder.pop();
 
         builder.comment("Growth formula foundation: the diminishing / no-cap",
@@ -93,35 +95,6 @@ public final class CultivationConfig {
         CURVE_KNEE = builder
                 .comment("The value where the curve starts biting (DMZ curveKnee pattern).")
                 .defineInRange("curveKnee", 100.0D, 1.0D, 1000000.0D);
-        builder.pop();
-
-        builder.comment("Breakthrough gains: what a realm breakthrough writes",
-                "onto the holder's attributes, per ladder track. Every amount",
-                "passes through the no-cap curve first (the growth section's",
-                "knobs) and lands as an additive modifier - DMZ derives health",
-                "from battle power, so we compose with that base and never",
-                "overwrite it).").push("breakthrough");
-        BREAKTHROUGH_HEALTH = builder
-                .comment("Vanilla max health per physical breakthrough.")
-                .defineInRange("health", 2.0D, 0.0D, 1024.0D);
-        BREAKTHROUGH_ARMOR = builder
-                .comment("Vanilla armor per physical breakthrough.")
-                .defineInRange("armor", 0.5D, 0.0D, 30.0D);
-        BREAKTHROUGH_SPEED = builder
-                .comment("Vanilla movement speed per physical breakthrough.")
-                .defineInRange("speed", 0.002D, 0.0D, 1.0D);
-        BREAKTHROUGH_DAMAGE = builder
-                .comment("Vanilla attack damage per physical breakthrough.")
-                .defineInRange("damage", 1.0D, 0.0D, 1024.0D);
-        BREAKTHROUGH_KI = builder
-                .comment("DMZ max-ki (dragonminez:max_energy) per energy",
-                        "breakthrough; skipped with a log if DMZ lacks it.")
-                .defineInRange("ki", 5.0D, 0.0D, 1000000.0D);
-        BREAKTHROUGH_KI_POWER = builder
-                .comment("DMZ ki power (dragonminez:ki_power, the PWR main",
-                        "stat) per energy breakthrough; skipped with a log",
-                        "if DMZ lacks it.")
-                .defineInRange("kiPower", 1.0D, 0.0D, 1000000.0D);
         builder.pop();
 
         builder.comment("Skill usage ladder (decision 7: usage drives progress,",
@@ -337,6 +310,20 @@ public final class CultivationConfig {
     }
 
     /**
+     * The realm/grade multiplier per earned grade: 0.005 lands a full
+     * ~120-grade ladder near x1.6 end-game (1 + 0.005 x 120), and
+     * every knob above retunes that - 0 turns the factor off.
+     *
+     * @return the multiplier DMZ's total gains per grade earned
+     */
+    public static double realmMultiplierPerGrade() {
+        if (!SPEC.isLoaded()) {
+            return 0.005D;
+        }
+        return REALM_MULTIPLIER_PER_GRADE.get();
+    }
+
+    /**
      * @return the diminishing-curve exponent
      */
     public static double curveExponent() {
@@ -354,66 +341,6 @@ public final class CultivationConfig {
             return 100.0D;
         }
         return CURVE_KNEE.get();
-    }
-
-    /**
-     * @return max health per physical breakthrough
-     */
-    public static double breakthroughHealth() {
-        if (!SPEC.isLoaded()) {
-            return 2.0D;
-        }
-        return BREAKTHROUGH_HEALTH.get();
-    }
-
-    /**
-     * @return armor per physical breakthrough
-     */
-    public static double breakthroughArmor() {
-        if (!SPEC.isLoaded()) {
-            return 0.5D;
-        }
-        return BREAKTHROUGH_ARMOR.get();
-    }
-
-    /**
-     * @return movement speed per physical breakthrough
-     */
-    public static double breakthroughSpeed() {
-        if (!SPEC.isLoaded()) {
-            return 0.002D;
-        }
-        return BREAKTHROUGH_SPEED.get();
-    }
-
-    /**
-     * @return attack damage per physical breakthrough
-     */
-    public static double breakthroughDamage() {
-        if (!SPEC.isLoaded()) {
-            return 1.0D;
-        }
-        return BREAKTHROUGH_DAMAGE.get();
-    }
-
-    /**
-     * @return max ki per energy breakthrough
-     */
-    public static double breakthroughKi() {
-        if (!SPEC.isLoaded()) {
-            return 5.0D;
-        }
-        return BREAKTHROUGH_KI.get();
-    }
-
-    /**
-     * @return ki power (PWR) per energy breakthrough
-     */
-    public static double breakthroughKiPower() {
-        if (!SPEC.isLoaded()) {
-            return 1.0D;
-        }
-        return BREAKTHROUGH_KI_POWER.get();
     }
 
     /**
@@ -621,7 +548,7 @@ public final class CultivationConfig {
     }
 
     /**
-     * @param aspectId the aspect id ({@code str} ... {@code ki_efficiency})
+     * @param aspectId the aspect id ({@code str} ... {@code ki_purity})
      * @return that aspect focus's base yield per cycle
      */
     public static double focusAspectYield(String aspectId) {

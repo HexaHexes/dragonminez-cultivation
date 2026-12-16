@@ -1,11 +1,18 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.focus;
 
+import com.dragonminez.common.network.NetworkHandler;
+import com.dragonminez.common.network.S2C.ProgressionSyncS2C;
+import com.dragonminez.common.stats.StatsCapability;
+import com.dragonminez.common.stats.StatsData;
+import com.dragonminez.common.stats.character.BonusStats;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.player.Player;
@@ -20,51 +27,61 @@ import org.bitwisemadness.dragonminezcultivation.util.NoCapCurve;
 /**
  * The focus system's aspect vocabulary (owner ruling: the focus
  * re-homes to DMZ's six main stats plus the unified ki sub-stat):
- * every aspect id the picker offers maps to the attribute that drives
- * it in DMZ today, and every write runs through our no-cap curve and
- * write discipline (one-way layering).
+ * every aspect id the picker offers maps to the attribute whose
+ * current value drives its no-cap curve, and every payout lands as a
+ * DMZ bonus stat - except ki Purity, which keeps its modifier.
  *
  * <p>Physical aspects are STR, SKP, RES and VIT; energy aspects are
- * PWR, ENE and KI EFFICIENCY - the additive discount layer the ki
- * density/purity pair used to split across (density and purity aspects
- * cease to exist). DMZ's main stats are read from their base value
- * only, so those writes accumulate onto the base; ki efficiency
- * composes as an additive modifier instead. An unknown or
- * unregistered id logs once and pays nothing (decision 9's
- * log-and-skip).</p>
+ * PWR, ENE and KI PURITY (the additive discount layer the ki
+ * density/purity pair used to split across - density and purity
+ * aspects cease to exist). The six main-stat aspects stop writing
+ * attribute bases (owner ruling: realm/grade multipliers replace the
+ * flat feeding): each landed pay upserts one entry through DMZ's
+ * universal {@code addBonusSplit} writer - it routes RES to DEF+STM
+ * and passes every other stat through - named {@link #BONUS_NAME}
+ * for every stat (owner ruling: the entry shows inside its own
+ * stat's tooltip, so the name carries no stat) and valued at the
+ * aspect's accumulated ledger total, so a re-pay and a
+ * reconcile land on the same number. ki Purity's write stays an
+ * attribute modifier: it is a cost divisor, not stat feeding. An
+ * unknown or unregistered id logs once and pays nothing (decision
+ * 9's log-and-skip).</p>
  */
 public final class AspectCatalog {
 
-    /** One aspect: its id, the attribute it grows, and how to write it. */
-    public record Aspect(String id, String attributeId, boolean mainStat) {
+    /** One aspect: its id, and the attribute its curve reads. */
+    public record Aspect(String id, String attributeId) {
     }
 
     /** The modifier source label (stable - it keys the modifier UUID). */
     public static final String SOURCE = "dragonminez_cultivation_focus";
 
+    /** The ki Purity aspect id (the paused rename, folded in here). */
+    public static final String KI_PURITY = "ki_purity";
+
     /** Every aspect id, in picker order (config keys follow this list). */
     public static final List<String> IDS = List.of(
-            "str", "skp", "res", "vit", "pwr", "ene", "ki_efficiency");
+            "str", "skp", "res", "vit", "pwr", "ene", KI_PURITY);
 
     private static final Map<String, Aspect> ASPECTS = Map.ofEntries(
             Map.entry("str",
-                    new Aspect("str", "dragonminez:strength", true)),
+                    new Aspect("str", "dragonminez:strength")),
             Map.entry("skp",
-                    new Aspect("skp", "dragonminez:strike_power", true)),
+                    new Aspect("skp", "dragonminez:strike_power")),
             Map.entry("res",
-                    new Aspect("res", "dragonminez:resistance", true)),
+                    new Aspect("res", "dragonminez:resistance")),
             Map.entry("vit",
-                    new Aspect("vit", "dragonminez:vitality", true)),
+                    new Aspect("vit", "dragonminez:vitality")),
             Map.entry("pwr",
-                    new Aspect("pwr", "dragonminez:ki_power", true)),
+                    new Aspect("pwr", "dragonminez:ki_power")),
             Map.entry("ene",
-                    new Aspect("ene", "dragonminez:energy", true)),
-            Map.entry("ki_efficiency", new Aspect("ki_efficiency",
-                    "dragonminez_cultivation:ki_efficiency", false)));
+                    new Aspect("ene", "dragonminez:energy")),
+            Map.entry(KI_PURITY, new Aspect(KI_PURITY,
+                    "dragonminez_cultivation:ki_purity")));
 
     private static final Map<Track, List<String>> TRACK_ASPECTS = Map.of(
             Track.PHYSICAL, List.of("str", "skp", "res", "vit"),
-            Track.ENERGY, List.of("pwr", "ene", "ki_efficiency"),
+            Track.ENERGY, List.of("pwr", "ene", KI_PURITY),
             Track.SPIRITUAL, List.of());
 
     /** Aspect ids and attributes already reported (log once). */
@@ -74,7 +91,7 @@ public final class AspectCatalog {
     }
 
     /**
-     * @param id the aspect id ({@code str} ... {@code ki_efficiency})
+     * @param id the aspect id ({@code str} ... {@code ki_purity})
      * @return the aspect, or null for an unknown id
      */
     public static Aspect get(String id) {
@@ -103,8 +120,49 @@ public final class AspectCatalog {
     }
 
     /**
+     * The BonusStats entry name for every cultivation payout (owner
+     * ruling: the entry renders inside its own stat's tooltip, so
+     * the name needs no stat suffix - {@code Cultivation: +0.34}
+     * reads right wherever it lands). Each stat keeps its own
+     * bucket, so the shared name never collides across stats, and
+     * the RES split writes the same name into DEF and STM (shown
+     * once by the row's name dedupe).
+     */
+    public static final String BONUS_NAME = "Cultivation";
+
+    /**
+     * Upserts one main-stat aspect's bonus entry through DMZ's
+     * universal writer (owner ruling: all six go through
+     * {@code addBonusSplit} - RES splits into DEF+STM, every other
+     * stat passes through; the writer upserts by name, so re-paying
+     * replaces instead of stacking). Values are ledger totals, which
+     * is what a reconcile re-adds.
+     *
+     * @param bonuses the holder's bonus stats
+     * @param aspectId the aspect id
+     * @param total the accumulated gain this entry must read
+     */
+    public static void payBonus(BonusStats bonuses, String aspectId,
+                                double total) {
+        if (bonuses == null || aspectId == null || total <= 0.0D) {
+            return;
+        }
+        switch (aspectId) {
+            case "str", "skp", "res", "vit", "pwr", "ene" ->
+                bonuses.addBonusSplit(aspectId.toUpperCase(Locale.ROOT),
+                        BONUS_NAME, "+", total, true);
+            default -> {
+                // ki Purity pays its modifier, never a bonus entry.
+            }
+        }
+    }
+
+    /**
      * Grows one aspect by the composed amount through the no-cap curve:
      * the higher the stat already is, the smaller the step, never a cap.
+     * The attribute stays the stat's storage - the curve reads its
+     * current value, the bonus writes land beside it (owner ruling:
+     * realm/grade multipliers replace the flat base feeding).
      *
      * @param player the aspect's holder
      * @param aspectId the aspect id
@@ -139,24 +197,45 @@ public final class AspectCatalog {
                     aspect.attributeId());
             return false;
         }
-        double current = aspect.mainStat()
-                ? instance.getBaseValue() : instance.getValue();
-        double delta = NoCapCurve.apply(amount, current,
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve().orElse(null);
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve().orElse(null);
+        if (data == null || stats == null) {
+            return false;
+        }
+        double delta = NoCapCurve.apply(amount, instance.getValue(),
                 CultivationConfig.curveExponent(),
                 CultivationConfig.curveKnee());
         if (delta <= 0.0D) {
             return false;
         }
-        if (aspect.mainStat()) {
-            AttributeWrites.addGainToBase(instance, delta);
-        } else {
+        if (KI_PURITY.equals(aspect.id())) {
             AttributeWrites.addGain(instance, SOURCE, delta);
+        } else {
+            payBonus(stats.getBonusStats(), aspect.id(),
+                    data.focusGain(aspect.id()) + delta);
         }
         // The menu's per-path stat line reads this: only the delta
         // that actually landed counts as this path's contribution.
-        player.getCapability(CultivationData.INSTANCE).ifPresent(
-                data -> data.addFocusGain(aspect.id(), delta));
+        data.addFocusGain(aspect.id(), delta);
+        syncBonuses(player);
         return true;
+    }
+
+    /**
+     * Pushes the changed bonuses to the holder's client - DMZ's own
+     * pattern after every BonusStats write (BonusCommand L113-116).
+     * Mock players carry no connection and are skipped.
+     *
+     * @param player the bonus holder
+     */
+    static void syncBonuses(Player player) {
+        if (player instanceof ServerPlayer server
+                && server.connection != null) {
+            NetworkHandler.sendToTrackingEntityAndSelf(
+                    new ProgressionSyncS2C(server), server);
+        }
     }
 
     /**

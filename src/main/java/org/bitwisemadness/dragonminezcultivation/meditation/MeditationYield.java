@@ -179,8 +179,13 @@ public final class MeditationYield {
     public static String focusLabel(String focusId) {
         Focus focus = parseFocus(focusId);
         if (focus.track() != null) {
-            String id = focus.track().id();
-            return Character.toUpperCase(id.charAt(0)) + id.substring(1);
+            // Mirrors the focus.track.* lang values (plain-text
+            // fallback - this class carries no Minecraft types).
+            return switch (focus.track()) {
+                case PHYSICAL -> "Body Path";
+                case ENERGY -> "Ki Path";
+                case SPIRITUAL -> "Spirit Path";
+            };
         }
         if (focus.kind() == FocusKind.RESEARCH
                 && focus.target() != null && !focus.target().isEmpty()) {

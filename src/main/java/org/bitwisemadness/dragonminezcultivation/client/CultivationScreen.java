@@ -278,7 +278,7 @@ public final class CultivationScreen extends MenuFrame {
             TierView view = new TierView(track, ladder, tierIndex,
                     data.layerProgress(track));
             // The stats screen's row shape: label left, value right.
-            Component trackName = MenuPaint.lit(pretty(track.id()));
+            Component trackName = MenuPaint.tr(track.labelKey());
             FormattedCharSequence nameFitted = MenuPaint.fit(minecraft.font,
                     trackName, Math.round((box.w() - 16) / 0.85F));
             MenuPaint.text(graphics, minecraft.font, nameFitted, x0, y,
@@ -298,7 +298,7 @@ public final class CultivationScreen extends MenuFrame {
                     x1 - gradeWidth, y + 9, SMALL_COLOUR, false, 0.7F);
             Component realmTitle = MenuPaint.tr(
                     "gui.dragonminez_cultivation.menu.realm_line",
-                    pretty(track.id()), view.tier().name());
+                    MenuPaint.tr(track.labelKey()), view.tier().name());
             if (over(mouseX, mouseY, x0, y - 1, x1 - x0, 9)) {
                 tooltip(graphics, tipX, tipY, realmTitle,
                         view.realmLines(), List.of(),
@@ -542,26 +542,6 @@ public final class CultivationScreen extends MenuFrame {
         }
         return minecraft.player.getCapability(CultivationData.INSTANCE)
                 .resolve().orElse(null);
-    }
-
-    /**
-     * @param id a datapack id ({@code qi_gathering})
-     * @return the id as a display label ({@code Qi Gathering})
-     */
-    private static String pretty(String id) {
-        String[] words = id.replace('_', ' ').split(" ");
-        StringBuilder out = new StringBuilder();
-        for (String word : words) {
-            if (word.isEmpty()) {
-                continue;
-            }
-            if (out.length() > 0) {
-                out.append(' ');
-            }
-            out.append(Character.toUpperCase(word.charAt(0)))
-                    .append(word.substring(1));
-        }
-        return out.toString();
     }
 }
 //?}

@@ -8,6 +8,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.CapabilityManager;
@@ -18,9 +20,11 @@ import net.minecraftforge.common.capabilities.RegisterCapabilitiesEvent;
 import net.minecraftforge.common.util.LazyOptional;
 import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
-import org.bitwisemadness.dragonminezcultivation.growth.BreakthroughGains;
+import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
+import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 import org.bitwisemadness.dragonminezcultivation.progression.EntryProgress;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionManager;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
@@ -36,9 +40,10 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * namespace). Progress math is config-driven (tunability rule): gains are
  * scaled by the rate multiplier, clamp at the current tier's layers, and
  * wait at the ceiling until a breakthrough advances the tier. A
- * breakthrough also pays our configured attribute gains (see
- * {@link BreakthroughGains}) - they are cultivation's own, no other mod
- * sits in between.</p>
+ * breakthrough writes no attribute of its own any more (owner ruling:
+ * realm/grade IS the reward - it multiplies DMZ's stats through
+ * {@link org.bitwisemadness.dragonminezcultivation.realm.RealmGradeMultiplier}),
+ * so the ladder advance is all it does.</p>
  */
 public final class CultivationData {
 
@@ -181,7 +186,7 @@ public final class CultivationData {
     }
 
     /**
-     * @param aspectId the aspect id ({@code str} ... {@code ki_efficiency})
+     * @param aspectId the aspect id ({@code str} ... {@code ki_purity})
      * @return the accumulated focus gain for that aspect (0 when the
      *     path has never paid it out)
      */
@@ -436,13 +441,13 @@ public final class CultivationData {
     }
 
     /**
-     * Advances one tier, resets layer progress, and - when a real holder
-     * is present - pays our configured breakthrough gains onto their
-     * attributes ({@link BreakthroughGains}: the no-cap curve plus the
-     * additive-modifier discipline).
+     * Advances one tier and resets layer progress. The realm/grade IS
+     * the breakthrough reward now (owner ruling: the flat attribute
+     * gains are gone - the multiplier they would have bought lives in
+     * {@code RealmGradeMultiplier}), so nothing else is written.
      *
-     * @param holder the player breaking through; {@code null} for
-     *     detached state (client sync copies) - gains need a holder
+     * @param holder the breakthrough's holder; unused since the gains
+     *     moved to the realm multiplier, kept for call-site stability
      * @param track the track
      * @return true when the breakthrough happened
      */
@@ -453,9 +458,6 @@ public final class CultivationData {
         tiers[track.ordinal()]++;
         progress[track.ordinal()] = 0.0D;
         dirty = true;
-        if (holder != null && CultivationConfig.enabled()) {
-            BreakthroughGains.apply(holder, track.id());
-        }
         return true;
     }
 
@@ -583,7 +585,12 @@ public final class CultivationData {
     }
 
     /**
-     * Keeps cultivation across death and respawn (game bus).
+     * Keeps cultivation across death and respawn (game bus). The
+     * AttributeMap does not travel with the clone (vanilla copies no
+     * attributes, DMZ clones only StatsData), so the ki Purity
+     * divisor is rebuilt from the ledger - remove first, then re-add,
+     * which keeps the rebuild idempotent across death and dimension
+     * changes alike.
      *
      * @param event the clone event
      */
@@ -595,6 +602,33 @@ public final class CultivationData {
         if (original != null && revived != null) {
             revived.copyFrom(original);
         }
+        if (revived != null) {
+            restoreKiPurity(event.getEntity(), revived);
+        }
+    }
+
+    /**
+     * Re-applies one accumulated ki Purity gain as the cultivation
+     * modifier on the clone's fresh AttributeMap.
+     *
+     * @param player the clone receiving the divisor
+     * @param data their cultivation state (carries the ledger)
+     */
+    private static void restoreKiPurity(Player player, CultivationData data) {
+        double gain = data.focusGain(AspectCatalog.KI_PURITY);
+        if (gain <= 0.0D) {
+            return;
+        }
+        Attribute attribute = ForgeRegistries.ATTRIBUTES.getValue(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID,
+                        AspectCatalog.KI_PURITY));
+        AttributeInstance instance = attribute == null
+                ? null : player.getAttribute(attribute);
+        if (instance == null) {
+            return;
+        }
+        AttributeWrites.removeGain(instance, AspectCatalog.SOURCE);
+        AttributeWrites.addGain(instance, AspectCatalog.SOURCE, gain);
     }
 
     /**
