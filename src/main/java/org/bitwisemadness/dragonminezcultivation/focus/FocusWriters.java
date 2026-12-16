@@ -10,6 +10,7 @@ import net.minecraft.world.entity.player.Player;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyFamily;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyManager;
+import org.bitwisemadness.dragonminezcultivation.alchemy.DeGatedFamilies;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
@@ -23,10 +24,11 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * dantian's ladder (the yield is grade-progress points, converted to
  * layers at this single write); an aspect grows one stat through the
  * no-cap curve; a general focus spreads evenly across <i>that track's</i>
- * aspects - or, on the spirit path, across every alchemy family's
- * research; a research focus banks points into one family until a tier
- * tips over, held below the spirit-realm ceiling; and the form focus
- * polishes the current base and stack forms through DMZ's own
+ * aspects - or, on the spirit path, across the alchemy families'
+ * research (the ruling's de-gated three take no share); a research
+ * focus banks points into one family until a tier tips over, held
+ * below the spirit-realm ceiling for the gated families; and the form
+ * focus polishes the current base and stack forms through DMZ's own
  * {@code Character.gainMastery}, so its rate seam, share split and
  * max-mastery cap all apply unchanged. Groups are gone (owner ruling:
  * the focus re-homes to single aspects) - a stale group id logs once
@@ -122,8 +124,9 @@ public final class FocusWriters {
 
     /**
      * A general focus spreads evenly across the chosen track's
-     * aspects - or, on the spirit path, across every family's
-     * research (the plan's "all families equally").
+     * aspects - or, on the spirit path, across the alchemy families'
+     * research (the plan's "all families equally"; the ruling's
+     * de-gated three take no share).
      *
      * @param player the sitting player
      * @param data their cultivation state
@@ -167,7 +170,10 @@ public final class FocusWriters {
     /**
      * One family's research: points bank until the configured cost
      * tips a tier, held below the spirit-realm ceiling (the alchemy
-     * tooltip's rule - the spirit realm caps the research).
+     * tooltip's rule - the spirit realm caps the research). The
+     * ruling's de-gated families (potions, charms, improvements)
+     * refuse the payout instead: spirit stops gating them, so a
+     * stale research id logs once and pays nothing.
      *
      * @param data the cultivation state
      * @param familyId the alchemy family
@@ -183,6 +189,12 @@ public final class FocusWriters {
             warnOnce("research:" + familyId,
                     "Unknown alchemy family '" + familyId + "' - the"
                             + " payout is skipped.");
+            return false;
+        }
+        if (DeGatedFamilies.contains(familyId)) {
+            warnOnce("research:degated:" + familyId,
+                    "Spiritual cultivation no longer gates the " + familyId
+                            + " family - its research payout is skipped.");
             return false;
         }
         int unlocked = data.researchTier(familyId);

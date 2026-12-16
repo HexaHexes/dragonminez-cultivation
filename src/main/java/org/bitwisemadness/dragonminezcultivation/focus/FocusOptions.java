@@ -6,6 +6,7 @@ import java.util.List;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.fml.ModList;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyManager;
+import org.bitwisemadness.dragonminezcultivation.alchemy.DeGatedFamilies;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
@@ -14,20 +15,23 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * the X utility menu's picking cascade): every cultivation track
  * carries its own list of valid focus options - the realm dantian
  * first (named for what it does, owner ruling: "Realm Breakthrough"),
- * then that path's aspects (body and energy), the spirit path's alchemy
- * research, form mastery and the held-item infusion (owner ruling:
- * held item lives under the spirit menu alone). The old group,
+ * then that path's aspects (body and energy), the spirit path's gated
+ * alchemy research, form mastery and the held-item infusion (owner
+ * ruling: held item lives under the spirit menu alone). The old group,
  * everything and universal-infusion entries are gone (owner rulings:
- * remove HP/STM/Ki + Regen, remove "cultivate everything").
+ * remove HP/STM/Ki + Regen, remove "cultivate everything"), and so are
+ * the potions, charms and improvements research picks (owner ruling:
+ * spirit stops gating those families).
  *
  * <p>The aspect ids mirror DMZ's stat vocabulary (not our content) -
  * six main stats plus the unified ki sub-stat, with SKP shown as SPD
  * while dragonminez-overhaul is loaded; the spirit list reads the
  * loaded alchemy families so a datapack's families are pickable
- * without code changes. Every kind goes through {@link FocusWriters} -
- * the general writer stays for ids an older pick may carry, while a
- * stale group id now pays nothing (groups are gone), and the held item
- * still waits on M4.</p>
+ * without code changes - minus the ruling's de-gated three
+ * ({@link DeGatedFamilies}). Every kind goes through
+ * {@link FocusWriters} - the general writer stays for ids an older
+ * pick may carry, while a stale group id now pays nothing (groups are
+ * gone), and the held item still waits on M4.</p>
  */
 public final class FocusOptions {
 
@@ -66,6 +70,12 @@ public final class FocusOptions {
             }
             case SPIRITUAL -> {
                 for (var family : AlchemyManager.INSTANCE.families()) {
+                    // Owner ruling: potions, charms and improvements
+                    // lose their meditation focus (spirit stops gating
+                    // them), so the picker never offers their ids.
+                    if (DeGatedFamilies.contains(family.id())) {
+                        continue;
+                    }
                     options.add(new Option("research:" + family.id(),
                             "gui.dragonminez_cultivation.alchemy."
                                     + family.id()));
