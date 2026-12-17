@@ -4,6 +4,7 @@ package org.bitwisemadness.dragonminezcultivation.attribute;
 import com.dragonminez.common.stats.StatsData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
@@ -64,6 +65,16 @@ public final class CultivationAttributes {
     /** Blood Purity - divisor on stamina and health costs, 1.0 neutral. */
     public static final RegistryObject<Attribute> BLOOD_PURITY =
             register("blood_purity", 1.0D, 1.0D, DIVISOR_MAX);
+
+    /**
+     * Spirit-beast cultivation realm (canon A52): 0 = not a promoted
+     * beast, 1-12 = the energy-ladder stage. Syncable, so the value a
+     * promotion writes server-side reaches the tracking client - the
+     * only channel the inner aura can read (vanilla tags and
+     * persistent NBT never travel).
+     */
+    public static final RegistryObject<Attribute> SPIRIT_REALM =
+            register("spirit_realm", 0.0D, 0.0D, 12.0D);
 
     /**
      * The divisor's span: 1.0 is neutral, 10.0 is the ceiling, so the
@@ -162,10 +173,19 @@ public final class CultivationAttributes {
             EntityAttributeModificationEvent event) {
         event.add(EntityType.PLAYER, KI_PURITY.get());
         event.add(EntityType.PLAYER, BLOOD_PURITY.get());
+        // A52: every other supplied type carries the realm slot - the
+        // event offers no class accessor (EntityType.getBaseClass
+        // always answers Entity.class), so the filter is "not player".
+        for (EntityType<? extends LivingEntity> type : event.getTypes()) {
+            if (type != EntityType.PLAYER) {
+                event.add(type, SPIRIT_REALM.get());
+            }
+        }
     }
 
     /**
-     * Registers one purity attribute. {@code setSyncable(true)} is
+     * Registers one attribute under our namespace. {@code
+     * setSyncable(true)} is
      * load-bearing (owner bug report: "KPR and BPR are not updated
      * when increased through the stats menu"): {@code AttributeMap}
      * only puts instances whose attribute carries that flag into its

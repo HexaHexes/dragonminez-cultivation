@@ -112,6 +112,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -145,6 +147,8 @@ import com.mojang.serialization.JsonOps;
 import java.util.HashMap;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
@@ -153,6 +157,7 @@ import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 import net.minecraftforge.fml.ModList;
 import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
 import org.bitwisemadness.dragonminezcultivation.registry.BlockEntities;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritBeast;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
 import org.bitwisemadness.dragonminezcultivation.client.color.AlchemyTintHelper;
@@ -4172,6 +4177,38 @@ public final class SmokeGameTests {
         expectSuggestions(suggestions(dispatcher, source,
                         "cultivation beast convert @"),
                 "beast convert selectors", "@a", "@s");
+        helper.succeed();
+    }
+
+    /**
+     * Canon A52: promotion stamps the syncable spirit_realm attribute
+     * the client aura reads - the channel the vanilla tag and the
+     * persistent NBT never travel on - and an unpromoted mob stays 0.
+     *
+     * @param helper the test harness
+     */
+    @GameTest(template = "empty")
+    public static void spirit_beast_stamps_realm_attribute(
+            GameTestHelper helper) {
+        AttributeSupplier cowSupplier =
+                DefaultAttributes.getSupplier(EntityType.COW);
+        helper.assertTrue(cowSupplier != null,
+                "the cow type has a supplier at all");
+        helper.assertTrue(
+                cowSupplier.hasAttribute(CultivationAttributes.SPIRIT_REALM.get()),
+                "the cow supplier carries spirit_realm from the"
+                        + " attribute-modification event");
+        Cow cow = helper.spawn(EntityType.COW, new BlockPos(1, 1, 1));
+        Sheep sheep = helper.spawn(EntityType.SHEEP, new BlockPos(3, 1, 1));
+        SpiritRoll.Roll roll = SpiritRoll.roll(4, "spirit");
+        SpiritBeast.promote(cow, roll);
+        helper.assertTrue(cow.getAttributeValue(
+                        CultivationAttributes.SPIRIT_REALM.get())
+                        == roll.realmStage(),
+                "the promoted beast carries its realm stage");
+        helper.assertTrue(sheep.getAttributeValue(
+                        CultivationAttributes.SPIRIT_REALM.get()) == 0.0D,
+                "an unpromoted mob stays unstamped");
         helper.succeed();
     }
 
