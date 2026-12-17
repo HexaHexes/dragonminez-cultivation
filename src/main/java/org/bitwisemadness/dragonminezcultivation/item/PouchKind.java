@@ -200,15 +200,21 @@ public enum PouchKind {
      * @param realms the ladder length the realm axis spans
      * @return the derived cap, clamped into [1, configMax] (configMax when it is 0 or 1)
      */
+    /** The unified grade band (canon A23); mirrors forge-gated GRADE_MAX. */
+    private static final int GRADE_MAX = 9;
+
+    /** The band floor (canon A23); mirrors forge-gated GRADE_MIN. */
+    private static final int GRADE_MIN = 1;
+
     public static int derivedCapacity(int configMax, int realm, int grade,
                                       int realms) {
         if (configMax <= 1) {
             return configMax;
         }
-        int span = Math.max(1, (realms - 1) * TabMatrix.GRADE_MAX
-                + (TabMatrix.GRADE_MAX - 1));
-        int clampedGrade = Math.max(TabMatrix.GRADE_MIN, grade);
-        int progress = (Math.max(realm, 1) - 1) * TabMatrix.GRADE_MAX
+        int span = Math.max(1, (realms - 1) * GRADE_MAX
+                + (GRADE_MAX - 1));
+        int clampedGrade = Math.max(GRADE_MIN, grade);
+        int progress = (Math.max(realm, 1) - 1) * GRADE_MAX
                 + (clampedGrade - 1);
         return 1 + (configMax - 1) * Math.min(progress, span) / span;
     }
