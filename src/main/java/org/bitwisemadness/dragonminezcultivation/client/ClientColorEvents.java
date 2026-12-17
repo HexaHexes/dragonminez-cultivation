@@ -1,7 +1,6 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.client;
 
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterColorHandlersEvent;

@@ -2858,14 +2858,11 @@ public final class SmokeGameTests {
         requireRealmGradeLines(rowAt(materials, herb,
                 SpiritStamps.REALM_STAGE, 1, SpiritStamps.GRADE, 1),
                 helper, Track.ENERGY, "spirit herb rows");
-        requireRealmGradeLines(rowAt(pills, Items.PILL_BODY.get(),
-                PouchTags.PILL_REALM, 1, PouchTags.SPIRIT_RANK, 1),
+        requireRealmGradeLines(pillRow(pills, "body", 1, 1),
                 helper, Track.PHYSICAL, "body pill rows");
-        requireRealmGradeLines(rowAt(pills, Items.PILL_KI.get(),
-                PouchTags.PILL_REALM, 1, PouchTags.SPIRIT_RANK, 1),
+        requireRealmGradeLines(pillRow(pills, "ki", 1, 1),
                 helper, Track.ENERGY, "ki pill rows");
-        requireRealmGradeLines(rowAt(pills, Items.PILL_SPIRIT.get(),
-                PouchTags.PILL_REALM, 1, PouchTags.SPIRIT_RANK, 1),
+        requireRealmGradeLines(pillRow(pills, "spirit", 1, 1),
                 helper, Track.SPIRITUAL, "spirit pill rows");
         requireRealmGradeLines(rowAt(oils, Items.OIL_KI.get(),
                 PouchTags.PILL_REALM, 1, PouchTags.SPIRIT_RANK, 1),
@@ -2888,7 +2885,7 @@ public final class SmokeGameTests {
                         + " class (A50.4a), got " + herbName);
             }
         }
-        lines.clear();
+        List<Component> lines = new ArrayList<>();
         ItemStack blankPillStack = new ItemStack(Items.PILL.get());
         blankPillStack.getItem().appendHoverText(blankPillStack, helper.getLevel(),
                 lines, TooltipFlag.NORMAL);
@@ -2928,14 +2925,14 @@ public final class SmokeGameTests {
         List<ItemStack> pouches = TabMatrix.pouches();
 
         // A36: each pill colours by its own path's realm ladder.
-        requireRealmDrivesTint(pillColor(pills, Items.PILL_BODY.get(), Track.PHYSICAL,
-                0, 1, 1), pillColor(pills, Items.PILL_BODY.get(), Track.PHYSICAL,
+        requireRealmDrivesTint(pillColor(pills, Items.PILL.get(), Track.PHYSICAL,
+                0, 1, 1), pillColor(pills, Items.PILL.get(), Track.PHYSICAL,
                 0, realms, 1), "body pill");
-        requireRealmDrivesTint(pillColor(pills, Items.PILL_KI.get(), Track.ENERGY,
-                0, 1, 1), pillColor(pills, Items.PILL_KI.get(), Track.ENERGY,
+        requireRealmDrivesTint(pillColor(pills, Items.PILL.get(), Track.ENERGY,
+                0, 1, 1), pillColor(pills, Items.PILL.get(), Track.ENERGY,
                 0, realms, 1), "ki pill");
-        requireRealmDrivesTint(pillColor(pills, Items.PILL_SPIRIT.get(), Track.SPIRITUAL,
-                0, 1, 1), pillColor(pills, Items.PILL_SPIRIT.get(), Track.SPIRITUAL,
+        requireRealmDrivesTint(pillColor(pills, Items.PILL.get(), Track.SPIRITUAL,
+                0, 1, 1), pillColor(pills, Items.PILL.get(), Track.SPIRITUAL,
                 0, realms, 1), "spirit pill");
 
         // Oils follow their infusion path (A37.1: demonic = physical).
@@ -2962,10 +2959,10 @@ public final class SmokeGameTests {
                 realms, 1), "materials pouch");
 
         // The three paths never share a colour at the same realm (A36).
-        int physical = pillColor(pills, Items.PILL_BODY.get(), Track.PHYSICAL,
+        int physical = pillColor(pills, Items.PILL.get(), Track.PHYSICAL,
                 0, 5, 9);
-        int energy = pillColor(pills, Items.PILL_KI.get(), Track.ENERGY, 0, 5, 9);
-        int spiritual = pillColor(pills, Items.PILL_SPIRIT.get(), Track.SPIRITUAL,
+        int energy = pillColor(pills, Items.PILL.get(), Track.ENERGY, 0, 5, 9);
+        int spiritual = pillColor(pills, Items.PILL.get(), Track.SPIRITUAL,
                 0, 5, 9);
         if (physical == energy || energy == spiritual || physical == spiritual) {
             throw new IllegalStateException("the three paths must tint apart at one realm,"
@@ -2974,8 +2971,8 @@ public final class SmokeGameTests {
         }
 
         // Grade intensity still rides on top of the realm colour (A35).
-        requireGradeDrivesTint(pillColor(pills, Items.PILL_KI.get(), Track.ENERGY,
-                0, 5, 1), pillColor(pills, Items.PILL_KI.get(), Track.ENERGY,
+        requireGradeDrivesTint(pillColor(pills, Items.PILL.get(), Track.ENERGY,
+                0, 5, 1), pillColor(pills, Items.PILL.get(), Track.ENERGY,
                 0, 5, 9), "ki pill layer0");
         requireGradeDrivesTint(pouchColor(pouches, Items.POUCH_PILL.get(), 0, 5, 1),
                 pouchColor(pouches, Items.POUCH_PILL.get(), 0, 5, 9),
@@ -2985,8 +2982,8 @@ public final class SmokeGameTests {
                 "beast core layer0");
 
         // A50.1: layer1 wears the grade for pills, oils, cores, pouches.
-        requireGradeDrivesTint(pillColor(pills, Items.PILL_KI.get(), Track.ENERGY,
-                1, 5, 1), pillColor(pills, Items.PILL_KI.get(), Track.ENERGY,
+        requireGradeDrivesTint(pillColor(pills, Items.PILL.get(), Track.ENERGY,
+                1, 5, 1), pillColor(pills, Items.PILL.get(), Track.ENERGY,
                 1, 5, 9), "ki pill layer1");
         requireGradeDrivesTint(oilColor(oils, Items.OIL_KI.get(), false, 1, 5, 1),
                 oilColor(oils, Items.OIL_KI.get(), false, 1, 5, 9), "ki oil layer1");
@@ -2998,8 +2995,8 @@ public final class SmokeGameTests {
                 "pill pouch layer1");
 
         // A50.1: layer1 ignores the realm - the grade alone drives it.
-        if (pillColor(pills, Items.PILL_KI.get(), Track.ENERGY, 1, 1, 1)
-                != pillColor(pills, Items.PILL_KI.get(), Track.ENERGY, 1, realms, 1)) {
+        if (pillColor(pills, Items.PILL.get(), Track.ENERGY, 1, 1, 1)
+                != pillColor(pills, Items.PILL.get(), Track.ENERGY, 1, realms, 1)) {
             throw new IllegalStateException("layer1 must follow the grade only, not the"
                     + " realm (A50.1)");
         }
@@ -3108,6 +3105,22 @@ public final class SmokeGameTests {
         }
         throw new IllegalStateException("no " + item + " row at realm " + realm
                 + " grade " + grade);
+    }
+
+    /** The single pill item's matrix row for a path stamp (canon A41/A53). */
+    private static ItemStack pillRow(List<ItemStack> rows, String path,
+            int realm, int grade) {
+        for (ItemStack row : rows) {
+            CompoundTag tag = row.getTag();
+            if (row.getItem() == Items.PILL.get() && tag != null
+                    && path.equals(tag.getString(PillItem.TAG_PILL_PATH))
+                    && tag.getInt(PouchTags.PILL_REALM) == realm
+                    && tag.getInt(PouchTags.SPIRIT_RANK) == grade) {
+                return row;
+            }
+        }
+        throw new IllegalStateException("no pill row for path " + path
+                + " realm " + realm + " grade " + grade);
     }
 
     /**
