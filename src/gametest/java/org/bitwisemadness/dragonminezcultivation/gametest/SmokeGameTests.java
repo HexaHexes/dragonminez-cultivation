@@ -2631,7 +2631,7 @@ public final class SmokeGameTests {
         ItemStack stampedSenzu = new ItemStack(senzu);
         stampedSenzu.getOrCreateTag().putString(
                 SenzuPillItem.TAG_SENZU_TYPE, SenzuPillItem.TYPE_HEALTH);
-        if (!"Health Senzu Pill".equals(stampedSenzu.getHoverName().getString())) {
+        if (!"Senzu Pill (§cHealth§r)".equals(stampedSenzu.getHoverName().getString())) {
             throw new IllegalStateException("a health-stamped senzu pill must"
                     + " name itself, got " + stampedSenzu.getHoverName().getString());
         }
@@ -4270,9 +4270,9 @@ public final class SmokeGameTests {
     public static void pill_consume_grants_matching_boost(GameTestHelper helper) {
         // A25/A41: the name composes from the stamp; the plain row
         // keeps the base "Meditation Pill".
-        if (!"Body Meditation Pill".equals(
+        if (!"Meditation Pill (§cBody§r)".equals(
                 pathPill(Track.PHYSICAL).getHoverName().getString())
-                || !"Ki Meditation Pill".equals(
+                || !"Meditation Pill (§bKi§r)".equals(
                 pathPill(Track.ENERGY).getHoverName().getString())
                 || !"Meditation Pill".equals(
                 new ItemStack(Items.PILL.get()).getHoverName().getString())) {

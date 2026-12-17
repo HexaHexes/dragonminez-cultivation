@@ -19,9 +19,11 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * predicate ({@code PillModelProperties}) over the shipped senzu
  * textures.
  *
- * <p>The display name follows canon A25's core pattern: a stamped pill
- * prefixes its type ("Health Senzu Pill"), an unstamped stack keeps
- * the plain "Senzu Pill".</p>
+ * <p>The display name follows canon A60 (DMZ senzu-bean style, the
+ * exact bytes of {@code Senzu Bean (§cHealth§r)}): a stamped pill
+ * appends a colored parenthetical variant - "Senzu Pill (§cHealth§r)"
+ * / "(§bKi§r)" / "(§eStamina§r)", colors copied verbatim from DMZ's
+ * beans - an unstamped stack keeps the plain "Senzu Pill".</p>
  *
  * <p>No consume/dose/effect behavior exists yet - the senzu restore
  * lands with the pill branch (stamped craft at the alchemy station,
@@ -100,9 +102,11 @@ public final class SenzuPillItem extends Item {
     }
 
     /**
-     * The pill names itself by its stamped type (canon A25's core
-     * pattern): "Health Senzu Pill" / "Ki Senzu Pill" / "Stamina
-     * Senzu Pill"; an unknown or missing stamp keeps the plain name.
+     * The pill names itself by its stamped variant (canon A60, DMZ
+     * senzu-bean style): "Senzu Pill (§cHealth§r)" / "(§bKi§r)" /
+     * "(§eStamina§r)" - the exact bytes and colors of DMZ's
+     * {@code Senzu Bean (§cHealth§r)} beans - composed over the base
+     * lang name; an unknown or missing stamp keeps the plain name.
      *
      * @param stack the stack being named
      * @return the composed display name
@@ -110,11 +114,19 @@ public final class SenzuPillItem extends Item {
     @Override
     public Component getName(ItemStack stack) {
         String type = typeOf(stack);
-        if (type != null) {
-            return Component.literal(Character.toUpperCase(type.charAt(0))
-                    + type.substring(1) + " ").append(super.getName(stack));
+        String color = switch (type == null ? "" : type) {
+            case TYPE_HEALTH -> "§c";
+            case TYPE_KI -> "§b";
+            case TYPE_STAMINA -> "§e";
+            default -> null;
+        };
+        if (color == null) {
+            return super.getName(stack);
         }
-        return super.getName(stack);
+        return Component.empty().append(super.getName(stack))
+                .append(Component.literal(
+                        " (" + color + Character.toUpperCase(type.charAt(0))
+                        + type.substring(1) + "§r)"));
     }
 }
 //?}
