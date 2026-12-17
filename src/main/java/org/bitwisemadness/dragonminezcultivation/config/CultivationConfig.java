@@ -162,6 +162,9 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.IntValue MAX_PILL_CAPACITY;
     private static final ForgeConfigSpec.IntValue MAX_HERB_CAPACITY;
     private static final ForgeConfigSpec.IntValue MAX_CORE_CAPACITY;
+    private static final ForgeConfigSpec.IntValue MAX_LIQUID_ESSENCE_CAPACITY;
+    private static final ForgeConfigSpec.IntValue MAX_SPIRIT_ORE_CAPACITY;
+    private static final ForgeConfigSpec.IntValue MAX_SPIRIT_INGOT_CAPACITY;
     private static final ForgeConfigSpec.IntValue MAX_RARITY_MATERIAL_CAPACITY;
     private static final ForgeConfigSpec.IntValue MAX_GEM_CAPACITY;
     private static final Map<PouchCategory, ForgeConfigSpec.IntValue>
@@ -173,6 +176,9 @@ public final class CultivationConfig {
             PouchCategory.PILL, 48,
             PouchCategory.HERB, 16,
             PouchCategory.CORE, 16,
+            PouchCategory.LIQUID_ESSENCE, 16,
+            PouchCategory.SPIRIT_ORE, 16,
+            PouchCategory.SPIRIT_INGOT, 16,
             PouchCategory.RARITY_MATERIAL, 16,
             PouchCategory.GEM, 64);
     private static final ForgeConfigSpec.IntValue BACKPACK_MAX_STORAGE;
@@ -801,8 +807,25 @@ public final class CultivationConfig {
                 .comment("Materials Pouch beast cores (canon A2).")
                 .defineInRange("maxCoreCapacity",
                         STORAGE_DEFAULTS.get(PouchCategory.CORE), 0, 64);
+        MAX_LIQUID_ESSENCE_CAPACITY = builder
+                .comment("Materials Pouch Liquid Essence (canons A62/A64); the",
+                        "id route ships ahead of the A62 item, so the default",
+                        "is this branch's choice - flagged for the owner.")
+                .defineInRange("maxLiquidEssenceCapacity",
+                        STORAGE_DEFAULTS.get(PouchCategory.LIQUID_ESSENCE), 0, 64);
+        MAX_SPIRIT_ORE_CAPACITY = builder
+                .comment("Materials Pouch spirit ore (canons A63/A64); ships",
+                        "ahead of the A63 item - default flagged.")
+                .defineInRange("maxSpiritOreCapacity",
+                        STORAGE_DEFAULTS.get(PouchCategory.SPIRIT_ORE), 0, 64);
+        MAX_SPIRIT_INGOT_CAPACITY = builder
+                .comment("Materials Pouch spirit ingots (canons A63/A64); ships",
+                        "ahead of the A63 item - default flagged.")
+                .defineInRange("maxSpiritIngotCapacity",
+                        STORAGE_DEFAULTS.get(PouchCategory.SPIRIT_INGOT), 0, 64);
         MAX_RARITY_MATERIAL_CAPACITY = builder
-                .comment("Materials Pouch Apotheosis rarity materials (canon A2).")
+                .comment("Gem Pouch Apotheosis rarity materials (canons A2, A64 -",
+                        "moved here from the Materials Pouch).")
                 .defineInRange("maxRarityMaterialCapacity",
                         STORAGE_DEFAULTS.get(PouchCategory.RARITY_MATERIAL), 0, 64);
         MAX_GEM_CAPACITY = builder
@@ -814,6 +837,10 @@ public final class CultivationConfig {
         STORAGE_CAPS.put(PouchCategory.PILL, MAX_PILL_CAPACITY);
         STORAGE_CAPS.put(PouchCategory.HERB, MAX_HERB_CAPACITY);
         STORAGE_CAPS.put(PouchCategory.CORE, MAX_CORE_CAPACITY);
+        STORAGE_CAPS.put(PouchCategory.LIQUID_ESSENCE,
+                MAX_LIQUID_ESSENCE_CAPACITY);
+        STORAGE_CAPS.put(PouchCategory.SPIRIT_ORE, MAX_SPIRIT_ORE_CAPACITY);
+        STORAGE_CAPS.put(PouchCategory.SPIRIT_INGOT, MAX_SPIRIT_INGOT_CAPACITY);
         STORAGE_CAPS.put(PouchCategory.RARITY_MATERIAL, MAX_RARITY_MATERIAL_CAPACITY);
         STORAGE_CAPS.put(PouchCategory.GEM, MAX_GEM_CAPACITY);
         builder.pop();

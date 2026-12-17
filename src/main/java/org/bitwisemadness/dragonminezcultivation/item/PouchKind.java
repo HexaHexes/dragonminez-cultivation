@@ -16,17 +16,21 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
  * through the datapack tag {@code #dragonminez_cultivation:spirit_herbs}
  * at insert time (canon A20.1, checked on the stack in
  * {@link PouchItem}), so packs extend the herb set without a code
- * change. The id tables cover the beans, pills, beast core, rarity
- * materials and gems. Senzu-plant herb ids arrive with M3a.</p>
+ * change. The id tables cover the beans, pills, oils, beast core, the
+ * A62/A63 material families and gems; Apotheosis rarity materials
+ * route to the Gem Pouch (A64). The A62/A63 ids match by string, so
+ * they only ever match once those branches register the items - absent
+ * ids cannot break this table. Senzu-plant herb ids arrive with M3a.</p>
  */
 public enum PouchKind {
-    /** Pill Bag: graded DMZ senzu beans plus our alchemy pills (canon A1). */
+    /** Pill Bag: graded DMZ senzu beans, our alchemy pills and the oils (canons A1, A64). */
     PILL(List.of(PouchCategory.BEAN, PouchCategory.PILL), null),
-    /** Materials Pouch: spirit herbs, beast cores, Apotheosis rarity materials (canon A2). */
+    /** Materials Pouch: spirit herbs, beast cores and the A62/A63 families (canons A2, A64). */
     MATERIALS(List.of(PouchCategory.HERB, PouchCategory.CORE,
-            PouchCategory.RARITY_MATERIAL), null),
-    /** Gem pouch: Apotheosis gems only; registers only while Apotheosis is present (A9.1). */
-    GEM(List.of(PouchCategory.GEM), "apotheosis");
+            PouchCategory.LIQUID_ESSENCE, PouchCategory.SPIRIT_ORE,
+            PouchCategory.SPIRIT_INGOT), null),
+    /** Gem pouch: Apotheosis gems AND rarity materials (canons A9.1, A64); registers only while Apotheosis is present (A9.1). */
+    GEM(List.of(PouchCategory.GEM, PouchCategory.RARITY_MATERIAL), "apotheosis");
 
     /** DMZ senzu beans (Regular, Health, Ki, Stamina) - the Pill Bag's bean half. */
     private static final Set<String> SENZU_BEANS = Set.of(
@@ -51,8 +55,17 @@ public enum PouchKind {
     private static final String OUR_PREFIX = OUR_NAMESPACE + ":";
     private static final String SPIRIT_HERB_PREFIX = OUR_NAMESPACE + ":spirit_";
     private static final String PILL_PREFIX = OUR_NAMESPACE + ":pill_";
+    private static final String OIL_PREFIX = OUR_NAMESPACE + ":oil_";
     private static final String BEAST_CORE = OUR_NAMESPACE + ":beast_core";
     private static final String GEM_ID = "apotheosis:gem";
+    // A64: the A62/A63 material families, matched by id string - these
+    // branches may not have registered the items yet, and an absent id
+    // simply never matches.
+    private static final String LIQUID_ESSENCE_ID =
+            OUR_NAMESPACE + ":liquid_essence";
+    private static final String SPIRIT_ORE_ID = OUR_NAMESPACE + ":spirit_ore";
+    private static final String SPIRIT_INGOT_ID =
+            OUR_NAMESPACE + ":spirit_ingot";
 
     private final List<PouchCategory> categories;
     private final String requiredMod;
@@ -120,8 +133,7 @@ public enum PouchKind {
         return switch (this) {
             case PILL -> pillCategory(itemId);
             case MATERIALS -> materialsCategory(itemId);
-            case GEM -> GEM_ID.equals(itemId) ? Optional.of(PouchCategory.GEM)
-                    : Optional.empty();
+            case GEM -> gemCategory(itemId);
         };
     }
 
@@ -225,8 +237,12 @@ public enum PouchKind {
         }
         // A41: the ONE pill item is the bare id; the senzu pill and
         // any future pill_* family join by prefix.
-        return itemId.equals(OUR_PREFIX + "pill")
-                || itemId.startsWith(PILL_PREFIX)
+        if (itemId.equals(OUR_PREFIX + "pill") || itemId.startsWith(PILL_PREFIX)) {
+            return Optional.of(PouchCategory.PILL);
+        }
+        // A64: the oils join the pill category (they matched nothing
+        // before this ruling - every pouch used to refuse them).
+        return itemId.startsWith(OIL_PREFIX)
                 ? Optional.of(PouchCategory.PILL)
                 : Optional.empty();
     }
@@ -236,8 +252,29 @@ public enum PouchKind {
             return Optional.of(PouchCategory.CORE);
         }
         // Herbs resolve through #dragonminez_cultivation:spirit_herbs on
-        // the stack (A20.1), not through this id table.
-        return RARITY_MATERIALS.contains(itemId) ? Optional.of(PouchCategory.RARITY_MATERIAL)
+        // the stack (A20.1); the A62/A63 families (A64) route by id
+        // string, so an id whose branch has not landed never matches.
+        if (LIQUID_ESSENCE_ID.equals(itemId)) {
+            return Optional.of(PouchCategory.LIQUID_ESSENCE);
+        }
+        if (SPIRIT_ORE_ID.equals(itemId)) {
+            return Optional.of(PouchCategory.SPIRIT_ORE);
+        }
+        if (SPIRIT_INGOT_ID.equals(itemId)) {
+            return Optional.of(PouchCategory.SPIRIT_INGOT);
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<PouchCategory> gemCategory(String itemId) {
+        if (GEM_ID.equals(itemId)) {
+            return Optional.of(PouchCategory.GEM);
+        }
+        // A64: rarity materials moved here from the Materials Pouch;
+        // both ids are Apotheosis' own, so the kind's requiredMod guard
+        // already covers their existence.
+        return RARITY_MATERIALS.contains(itemId)
+                ? Optional.of(PouchCategory.RARITY_MATERIAL)
                 : Optional.empty();
     }
 }
