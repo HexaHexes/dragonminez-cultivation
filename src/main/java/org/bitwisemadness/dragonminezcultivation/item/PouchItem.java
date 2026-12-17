@@ -5,12 +5,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
@@ -47,6 +49,12 @@ import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
  * Extract, drop-on-use and the tooltip are untouched.</p>
  */
 public class PouchItem extends BundleItem {
+
+    /** The pouch capacity line (A60.3): items held over the effective cap. */
+    private static final String PACK_CAPACITY_KEY =
+            "gui.dragonminez_cultivation.tooltip.pouchCapacity";
+    /** The vanilla bundle fullness line the capacity line replaces (A60.3). */
+    private static final String VANILLA_FULLNESS_KEY = "item.minecraft.bundle.fullness";
 
     /** Apotheosis rarity materials; the tag ships with Apotheosis and stays empty without it. */
     private static final TagKey<Item> RARITY_MATERIALS_TAG =
@@ -266,9 +274,13 @@ public class PouchItem extends BundleItem {
     }
 
     /**
-     * The vanilla fullness line plus the stamped realm and grade lines
-     * (canon A24; the pouches stamp the Spirit ladder); unstamped
-     * pouches keep only the vanilla line.
+     * The pouch capacity line plus the stamped realm and grade lines
+     * (canons A24, A60.3): the vanilla fullness line hardcodes the
+     * 64-weight bundle total, so pouches REPLACE it with their own
+     * capacity - items held over the effective cap, which is the
+     * stamped realm/grade floor (A46.2) summed over the held
+     * categories, or the config ceiling when unstamped (A39).
+     * Unstamped/unknown-kind stacks keep the vanilla line.
      *
      * @param stack the stack being named
      * @param level the level
@@ -279,7 +291,43 @@ public class PouchItem extends BundleItem {
     public void appendHoverText(ItemStack stack, Level level,
                                 List<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, level, tooltip, flag);
+        replaceFullnessLine(stack, tooltip);
         StampedItem.appendRealmGrade(stack, Track.SPIRITUAL, tooltip);
+    }
+
+    /**
+     * A60.3: swap the vanilla {@code Fullness: n/64} line for the
+     * pouch's own capacity (items/effective-cap). A kindless pouch
+     * keeps vanilla - there is no cap table to report.
+     *
+     * @param pouch the pouch stack
+     * @param tooltip the tooltip being built
+     */
+    private static void replaceFullnessLine(ItemStack pouch,
+                                            List<Component> tooltip) {
+        Optional<PouchKind> kind = kindOf(pouch);
+        if (kind.isEmpty()) {
+            return;
+        }
+        int held = 0;
+        int cap = 0;
+        for (PouchCategory category : kind.get().categories()) {
+            held += storedCount(pouch, kind.get(), category);
+            cap += PouchKind.effectiveCap(
+                    PouchTags.currentCapacity(pouch, category),
+                    CultivationConfig.maxCapacity(category));
+        }
+        Component capacity = Component.translatable(PACK_CAPACITY_KEY, held, cap)
+                .withStyle(ChatFormatting.GRAY);
+        for (int i = 0; i < tooltip.size(); i++) {
+            Component component = tooltip.get(i);
+            if (component.getContents() instanceof TranslatableContents contents
+                    && VANILLA_FULLNESS_KEY.equals(contents.getKey())) {
+                tooltip.set(i, capacity);
+                return;
+            }
+        }
+        tooltip.add(capacity);
     }
 
     private static void restoreParked(Slot slot, ItemStack parked) {

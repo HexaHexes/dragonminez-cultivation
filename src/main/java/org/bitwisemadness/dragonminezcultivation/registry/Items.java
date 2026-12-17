@@ -1,6 +1,8 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.registry;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -184,7 +186,8 @@ public final class Items {
             TABS.register("beast_cores", () -> buildTab(
                     "itemGroup.dragonminez_cultivation.beast_cores",
                     () -> new ItemStack(BEAST_CORE.get()),
-                    Items::isCorePath, Items::coreMatrix, null, null));
+                    Items::isCorePath, Items::coreMatrix, null,
+                    TabMatrix.CORES_ORDER, null));
 
     /**
      * The Spirit Herbs tab (A55): every spirit item's matrix plus the
@@ -195,7 +198,8 @@ public final class Items {
                     "itemGroup.dragonminez_cultivation.spirit_herbs",
                     Items::spiritHerbIcon,
                     Items::isHerbPath, Items::herbMatrix,
-                    TabMatrix::appendPackCrops, BEAST_CORES_KEY));
+                    TabMatrix::appendPackCrops, TabMatrix.HERBS_ORDER,
+                    BEAST_CORES_KEY));
 
     /** The Pills tab (A55): the single pill item's rows, blank row kept (A24). */
     public static final RegistryObject<CreativeModeTab> PILLS_TAB =
@@ -203,22 +207,24 @@ public final class Items {
                     "itemGroup.dragonminez_cultivation.pills",
                     () -> new ItemStack(PILL.get()),
                     Items::isPillPath, Items::pillMatrix, null,
-                    SPIRIT_HERBS_KEY));
+                    TabMatrix.PILL_ORDER, SPIRIT_HERBS_KEY));
 
     /** The Oils tab (A55): both oils' stamped rows (A24: never blank). */
     public static final RegistryObject<CreativeModeTab> OILS_TAB =
             TABS.register("oils", () -> buildTab(
                     "itemGroup.dragonminez_cultivation.oils",
                     () -> new ItemStack(OIL_KI.get()),
-                    Items::isOilPath, Items::oilMatrix, null, PILLS_KEY));
+                    Items::isOilPath, Items::oilMatrix, null,
+                    TabMatrix.OILS_ORDER, PILLS_KEY));
 
-    /** The Pouches tab (A55): every pouch's matrix plus the plain backpack row. */
+    /** The Pouches tab (A55): every pouch's matrix plus the backpack spread (A60.2). */
     public static final RegistryObject<CreativeModeTab> POUCHES_TAB =
             TABS.register("pouches", () -> buildTab(
                     "itemGroup.dragonminez_cultivation.pouches",
                     () -> new ItemStack(POUCH_PILL.get()),
                     Items::isPouchPath, Items::pouchMatrix,
-                    Items::appendSpatialBackpack, OILS_KEY));
+                    Items::appendSpatialBackpack, TabMatrix.POUCHES_ORDER,
+                    OILS_KEY));
 
     private Items() {
     }
@@ -391,18 +397,18 @@ public final class Items {
     }
 
     /**
-     * The Pouches tab's plain spatial-backpack row (A55 follow-up):
-     * SBP-conditional like its registration (the optional IS the
-     * LoaderAccess guard), shown UNSTAMPED - the stamped max_* caps
-     * are M4b's station craft, not this matrix's. Pouches themselves
-     * keep A24's no-blank-row rule, so this is the tab's only plain
-     * stack.
+     * The Pouches tab's spatial-backpack tail (A21 follow-up, A60.2):
+     * the full path x realm x grade spread instead of the old plain
+     * row - stamped with the pouch tint's keys. SBP-conditional like
+     * its registration: without the mod the item never registers, so
+     * the scan finds nothing. No {@code max_storage} stamp - that is
+     * M4b's station craft (flagged); the wrapper keeps Sophisticated
+     * Backpacks' own sizing until then (BackpackSize.UNSTAMPED).
      *
      * @param output the tab sink
      */
     public static void appendSpatialBackpack(CreativeModeTab.Output output) {
-        SPATIAL_BACKPACK.ifPresent(object ->
-                output.accept(new ItemStack(object.get())));
+        TabMatrix.spatialBackpackRows().forEach(output::accept);
     }
 
     /**
@@ -453,6 +459,7 @@ public final class Items {
             Supplier<ItemStack> icon, Predicate<String> pathFilter,
             BiConsumer<Item, CreativeModeTab.Output> matrix,
             Consumer<CreativeModeTab.Output> extra,
+            Comparator<ItemStack> order,
             ResourceKey<CreativeModeTab> tabBefore) {
         CreativeModeTab.Builder builder = CreativeModeTab.builder()
                 .title(Component.translatable(titleKey))
@@ -461,6 +468,9 @@ public final class Items {
             builder.withTabsBefore(tabBefore);
         }
         return builder.displayItems((parameters, output) -> {
+            List<ItemStack> plain = new ArrayList<>();
+            List<ItemStack> rows = new ArrayList<>();
+            CreativeModeTab.Output collect = (stack, visibility) -> rows.add(stack);
             ForgeRegistries.ITEMS.getEntries().stream()
                     .filter(entry -> DragonMineZCultivation.MOD_ID.equals(
                             entry.getKey().location().getNamespace()))
@@ -469,13 +479,21 @@ public final class Items {
                     .forEach(entry -> {
                         // A24: the blank-excluded families show stamped rows only.
                         if (showsBlankRow(entry.getKey().location().getPath())) {
-                            output.accept(entry.getValue());
+                            plain.add(new ItemStack(entry.getValue()));
                         }
-                        matrix.accept(entry.getValue(), output);
+                        matrix.accept(entry.getValue(), collect);
                     });
             if (extra != null) {
-                extra.accept(output);
+                extra.accept(collect);
             }
+            // A60.1: plain rows carry no sort keys and stay first, then
+            // the stamped matrix in the family's order (stable sort -
+            // equal keys keep insertion order, so the run is deterministic).
+            plain.forEach(output::accept);
+            if (order != null) {
+                rows.sort(order);
+            }
+            rows.forEach(output::accept);
         }).build();
     }
 

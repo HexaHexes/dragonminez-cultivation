@@ -2,6 +2,7 @@
 package org.bitwisemadness.dragonminezcultivation.item;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -431,6 +432,113 @@ public final class TabMatrix {
             });
         }
         return stack;
+    }
+
+    /**
+     * The spatial backpack's rows (canon A60.2): the full spread -
+     * both infusion currencies x the Spirit ladder x the full grade
+     * band - carrying exactly the keys the pouch tint reads
+     * ({@code pouch_realm}/{@code pouch_grade}/{@code infusion_type});
+     * the A46.2 capacity stamp self-guards (no {@link PouchKind}, so
+     * no {@code max_*} rides along - the wrapper keeps Sophisticated
+     * Backpacks' own sizing until M4b stamps {@code max_storage}).
+     * Empty when the backpack is not registered (SBP absent - the
+     * SBP-conditional guard).
+     *
+     * @return the backpack matrix
+     */
+    public static List<ItemStack> spatialBackpackRows() {
+        List<ItemStack> rows = new ArrayList<>();
+        for (Item item : ourItems(path -> "spatial_backpack".equals(path))) {
+            rows.addAll(pouchRows(item));
+        }
+        return rows;
+    }
+
+    /** A60.1: cores sort by bloodline (canon class order), realm, grade. */
+    public static final Comparator<ItemStack> CORES_ORDER =
+            Comparator.comparingInt((ItemStack row) -> bloodlineIndex(row))
+                    .thenComparingInt(row -> intTag(row, PouchTags.REALM_STAGE))
+                    .thenComparingInt(row -> intTag(row, PouchTags.SPIRIT_GRADE));
+
+    /**
+     * A60.1: pills sort by path - the meditation pill's
+     * {@code pill_path}, the senzu pill's type-mirrored path (the same
+     * axis ClientColorEvents tints on) - then realm, grade, with the
+     * registry id as the deterministic tiebreak (the meditation cell
+     * and the senzu cell share keys; id order keeps "pill" first).
+     */
+    public static final Comparator<ItemStack> PILL_ORDER =
+            Comparator.comparingInt((ItemStack row) -> pillPathOrdinal(row))
+                    .thenComparingInt(row -> intTag(row, PouchTags.PILL_REALM))
+                    .thenComparingInt(row -> intTag(row, PouchTags.SPIRIT_RANK))
+                    .thenComparing(row -> itemId(row));
+
+    /** A60.1: oils sort by their infusion path (demonic = physical first), realm, grade. */
+    public static final Comparator<ItemStack> OILS_ORDER =
+            Comparator.comparingInt((ItemStack row) -> oilPathOrdinal(row))
+                    .thenComparingInt(row -> intTag(row, PouchTags.PILL_REALM))
+                    .thenComparingInt(row -> intTag(row, PouchTags.SPIRIT_RANK));
+
+    /**
+     * A60.1: herbs sort by realm, grade, then registry id as the
+     * tiebreak (deterministic across locales, unlike display names) -
+     * the plain seed rows (no keys) land first.
+     */
+    public static final Comparator<ItemStack> HERBS_ORDER =
+            Comparator.comparingInt(
+                            (ItemStack row) -> intTag(row, PouchTags.REALM_STAGE))
+                    .thenComparingInt(row -> intTag(row, PouchTags.SPIRIT_GRADE))
+                    .thenComparing(row -> itemId(row));
+
+    /**
+     * A60.1: pouches (and the backpack spread) sort by infusion path
+     * (demonic first), realm, grade, with the registry id as the
+     * deterministic tiebreak - three items share every cell, and the
+     * registry's own iteration order is not guaranteed.
+     */
+    public static final Comparator<ItemStack> POUCHES_ORDER =
+            Comparator.comparingInt((ItemStack row) -> infusionPathOrdinal(row))
+                    .thenComparingInt(row -> intTag(row, PouchTags.POUCH_REALM))
+                    .thenComparingInt(row -> intTag(row, PouchTags.POUCH_GRADE))
+                    .thenComparing(row -> itemId(row));
+
+    private static int intTag(ItemStack row, String key) {
+        CompoundTag tag = row.getTag();
+        return tag == null ? 0 : tag.getInt(key);
+    }
+
+    private static int bloodlineIndex(ItemStack row) {
+        CompoundTag tag = row.getTag();
+        String bloodline = tag == null ? "" : tag.getString(PouchTags.BLOODLINE_CLASS);
+        int index = SpiritRoll.BLOODLINE_CLASSES.indexOf(bloodline);
+        return index < 0 ? 0 : index;
+    }
+
+    private static int pillPathOrdinal(ItemStack row) {
+        CompoundTag tag = row.getTag();
+        if (tag != null && tag.contains(PillItem.TAG_PILL_PATH)) {
+            return PillItem.pathOrdinal(row);
+        }
+        return SenzuPillItem.typeOrdinal(row);
+    }
+
+    private static int oilPathOrdinal(ItemStack row) {
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(row.getItem());
+        Track path = id == null ? null : alchemyTrack(id.getPath());
+        return path == null ? 0 : path.ordinal();
+    }
+
+    private static int infusionPathOrdinal(ItemStack row) {
+        CompoundTag tag = row.getTag();
+        String infusion = tag == null ? "" : tag.getString(PouchTags.INFUSION_TYPE);
+        return PouchTags.INFUSION_DEMONIC.equals(infusion)
+                ? Track.PHYSICAL.ordinal() : Track.ENERGY.ordinal();
+    }
+
+    private static String itemId(ItemStack row) {
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(row.getItem());
+        return id == null ? "" : id.toString();
     }
 
     /** The oil ladders (A11/A37.1): oil_ki = energy, oil_demonic = physical. */
