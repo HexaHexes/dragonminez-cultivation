@@ -212,6 +212,16 @@ test {
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     def expectedTests = 55
     doFirst {
+            // Issue #65: a run killed while the config-toggle test holds
+            // enabled=false persists it to the per-world server config and
+            // poisons every later local batch (the file only regenerates
+            // from source defaults when absent). Reset it each run so a
+            // killed batch can never take the next one down with it.
+            def serverConfig = file('run/world/serverconfig/dragonminez_cultivation-server.toml')
+            if (serverConfig.exists()) {
+                serverConfig.delete()
+            }
+
         // 1.20.1's GameTest runner resolves template="empty" from
         // run/gameteststructures (1.21.1 falls back to a built-in), so the
         // forge node materialises the one-block air structure itself.
