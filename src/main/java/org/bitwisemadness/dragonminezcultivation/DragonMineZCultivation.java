@@ -106,6 +106,7 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(CultivationData::onPlayerClone);
         MinecraftForge.EVENT_BUS.addListener(CultivationCommands::onRegisterCommands);
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onPlayerLoggedOut);
+        MinecraftForge.EVENT_BUS.addListener(LeyInterop::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(RealmLadderReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(AlchemyReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(ProgressionReload::onAddReloadListener);
