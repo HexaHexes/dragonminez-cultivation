@@ -1,7 +1,6 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.config;
 
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -164,29 +163,14 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue PILLS_POTENCY_GRADE_STEP;
     private static final ForgeConfigSpec.IntValue PILLS_GRADE_CAP;
     private static final ForgeConfigSpec.DoubleValue PILLS_MAX_POTENCY_MULTIPLIER;
-    private static final ForgeConfigSpec.IntValue MAX_BEAN_CAPACITY;
-    private static final ForgeConfigSpec.IntValue MAX_PILL_CAPACITY;
-    private static final ForgeConfigSpec.IntValue MAX_HERB_CAPACITY;
-    private static final ForgeConfigSpec.IntValue MAX_CORE_CAPACITY;
-    private static final ForgeConfigSpec.IntValue MAX_LIQUID_ESSENCE_CAPACITY;
-    private static final ForgeConfigSpec.IntValue MAX_SPIRIT_ORE_CAPACITY;
-    private static final ForgeConfigSpec.IntValue MAX_SPIRIT_INGOT_CAPACITY;
-    private static final ForgeConfigSpec.IntValue MAX_RARITY_MATERIAL_CAPACITY;
-    private static final ForgeConfigSpec.IntValue MAX_GEM_CAPACITY;
-    private static final Map<PouchCategory, ForgeConfigSpec.IntValue>
-            STORAGE_CAPS = new EnumMap<>(PouchCategory.class);
-    // Canon A3.1 defaults (spec FLAG 4.3): each pouch's keys sum to one
-    // full 64-weight bundle, so the granular caps never fight vanilla's total.
-    private static final Map<PouchCategory, Integer> STORAGE_DEFAULTS = Map.of(
-            PouchCategory.BEAN, 16,
-            PouchCategory.PILL, 48,
-            PouchCategory.HERB, 16,
-            PouchCategory.CORE, 16,
-            PouchCategory.LIQUID_ESSENCE, 16,
-            PouchCategory.SPIRIT_ORE, 16,
-            PouchCategory.SPIRIT_INGOT, 16,
-            PouchCategory.RARITY_MATERIAL, 16,
-            PouchCategory.GEM, 64);
+    /**
+     * A71: one shared ceiling for EVERY pouch category - the gem,
+     * materials and pill pouches share it exactly. 576 = nine stacks,
+     * the power-fantasy scale the ruling asks for; FLAGGED default and
+     * range for the owner.
+     */
+    private static final int SHARED_POUCH_DEFAULT = 576;
+    private static final ForgeConfigSpec.IntValue MAX_POUCH_CAPACITY;
     private static final ForgeConfigSpec.IntValue BACKPACK_MAX_STORAGE;
     private static final ForgeConfigSpec.IntValue BACKPACK_MAX_UPGRADE_SLOTS;
     private static final ForgeConfigSpec.DoubleValue AP_CONVERSION_SCALE;
@@ -838,66 +822,17 @@ public final class CultivationConfig {
                 .defineInRange("maxPotencyMultiplier", 3.0D, 1.0D, 100.0D);
         builder.pop();
 
-        builder.comment("Pouch capacity ceilings (canon A3.1: the granular keys",
-                "survive the folds - one stamped max_*/current_* pair per",
-                "category). Each key bounds that category's items, and",
-                "vanilla's 64-weight bundle ceiling still applies on top, so",
-                "raising a key can never push a pouch past what the bundle",
-                "can hold. Stamped max_* values may never exceed these.").push("storage");
-        MAX_BEAN_CAPACITY = builder
-                .comment("Pill Bag senzu beans (canon A1); 16 sits beside the",
-                        "48 pills below - the pair fills one 64-weight bundle.")
-                .defineInRange("maxBeanCapacity",
-                        STORAGE_DEFAULTS.get(PouchCategory.BEAN), 0, 64);
-        MAX_PILL_CAPACITY = builder
-                .comment("Pill Bag alchemy pills (canon A1).")
-                .defineInRange("maxPillCapacity",
-                        STORAGE_DEFAULTS.get(PouchCategory.PILL), 0, 64);
-        MAX_HERB_CAPACITY = builder
-                .comment("Materials Pouch spirit herbs (canon A2); herbs stack",
-                        "to 16 at 4 weight each, so 16 already fills the bundle.")
-                .defineInRange("maxHerbCapacity",
-                        STORAGE_DEFAULTS.get(PouchCategory.HERB), 0, 64);
-        MAX_CORE_CAPACITY = builder
-                .comment("Materials Pouch beast cores (canon A2).")
-                .defineInRange("maxCoreCapacity",
-                        STORAGE_DEFAULTS.get(PouchCategory.CORE), 0, 64);
-        MAX_LIQUID_ESSENCE_CAPACITY = builder
-                .comment("Materials Pouch Liquid Essence (canons A62/A64); the",
-                        "id route ships ahead of the A62 item, so the default",
-                        "is this branch's choice - flagged for the owner.")
-                .defineInRange("maxLiquidEssenceCapacity",
-                        STORAGE_DEFAULTS.get(PouchCategory.LIQUID_ESSENCE), 0, 64);
-        MAX_SPIRIT_ORE_CAPACITY = builder
-                .comment("Materials Pouch spirit ore (canons A63/A64); ships",
-                        "ahead of the A63 item - default flagged.")
-                .defineInRange("maxSpiritOreCapacity",
-                        STORAGE_DEFAULTS.get(PouchCategory.SPIRIT_ORE), 0, 64);
-        MAX_SPIRIT_INGOT_CAPACITY = builder
-                .comment("Materials Pouch spirit ingots (canons A63/A64); ships",
-                        "ahead of the A63 item - default flagged.")
-                .defineInRange("maxSpiritIngotCapacity",
-                        STORAGE_DEFAULTS.get(PouchCategory.SPIRIT_INGOT), 0, 64);
-        MAX_RARITY_MATERIAL_CAPACITY = builder
-                .comment("Gem Pouch Apotheosis rarity materials (canons A2, A64 -",
-                        "moved here from the Materials Pouch).")
-                .defineInRange("maxRarityMaterialCapacity",
-                        STORAGE_DEFAULTS.get(PouchCategory.RARITY_MATERIAL), 0, 64);
-        MAX_GEM_CAPACITY = builder
-                .comment("Apotheosis Gem Pouch gems (canon A9.1): one full",
-                        "bundle of gems while the mod is present.")
-                .defineInRange("maxGemCapacity",
-                        STORAGE_DEFAULTS.get(PouchCategory.GEM), 0, 64);
-        STORAGE_CAPS.put(PouchCategory.BEAN, MAX_BEAN_CAPACITY);
-        STORAGE_CAPS.put(PouchCategory.PILL, MAX_PILL_CAPACITY);
-        STORAGE_CAPS.put(PouchCategory.HERB, MAX_HERB_CAPACITY);
-        STORAGE_CAPS.put(PouchCategory.CORE, MAX_CORE_CAPACITY);
-        STORAGE_CAPS.put(PouchCategory.LIQUID_ESSENCE,
-                MAX_LIQUID_ESSENCE_CAPACITY);
-        STORAGE_CAPS.put(PouchCategory.SPIRIT_ORE, MAX_SPIRIT_ORE_CAPACITY);
-        STORAGE_CAPS.put(PouchCategory.SPIRIT_INGOT, MAX_SPIRIT_INGOT_CAPACITY);
-        STORAGE_CAPS.put(PouchCategory.RARITY_MATERIAL, MAX_RARITY_MATERIAL_CAPACITY);
-        STORAGE_CAPS.put(PouchCategory.GEM, MAX_GEM_CAPACITY);
+        builder.comment("Pouch capacity (canon A71: no 64 ceiling). One",
+                "shared value replaces the per-family keys - the gem,",
+                "materials and pill pouches share it exactly - and our",
+                "pouches bypass the vanilla bundle's 64-weight total, so",
+                "this key is the only bound left. Stamped max_* values",
+                "may never exceed it.").push("storage");
+        MAX_POUCH_CAPACITY = builder
+                .comment("Every category of the three pouches reads this one",
+                        "ceiling (canon A71). 576 = nine stacks - the",
+                        "power-fantasy scale; FLAGGED default and range.")
+                .defineInRange("maxPouchCapacity", SHARED_POUCH_DEFAULT, 0, 576);
         builder.pop();
 
         builder.comment("Ki Sense ley visualisation (canon A28/A28.1):",
@@ -2158,19 +2093,22 @@ public final class CultivationConfig {
     }
 
     /**
-     * The config ceiling of one pouch capacity category (canon A3.1):
-     * the value a stamped {@code max_*_capacity} may never exceed, and
-     * the cap an unstamped pouch (creative tab / pre-M6) reads instead.
+     * The config ceiling of one pouch capacity category (canon A71):
+     * ONE shared value now backs every category of the gem, materials
+     * and pill pouches - the value a stamped {@code max_*_capacity}
+     * may never exceed, and the cap an unstamped pouch (creative tab /
+     * pre-M6) reads instead.
      *
-     * @param category the capacity category
-     * @return the configured ceiling for that category
+     * @param category the capacity category (all share the A71 ceiling)
+     * @return the configured shared ceiling
      */
     public static int maxCapacity(PouchCategory category) {
-        ForgeConfigSpec.IntValue value = STORAGE_CAPS.get(category);
-        if (value == null || !SPEC.isLoaded()) {
-            return STORAGE_DEFAULTS.get(category);
+        // A71: one shared ceiling for every category of the three
+        // pouches; the parameter names which pouch side asks.
+        if (!SPEC.isLoaded()) {
+            return SHARED_POUCH_DEFAULT;
         }
-        return value.get();
+        return MAX_POUCH_CAPACITY.get();
     }
 
     /**

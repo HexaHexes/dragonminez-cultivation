@@ -3307,10 +3307,13 @@ public final class SmokeGameTests {
     }
 
     /**
-     * M1 stamped and config caps (canon A3.1) plus the untouched vanilla
-     * extract: the stamped current cap binds first, an unstamped pouch
-     * reads the config ceiling, a full category swallows the click, and
-     * an empty slot pulls the stored entry back out whole (A3.3).
+     * M1 stamped and config caps (canons A3.1, A60.3, A71) plus the
+     * untouched vanilla extract: the stamped current cap binds first,
+     * an unstamped pouch reads the shared config ceiling, a full
+     * category swallows the click, an empty slot pulls the stored entry
+     * back out whole (A3.3), the tooltip reports the pouch's own
+     * capacity (A60.3), and the shared ceiling reaches past 64 while
+     * vanilla's bundle weight total stops binding (A71).
      */
     @GameTest(template = "empty")
     public static void pouch_caps_and_extract(GameTestHelper helper) {
@@ -3334,11 +3337,13 @@ public final class SmokeGameTests {
         int ceiling = CultivationConfig.maxCapacity(PouchCategory.PILL);
         Slot stack = slotWith(new ItemStack(Items.PILL.get(), 64));
         plain.overrideStackedOnOther(stack, ClickAction.SECONDARY, player);
+        // A71: one offered stack can never exceed its own size; the
+        // ceiling itself is pinned by the beyond-64 block below.
         int expected = Math.min(64, ceiling);
         if (storedCount(plain) != expected || stack.getItem().getCount() != 64 - expected) {
-            throw new IllegalStateException("an unstamped pouch must read the config cap "
-                    + ceiling + ", stored=" + storedCount(plain)
-                    + " slot=" + stack.getItem());
+            throw new IllegalStateException("an offered stack must insert whole up to"
+                    + " its size under the config ceiling " + ceiling + ", stored="
+                    + storedCount(plain) + " slot=" + stack.getItem());
         }
 
         Slot empty = slotWith(ItemStack.EMPTY);
@@ -3393,6 +3398,69 @@ public final class SmokeGameTests {
                         String.valueOf(configCap))) {
             throw new IllegalStateException("an unstamped pouch must report the config"
                     + " ceiling " + configCap + ", got " + display);
+        }
+
+        // A71: ONE shared ceiling for every category of the three
+        // pouches, and it must reach past 64.
+        int shared = CultivationConfig.maxCapacity(PouchCategory.PILL);
+        if (shared <= 64) {
+            throw new IllegalStateException("the shared pouch ceiling must exceed 64"
+                    + " (canon A71), got " + shared);
+        }
+        for (PouchCategory category : PouchCategory.values()) {
+            if (CultivationConfig.maxCapacity(category) != shared) {
+                throw new IllegalStateException("every pouch category must share the"
+                        + " one A71 ceiling " + shared + ", but " + category
+                        + " reads " + CultivationConfig.maxCapacity(category));
+            }
+        }
+
+        // Beyond64: two clicks carry a pill pouch past vanilla's 64-
+        // weight bundle total - the bypass the ruling exists for.
+        ItemStack beyond = new ItemStack(Items.POUCH_PILL.get());
+        Slot firstBatch = slotWith(new ItemStack(Items.PILL.get(), 64));
+        beyond.overrideStackedOnOther(firstBatch, ClickAction.SECONDARY, player);
+        Slot secondBatch = slotWith(new ItemStack(Items.PILL.get(), 10));
+        beyond.overrideStackedOnOther(secondBatch, ClickAction.SECONDARY, player);
+        int held = Math.min(74, shared);
+        if (held <= 64 || storedCount(beyond) != held
+                || !secondBatch.getItem().isEmpty()) {
+            throw new IllegalStateException("a pouch must accept more than 64 items"
+                    + " (A71), stored=" + storedCount(beyond)
+                    + " slot=" + secondBatch.getItem());
+        }
+        display.clear();
+        beyond.getItem().appendHoverText(beyond, helper.getLevel(), display,
+                TooltipFlag.NORMAL);
+        if (!hasTranslatableArg(display,
+                "gui.dragonminez_cultivation.tooltip.pouchCapacity",
+                String.valueOf(held))) {
+            throw new IllegalStateException("the capacity line must report the past-64"
+                    + " hold " + held + ", got " + display);
+        }
+
+        // The knob itself stores past-64 values (A71's range): Forge
+        // exposes no public range getter, so pin the behaviour - write
+        // a non-default past-64 value through the spec and read it back.
+        try {
+            Field knobField = CultivationConfig.class
+                    .getDeclaredField("MAX_POUCH_CAPACITY");
+            knobField.setAccessible(true);
+            ForgeConfigSpec.IntValue knob =
+                    (ForgeConfigSpec.IntValue) knobField.get(null);
+            int wasKnob = knob.get();
+            try {
+                knob.set(512);
+                if (knob.get() != 512) {
+                    throw new IllegalStateException("the shared knob must store past-64"
+                            + " values (A71 range), got " + knob.get());
+                }
+            } finally {
+                knob.set(wasKnob);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("the shared pouch knob must be reflectable",
+                    e);
         }
         helper.succeed();
     }

@@ -14,6 +14,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.SlotAccess;
@@ -23,6 +24,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.BundleItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
@@ -147,36 +149,42 @@ public class PouchItem extends BundleItem {
 
     /**
      * Cursor offers a stack to the pouch sitting in a slot: filter and
-     * stamped cap first, then vanilla inserts what fits. A refusal answers
-     * "handled, nothing happened" - the same silent no-op a full vanilla
-     * bundle gives (canon A3.3 keeps the vanilla feel).
+     * stamped cap first, then OUR insert runs - BundleItem's own path
+     * hardcodes the inlined 64-weight ceiling (javap: {@code bipush 64}
+     * inside {@code add}), which canon A71 retires for pouches only.
+     * A refusal answers "handled, nothing happened" - the same silent
+     * no-op a full vanilla bundle gives (canon A3.3 keeps the vanilla
+     * feel); the empty-cursor extract stays vanilla.
      */
     @Override
     public boolean overrideOtherStackedOnMe(ItemStack stack, ItemStack other, Slot slot,
                                             ClickAction action, Player player, SlotAccess access) {
         if (action == ClickAction.SECONDARY && stack.getCount() == 1 && !other.isEmpty()) {
+            if (!slot.allowModification(player)) {
+                return false;
+            }
             int allowed = insertLimit(stack, other);
             if (allowed <= 0) {
                 return true;
             }
-            if (allowed < other.getCount()) {
-                int original = other.getCount();
-                other.setCount(allowed);
-                try {
-                    return super.overrideOtherStackedOnMe(stack, other, slot, action,
-                            player, access);
-                } finally {
-                    other.setCount(other.getCount() + (original - allowed));
-                }
+            ItemStack portion = other.getCount() > allowed ? other.split(allowed) : other;
+            int inserted = pouchAdd(stack, portion);
+            if (inserted > 0) {
+                playPouchInsertSound(player);
+                portion.shrink(inserted);
+            } else if (portion != other) {
+                other.grow(portion.getCount());
             }
+            return true;
         }
         return super.overrideOtherStackedOnMe(stack, other, slot, action, player, access);
     }
 
     /**
-     * The cursor carries the pouch and offers a slot: same gates, with
-     * the incoming count parked out of the slot while vanilla inserts, so
-     * a partial fill can never drop the remainder.
+     * The pouch rides the cursor into a slot: same gates and OUR insert
+     * (A71 - no inline 64 ceiling), the vanilla extract for an empty
+     * slot, and a hand-back path so a partial insert can never lose an
+     * item (canon: nothing is ever lost).
      */
     @Override
     public boolean overrideStackedOnOther(ItemStack stack, Slot slot, ClickAction action,
@@ -184,18 +192,23 @@ public class PouchItem extends BundleItem {
         if (action == ClickAction.SECONDARY && stack.getCount() == 1) {
             ItemStack incoming = slot.getItem();
             if (!incoming.isEmpty()) {
+                if (!incoming.getItem().canFitInsideContainerItems()) {
+                    return true;
+                }
                 int allowed = insertLimit(stack, incoming);
                 if (allowed <= 0) {
                     return true;
                 }
-                if (allowed < incoming.getCount()) {
-                    ItemStack parked = incoming.split(incoming.getCount() - allowed);
-                    try {
-                        return super.overrideStackedOnOther(stack, slot, action, player);
-                    } finally {
-                        restoreParked(slot, parked);
-                    }
+                int want = Math.min(incoming.getCount(), allowed);
+                ItemStack taken = slot.safeTake(want, want, player);
+                int inserted = pouchAdd(stack, taken);
+                if (inserted > 0) {
+                    playPouchInsertSound(player);
                 }
+                if (inserted < taken.getCount()) {
+                    handBack(slot, taken, inserted);
+                }
+                return true;
             }
         }
         return super.overrideStackedOnOther(stack, slot, action, player);
@@ -330,16 +343,97 @@ public class PouchItem extends BundleItem {
         tooltip.add(capacity);
     }
 
-    private static void restoreParked(Slot slot, ItemStack parked) {
-        if (parked.isEmpty()) {
+    /**
+     * A71: our own bundle writer - a faithful copy of {@code BundleItem.
+     * add}'s NBT merge/append WITHOUT its inline 64-weight ceiling
+     * (javap: {@code MAX_WEIGHT} is public but inlined as {@code bipush
+     * 64} at add's offset 60; no override seam exists, and a mixin
+     * would hit every bundle in the game). The caller already clamped
+     * the count to this pouch's per-category cap ({@link #insertLimit}),
+     * which is the only bound our pouches keep; vanilla bundles keep
+     * their 64 because only PouchItem calls this.
+     *
+     * @param pouch the pouch stack
+     * @param incoming the already-clamped stack to store
+     * @return how many items were stored (all of them, or 0)
+     */
+    private static int pouchAdd(ItemStack pouch, ItemStack incoming) {
+        if (incoming.isEmpty() || !incoming.getItem().canFitInsideContainerItems()) {
+            return 0;
+        }
+        CompoundTag tag = pouch.getOrCreateTag();
+        if (!tag.contains(PouchTags.CONTENTS)) {
+            tag.put(PouchTags.CONTENTS, new ListTag());
+        }
+        ListTag list = tag.getList(PouchTags.CONTENTS, Tag.TAG_COMPOUND);
+        int added = incoming.getCount();
+        Optional<CompoundTag> match = matchingEntry(incoming, list);
+        if (match.isPresent()) {
+            CompoundTag entry = match.get();
+            ItemStack stored = ItemStack.of(entry);
+            stored.grow(added);
+            stored.save(entry);
+            list.remove(entry);
+            list.add(0, entry);
+        } else {
+            CompoundTag entry = new CompoundTag();
+            incoming.copyWithCount(added).save(entry);
+            list.add(0, entry);
+        }
+        return added;
+    }
+
+    /**
+     * BundleItem's merge rule copied verbatim: a bundle never merges
+     * into a bundle, and only an identical item+tags entry matches.
+     *
+     * @param incoming the candidate stack
+     * @param list the pouch's stored entries
+     * @return the matching entry tag, empty when none matches
+     */
+    private static Optional<CompoundTag> matchingEntry(ItemStack incoming, ListTag list) {
+        if (incoming.is(Items.BUNDLE)) {
+            return Optional.empty();
+        }
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag entry = list.getCompound(i);
+            if (ItemStack.isSameItemSameTags(ItemStack.of(entry), incoming)) {
+                return Optional.of(entry);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * BundleItem's private insert sound, copied: the helper is private
+     * to BundleItem, so the same event and pitch play from here.
+     *
+     * @param player the clicking player
+     */
+    private static void playPouchInsertSound(Player player) {
+        player.playSound(SoundEvents.BUNDLE_INSERT, 0.8F,
+                0.8F + player.level().getRandom().nextFloat() * 0.4F);
+    }
+
+    /**
+     * A defensive hand-back: if a partial insert ever stored less than
+     * was taken from the slot, the remainder returns to the slot.
+     *
+     * @param slot the slot the stack came from
+     * @param taken the stack taken from the slot
+     * @param inserted how much of it the pouch stored
+     */
+    private static void handBack(Slot slot, ItemStack taken, int inserted) {
+        int back = taken.getCount() - inserted;
+        if (back <= 0) {
             return;
         }
-        ItemStack current = slot.getItem();
-        if (current.isEmpty()) {
-            slot.set(parked);
+        ItemStack rest = slot.getItem();
+        if (rest.isEmpty()) {
+            taken.setCount(back);
+            slot.set(taken);
         } else {
-            current.grow(parked.getCount());
-            slot.setChanged();
+            rest.grow(back);
         }
     }
 }
