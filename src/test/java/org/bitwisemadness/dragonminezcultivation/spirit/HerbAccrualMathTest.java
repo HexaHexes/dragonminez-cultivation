@@ -94,4 +94,56 @@ class HerbAccrualMathTest {
                 HerbAccrualMath.step(40, 40, 12, 9),
                 "corrupt over-ceiling rungs clamp to the cap");
     }
+
+    @Test
+    void ladderAtDecodesTheRungWalkInBothDirections() {
+        assertEquals(new HerbAccrualMath.Ladder(1, 1),
+                HerbAccrualMath.ladderAt(0, 12, 9),
+                "rung zero is the floor");
+        assertEquals(new HerbAccrualMath.Ladder(2, 1),
+                HerbAccrualMath.ladderAt(9, 12, 9),
+                "nine rungs fill one realm's grades");
+        assertEquals(new HerbAccrualMath.Ladder(12, 9),
+                HerbAccrualMath.ladderAt(107, 12, 9),
+                "the ceiling rung decodes to the cap pair");
+        assertEquals(new HerbAccrualMath.Ladder(1, 1),
+                HerbAccrualMath.ladderAt(-3, 12, 9),
+                "a corrupt negative rung clamps to the floor");
+        assertEquals(new HerbAccrualMath.Ladder(12, 9),
+                HerbAccrualMath.ladderAt(9999, 12, 9),
+                "a corrupt over-ceiling rung clamps to the cap");
+        // Every rung the step walk visits must decode back to itself.
+        HerbAccrualMath.Ladder rung = new HerbAccrualMath.Ladder(1, 1);
+        for (int i = 0; i < 107; i++) {
+            assertEquals(rung, HerbAccrualMath.ladderAt(i, 12, 9),
+                    "rung " + i + " must decode to the walk's position");
+            rung = HerbAccrualMath.step(rung.realm(), rung.grade(), 12, 9);
+        }
+    }
+
+    @Test
+    void theWildStartMapsTheFieldOntoTheLadderMonotonically() {
+        assertEquals(new HerbAccrualMath.Ladder(1, 1),
+                HerbAccrualMath.startLadder(0.0D, 1.0D, DEFAULTS, 12, 9),
+                "a dead field starts at the floor");
+        assertEquals(new HerbAccrualMath.Ladder(12, 9),
+                HerbAccrualMath.startLadder(1.0D, 1.0D, DEFAULTS, 12, 9),
+                "a full-strength pure nexus starts at the ceiling");
+        assertEquals(new HerbAccrualMath.Ladder(12, 9),
+                HerbAccrualMath.startLadder(1.0D, 1.0D,
+                        new HerbAccrualMath.Curves(0.0D, 1.0D, 0.5D), 12, 9),
+                "the base-rate knob is a rate, never a start shape");
+        HerbAccrualMath.Ladder previous = new HerbAccrualMath.Ladder(1, 1);
+        for (int step = 0; step <= 10; step++) {
+            double quantity = step / 10.0D;
+            HerbAccrualMath.Ladder start = HerbAccrualMath.startLadder(
+                    quantity, 0.0D, DEFAULTS, 12, 9);
+            assertTrue(start.realm() > previous.realm()
+                            || (start.realm() == previous.realm()
+                            && start.grade() >= previous.grade()),
+                    "a stronger field must never start lower (quantity "
+                            + quantity + " reads " + start + ")");
+            previous = start;
+        }
+    }
 }

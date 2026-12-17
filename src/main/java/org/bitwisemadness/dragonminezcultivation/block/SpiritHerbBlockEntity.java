@@ -93,12 +93,15 @@ public class SpiritHerbBlockEntity extends BlockEntity {
      * attempts until its realm-and-grade interval has passed, then lets
      * exactly one through to vanilla's own growth path - the stock light
      * check, chance roll and Forge grow events run untouched underneath,
-     * so a higher realm or grade simply matures slower.
+     * so a higher realm or grade simply matures slower. This is the one
+     * gate every growth seam consults: the grow-Pre listener (random
+     * ticks) and the {@code growCrops} injection (bonemeal, canon A54.5)
+     * both land here, and the config switch resolves with the policy.
      *
      * @return true when this attempt may advance the crop's age
      */
     public boolean growthGate() {
-        if (!stamped) {
+        if (!stamped || !CultivationConfig.herbGrowthEnabled()) {
             return true;
         }
         growthAttempts++;
@@ -108,6 +111,15 @@ public class SpiritHerbBlockEntity extends BlockEntity {
         }
         growthAttempts = 0;
         return true;
+    }
+
+    /**
+     * @return the eligible growth attempts banked since the last window
+     *         opened (read-only: the failure diagnostics name it, and a
+     *         reading of zero after N attempts means the window opened)
+     */
+    public int growthAttempts() {
+        return growthAttempts;
     }
 
     /**

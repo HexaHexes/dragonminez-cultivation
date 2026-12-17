@@ -99,6 +99,67 @@ public final class HerbAccrualMath {
     }
 
     /**
+     * The wild-start ladder (canon A54.5): the inverse of the accrual
+     * shape - a site's quantity and purity map onto a fraction of the
+     * whole ladder, and that rung decodes to the starting realm/grade.
+     * Fraction = {@code quantity^exponent x (1 + purityScale x purity) /
+     * (1 + purityScale)}, so a dead field starts at the floor (1,1) and
+     * a full-strength pure nexus starts at the ceiling; the mapping is
+     * monotonic in both readings. The base-rate knob deliberately does
+     * NOT participate: it is a per-read RATE, not a shape (flagged).
+     *
+     * @param quantity the raw quantity reading (0 off-line, 1 at a nexus)
+     * @param purity the raw purity reading in [0,1]
+     * @param curves the configured accrual curves (shape knobs only)
+     * @param realmCap the highest realm the ladder allows
+     * @param gradeCap the highest grade the ladder allows
+     * @return the starting rung, never below (1,1) nor above the cap
+     */
+    public static Ladder startLadder(double quantity, double purity, Curves curves,
+                                     int realmCap, int gradeCap) {
+        int realmCeiling = Math.max(1, realmCap);
+        int gradeCeiling = Math.max(1, gradeCap);
+        double scale = Math.max(0.0D, curves.purityScale());
+        double exponent = Math.max(0.0D, curves.quantityExponent());
+        double strength = Math.pow(clamp01(quantity), exponent)
+                * (1.0D + scale * clamp01(purity)) / (1.0D + scale);
+        if (!(strength > 0.0D) || !Double.isFinite(strength)) {
+            return new Ladder(1, 1);
+        }
+        int rung = (int) Math.round(
+                Math.min(strength, 1.0D) * rungCeiling(realmCeiling, gradeCeiling));
+        return ladderAt(rung, realmCeiling, gradeCeiling);
+    }
+
+    /**
+     * Decodes a ladder rung back into its realm and grade: rungs fill
+     * grades first (gradeCap rungs per realm), the exact mirror of
+     * {@link #step}. Out-of-range rungs clamp into the ladder, so a
+     * corrupt index can never answer a position past the cap.
+     *
+     * @param rung the zero-based rung counted from (1,1)
+     * @param realmCap the highest realm the ladder allows
+     * @param gradeCap the highest grade the ladder allows
+     * @return the rung's ladder position
+     */
+    public static Ladder ladderAt(int rung, int realmCap, int gradeCap) {
+        int realmCeiling = Math.max(1, realmCap);
+        int gradeCeiling = Math.max(1, gradeCap);
+        int clamped = Math.min(Math.max(0, rung),
+                rungCeiling(realmCeiling, gradeCeiling));
+        return new Ladder(clamped / gradeCeiling + 1, clamped % gradeCeiling + 1);
+    }
+
+    /**
+     * @param realmCap the highest realm the ladder allows
+     * @param gradeCap the highest grade the ladder allows
+     * @return how many steps separate (1,1) from the ceiling rung
+     */
+    private static int rungCeiling(int realmCap, int gradeCap) {
+        return (realmCap - 1) * gradeCap + (gradeCap - 1);
+    }
+
+    /**
      * @param value the raw reading
      * @return the value clamped into {@code [0,1]} (NaN floors at 0)
      */
