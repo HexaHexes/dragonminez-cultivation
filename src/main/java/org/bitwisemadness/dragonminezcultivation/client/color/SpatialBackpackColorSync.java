@@ -6,15 +6,17 @@ import net.minecraftforge.fml.ModList;
 import net.p3pp3rf1y.sophisticatedbackpacks.api.CapabilityBackpackWrapper;
 
 /**
- * Owner helper from canon A15, adapted: pushes our pouch colours into
- * Sophisticated Backpacks' wrapper so the Spatial Storage Backpack
- * renders our palette instead of Sophisticated Backpacks' own - layer0
- * ({@code pouch_grade}) becomes the wrapper's main colour and layer1
- * ({@code KI}/{@code DEMONIC} infusion trim) the accent, both through
- * the {@code CapabilityBackpackWrapper} capability's
- * {@code setColors}. SBP's own item colour handler maps tint index 0/1
- * onto those two colours, so the two-layer model override colours
- * itself from exactly these values.
+ * Owner helper from canon A15, adapted (A21): pushes our pouch colours
+ * into Sophisticated Backpacks' wrapper so the backpack's storage data
+ * carries our palette - layer0 ({@code pouch_grade}) becomes the
+ * wrapper's main colour and layer1 ({@code KI}/{@code DEMONIC} infusion
+ * trim) the accent, both through the
+ * {@code CapabilityBackpackWrapper} capability's {@code setColors}.
+ * Under A21 our item is not a {@code BackpackItem}, so SBP's own item
+ * colour handler never touches it: the two-layer model tints itself
+ * from the same stamps through our {@code ClientColorEvents}
+ * registration, while these wrapper colours feed SBP-side consumers
+ * (the placed-block renderer and previews).
  *
  * <p>The capability call sits behind the A9 guard: {@link #sync} only
  * touches Sophisticated Backpacks classes after
@@ -26,10 +28,11 @@ import net.p3pp3rf1y.sophisticatedbackpacks.api.CapabilityBackpackWrapper;
  * conversion path - none yet, by design.</p>
  *
  * <p>Item form is covered directly (the capability lives on the stack).
- * The placed-block form keeps the same stamped NBT inside the block
- * entity's stack, so colours follow it across place/pick-up; pushing
- * colours into an already-placed wrapper is flagged for M4b with the
- * stamp moment.</p>
+ * The placed-block form is Sophisticated Backpacks' own block path for
+ * their (now unobtainable) tiers; our A21 item never places a block,
+ * so today the stamp's colours travel with the stack only - pushing
+ * colours into an already-placed wrapper stays flagged for M4b with
+ * the stamp moment.</p>
  */
 public final class SpatialBackpackColorSync {
 

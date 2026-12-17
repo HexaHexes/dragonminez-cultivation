@@ -5,7 +5,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackInventoryHandler;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
-import net.p3pp3rf1y.sophisticatedcore.inventory.InventoryHandler;
 import org.bitwisemadness.dragonminezcultivation.storage.SpatialBackpackLocks;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -14,22 +13,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * The install point for the inventory slot lock (canon line 10): the
- * handler's constructor tail wires the blocked-slot predicate while the
- * wrapper still holds a null handler field, so the handler itself is
- * handed over - calling {@code wrapper.getInventoryHandler()} here would
- * recurse into another construction.
+ * The nesting ban on the inventory path (canon line 12/26, kept by A39
+ * - it is a refusal, not a slot lock): the handler's constructor tail
+ * captures the wrapper while it is still a constructor parameter, and
+ * {@code isAllowed} - the per-item filter behind every insertion path
+ * (GUI, hoppers, funnels) - refuses pouches (any {@code BundleItem}),
+ * Sophisticated Backpacks' own tiers and our spatial backpack on a
+ * stamped bag, with or without an Inception Upgrade. Unstamped bags
+ * keep vanilla behaviour.
  *
- * <p>One constructor also covers the item form and the placed-block
- * form: {@code BackpackBlockEntity} builds the same
- * {@code BackpackWrapper} over the same stack, so the stamped NBT reads
- * are identical on both sides of a place/pick-up.</p>
- *
- * <p>The same class carries the SBP-side nesting ban: {@code isAllowed}
- * is the per-item filter behind every insertion path (GUI, hoppers,
- * funnels), and it refuses pouches (any {@code BundleItem}) plus SBP
- * backpacks on a stamped bag - with or without an Inception Upgrade.
- * Unstamped bags keep vanilla behaviour.</p>
+ * <p>The blocked-slot predicate this mixin used to install is retired
+ * by canon A39 (dynamic resize instead of locks): sizes now come from
+ * {@code BackpackWrapperSlotCountMixin}. One constructor still covers
+ * the item form and the placed-block form - both build the same
+ * {@code BackpackWrapper} over the same stack.</p>
  */
 @Mixin(value = BackpackInventoryHandler.class, remap = false)
 public abstract class BackpackInventoryHandlerMixin {
@@ -38,7 +35,7 @@ public abstract class BackpackInventoryHandlerMixin {
     private IStorageWrapper cultivation$wrapper;
 
     /**
-     * Captures the wrapper and installs the blocked-slot predicate.
+     * Captures the wrapper for the nesting-ban check.
      *
      * @param size the handler's slot count
      * @param wrapper the storage wrapper whose stack carries the stamps
@@ -48,12 +45,10 @@ public abstract class BackpackInventoryHandlerMixin {
      * @param ci the injection callback
      */
     @Inject(method = "<init>", at = @At("RETURN"))
-    private void cultivation$installSlotLock(int size, IStorageWrapper wrapper,
+    private void cultivation$captureWrapper(int size, IStorageWrapper wrapper,
             CompoundTag contentsNbt, Runnable saveHandler, int baseSlotLimit,
             CallbackInfo ci) {
         this.cultivation$wrapper = wrapper;
-        SpatialBackpackLocks.installInventoryLock(wrapper,
-                (InventoryHandler) (Object) this);
     }
 
     /**

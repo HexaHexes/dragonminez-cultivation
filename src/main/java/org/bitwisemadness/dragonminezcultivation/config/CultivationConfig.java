@@ -545,12 +545,13 @@ public final class CultivationConfig {
 
         builder.pop();
 
-        builder.comment("Spatial storage backpack (M4a): the stamped ceilings",
-                "for the collapsed Sophisticated Backpacks basic backpack.",
-                "A stamped max_* on a bag must stay at or below these;",
-                "the per-bag current_* lock values are stamped NBT sitting",
-                "below the stamped caps. Defaults mirror the stock basic",
-                "backpack - canon gives no numbers (flagged for the owner).")
+        builder.comment("Spatial storage backpack (M4a/A39): the stamped",
+                "ceilings the bag's dynamic size is clamped by - the stamp",
+                "IS the size (grown live, shrunk only into empty space), so",
+                "these two keys are the global maxima a stamp may reach.",
+                "Defaults: 27 = Sophisticated Backpacks' basic backpack;",
+                "7 = their netherite ceiling, the stock game's highest",
+                "upgrade count. Canon gives no numbers (flagged).")
                 .push("backpack");
         BACKPACK_MAX_STORAGE = builder
                 .comment("Ceiling for a stamped max_storage (canon",
@@ -560,8 +561,9 @@ public final class CultivationConfig {
         BACKPACK_MAX_UPGRADE_SLOTS = builder
                 .comment("Ceiling for a stamped max_upgrade_slots (canon",
                         "config_max_upgrade_slots); range matches",
-                        "Sophisticated Backpacks' own upgradeSlotCount bounds.")
-                .defineInRange("maxUpgradeSlots", 1, 0, 10);
+                        "Sophisticated Backpacks' own upgradeSlotCount",
+                        "bounds (0-10, their netherite tier ships 7).")
+                .defineInRange("maxUpgradeSlots", 7, 0, 10);
         builder.pop();
 
         SPEC = builder.build();
@@ -1016,7 +1018,7 @@ public final class CultivationConfig {
      */
     public static int backpackMaxUpgradeSlots() {
         if (!SPEC.isLoaded()) {
-            return 1;
+            return 7;
         }
         return BACKPACK_MAX_UPGRADE_SLOTS.get();
     }

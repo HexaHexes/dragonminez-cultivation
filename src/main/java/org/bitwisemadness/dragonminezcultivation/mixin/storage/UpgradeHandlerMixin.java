@@ -13,18 +13,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * The upgrade-slot lock (canon line 10): {@code isItemValid} is the
- * seam behind the GUI's {@code mayPlace} (the storage upgrade slot
- * delegates to it) and {@code insertItem} covers the non-GUI funnels -
- * together every upgrade insertion path. Both refuse slots at or above
- * a stamped bag's {@code current_upgrade_slots}, and both refuse the
- * Inception Upgrade outright: it exists only to enable nested storage,
- * which canon bans.
+ * The Inception Upgrade ban on the upgrade path (canon line 12, kept by
+ * A39 - a refusal, not a slot lock): {@code isItemValid} is the seam
+ * behind the GUI's {@code mayPlace} and {@code insertItem} covers the
+ * non-GUI funnels - together every upgrade insertion path refuses the
+ * Inception Upgrade outright on a stamped bag. The upgrade-slot LOCK
+ * this mixin used to carry is retired by A39: counts are resized
+ * dynamically by {@code BackpackWrapperSlotCountMixin} instead.
  *
  * <p>Scoped to stamped Sophisticated Backpacks wrappers only - storage
  * chests and other core users pass through untouched, and
- * {@code setStackInSlot} (the NBT load path) is deliberately not
- * gated, so upgrades already stored are never dropped.</p>
+ * {@code setStackInSlot} (the NBT load path) is deliberately not gated,
+ * so upgrades already stored are never dropped.</p>
  */
 @Mixin(value = UpgradeHandler.class, remap = false)
 public abstract class UpgradeHandlerMixin {
@@ -50,18 +50,18 @@ public abstract class UpgradeHandlerMixin {
     }
 
     /**
-     * The GUI insertion gate: a locked slot or the Inception Upgrade
-     * answers false.
+     * The GUI insertion gate: the Inception Upgrade answers false.
      *
-     * @param slot the upgrade slot index
+     * @param slot the upgrade slot index (unused - the ban is
+     *             slot-independent under A39)
      * @param stack the upgrade offered
      * @param cir the cancellable result
      */
     @Inject(method = "isItemValid", at = @At("HEAD"), cancellable = true)
-    private void cultivation$denyLockedUpgrade(int slot, ItemStack stack,
+    private void cultivation$denyInceptionUpgrade(int slot, ItemStack stack,
             CallbackInfoReturnable<Boolean> cir) {
         if (SpatialBackpackLocks.upgradeInsertionDenied(
-                this.cultivation$wrapper, slot, stack)) {
+                this.cultivation$wrapper, stack)) {
             cir.setReturnValue(false);
         }
     }
@@ -70,7 +70,8 @@ public abstract class UpgradeHandlerMixin {
      * The direct-insertion gate (hoppers, funnels, packet paths): the
      * refused stack is returned untouched - nothing is consumed.
      *
-     * @param slot the upgrade slot index
+     * @param slot the upgrade slot index (unused - the ban is
+     *             slot-independent under A39)
      * @param stack the upgrade offered
      * @param simulate whether the insert is a dry run
      * @param cir the cancellable result
@@ -78,11 +79,11 @@ public abstract class UpgradeHandlerMixin {
     @Inject(method = "insertItem(ILnet/minecraft/world/item/ItemStack;Z)"
             + "Lnet/minecraft/world/item/ItemStack;",
             at = @At("HEAD"), cancellable = true)
-    private void cultivation$denyLockedUpgradeInsert(int slot,
+    private void cultivation$denyInceptionUpgradeInsert(int slot,
             ItemStack stack, boolean simulate,
             CallbackInfoReturnable<ItemStack> cir) {
         if (SpatialBackpackLocks.upgradeInsertionDenied(
-                this.cultivation$wrapper, slot, stack)) {
+                this.cultivation$wrapper, stack)) {
             cir.setReturnValue(stack);
         }
     }

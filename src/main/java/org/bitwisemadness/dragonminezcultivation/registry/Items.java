@@ -111,6 +111,18 @@ public final class Items {
     public static final RegistryObject<Item> POUCH_GEM =
             APO_THEOSIS_ITEMS.register("pouch_gem", Items::pouch);
 
+    /**
+     * Spatial storage backpack (canon A21): our own item running on
+     * Sophisticated Backpacks' storage system. Registers only when SBP
+     * is loaded (A9.1 - without the mod the integration does not
+     * exist), so every consumer reads it through the optional.
+     */
+    public static final Optional<RegistryObject<Item>> SPATIAL_BACKPACK =
+            LoaderAccess.isLoaded("sophisticatedbackpacks")
+                    ? Optional.of(ITEMS.register("spatial_backpack",
+                            Items::spatialBackpack))
+                    : Optional.empty();
+
     /** The harvestable core of a promoted spirit beast (issue #2), realm-stamped (A16/A24). */
     public static final RegistryObject<Item> BEAST_CORE =
             ITEMS.register("beast_core",
@@ -301,6 +313,15 @@ public final class Items {
     private static boolean showsBlankRow(String path) {
         return !path.startsWith("oil_") && !path.startsWith("pouch_")
                 && !isMaterialPath(path);
+    }
+
+    /**
+     * The spatial backpack: one per stack; its storage lives on
+     * Sophisticated Backpacks' wrapper capability, attached by
+     * {@code SpatialBackpackCapability} (canon A21).
+     */
+    private static Item spatialBackpack() {
+        return new Item(new Item.Properties().stacksTo(1));
     }
 
     /**

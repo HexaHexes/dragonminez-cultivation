@@ -7,11 +7,9 @@
   "plugin": "org.bitwisemadness.dragonminezcultivation.mixin.storage.SBPMixinPlugin",
   "mixins": [
     "BackpackInventoryHandlerMixin",
-    "InventoryHandlerExtractMixin",
+    "BackpackWrapperSlotCountMixin",
+    "EntityBackpackAdditionSpawnMixin",
     "UpgradeHandlerMixin"
-  ],
-  "client": [
-    "StorageUpgradeSlotMixin"
   ],
   "injectors": {
     "defaultRequire": 1
