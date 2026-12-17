@@ -43,6 +43,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -51,6 +52,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.BundleItem;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionResult;
@@ -102,6 +104,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -136,6 +139,21 @@ import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 import net.minecraftforge.fml.ModList;
 import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
+import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
+import org.bitwisemadness.dragonminezcultivation.client.color.AlchemyTintHelper;
+import org.bitwisemadness.dragonminezcultivation.item.PouchCategory;
+import org.bitwisemadness.dragonminezcultivation.item.PouchItem;
+import org.bitwisemadness.dragonminezcultivation.item.PouchKind;
+import org.bitwisemadness.dragonminezcultivation.item.TabMatrix;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
+import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
+import net.minecraft.world.entity.SlotAccess;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.ClickAction;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.tooltip.BundleTooltip;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
+import net.minecraft.world.SimpleContainer;
 
 /**
  * Smoke test (forge variant): proves the mod loads and the GameTest harness
@@ -2084,8 +2102,9 @@ public final class SmokeGameTests {
     /**
      * The alchemy slice's registry contract: the eight items resolve
      * under our namespace at their pinned stack sizes (64 pills/oils, 1
-     * bundle pouch), pouches are BundleItem subclasses (canon A3.3),
-     * and the Cultivation creative tab is registered.
+     * bundle pouch), pouches are BundleItem subclasses (canon A3.3) -
+     * with the gem pouch present only while Apotheosis is loaded (A9.1)
+     * - and the Cultivation creative tab is registered.
      */
     @GameTest(template = "empty")
     public static void alchemy_items_register(GameTestHelper helper) {
@@ -2098,10 +2117,22 @@ public final class SmokeGameTests {
                         + " must register as a 64-stack, got " + item);
             }
         }
+        boolean gemRegisters = PouchKind.registers(PouchKind.GEM, LoaderAccess::isLoaded);
         for (String id : new String[] {
                 "pouch_pill", "pouch_materials", "pouch_gem"}) {
-            Item item = ForgeRegistries.ITEMS.getValue(
-                    new ResourceLocation(DragonMineZCultivation.MOD_ID, id));
+            ResourceLocation key = new ResourceLocation(
+                    DragonMineZCultivation.MOD_ID, id);
+            // ITEMS is a defaulted registry: getValue answers air for a
+            // missing id, so presence must be asked with containsKey.
+            boolean present = ForgeRegistries.ITEMS.containsKey(key);
+            if ("pouch_gem".equals(id) && !gemRegisters) {
+                if (present) {
+                    throw new IllegalStateException(
+                            "the gem pouch must not register without Apotheosis (A9.1)");
+                }
+                continue;
+            }
+            Item item = present ? ForgeRegistries.ITEMS.getValue(key) : null;
             if (item == null || !(item instanceof BundleItem)
                     || item.getMaxStackSize() != 1) {
                 throw new IllegalStateException(id
@@ -2255,7 +2286,375 @@ public final class SmokeGameTests {
     }
 
     /**
-     * The spirit-variant command slice (issue #2): the tree registers, beast
+     * M1 pouch insert gates (canons A1, A2, line 26, A20.1): a carried
+     * pouch takes a matching stack, swallows a wrong-category stack and a
+     * nested pouch without moving anything, both click directions are
+     * covered, and the herb filter proves the datapack tag end-to-end.
+     */
+    @GameTest(template = "empty")
+    public static void pouch_filters_and_nesting(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        ItemStack pouch = new ItemStack(Items.POUCH_PILL.get());
+
+        Slot slot = slotWith(new ItemStack(Items.PILL_KI.get(), 16));
+        boolean handled = pouch.overrideStackedOnOther(slot,
+                ClickAction.SECONDARY, player);
+        if (!handled || !slot.getItem().isEmpty() || storedCount(pouch) != 16) {
+            throw new IllegalStateException("a matching pill stack must insert whole,"
+                    + " handled=" + handled + " slot=" + slot.getItem()
+                    + " stored=" + storedCount(pouch));
+        }
+
+        Slot herbs = slotWith(new ItemStack(Items.BEAST_CORE.get(), 4));
+        pouch.overrideStackedOnOther(herbs, ClickAction.SECONDARY, player);
+        if (herbs.getItem().getCount() != 4 || storedCount(pouch) != 16) {
+            throw new IllegalStateException("a core must never enter the pill bag,"
+                    + " slot=" + herbs.getItem() + " stored=" + storedCount(pouch));
+        }
+
+        Slot nested = slotWith(new ItemStack(Items.POUCH_MATERIALS.get()));
+        pouch.overrideStackedOnOther(nested, ClickAction.SECONDARY, player);
+        if (!(nested.getItem().getItem() instanceof PouchItem)
+                || storedCount(pouch) != 16) {
+            throw new IllegalStateException("a pouch must never nest in a pouch,"
+                    + " slot=" + nested.getItem() + " stored=" + storedCount(pouch));
+        }
+
+        ItemStack slotPouch = new ItemStack(Items.POUCH_PILL.get());
+        Slot carrier = slotWith(slotPouch);
+        ItemStack carried = new ItemStack(Items.PILL_KI.get(), 8);
+        slotPouch.overrideOtherStackedOnMe(carried, carrier,
+                ClickAction.SECONDARY, player, SlotAccess.NULL);
+        if (!carried.isEmpty() || storedCount(slotPouch) != 8) {
+            throw new IllegalStateException("a carried pill must insert into the slot pouch,"
+                    + " carried=" + carried + " stored=" + storedCount(slotPouch));
+        }
+
+        // A20.1: the herb filter reads #dragonminez_cultivation:spirit_herbs -
+        // a tagged herb inserts end-to-end only when the datapack tag loaded.
+        ItemStack materials = new ItemStack(Items.POUCH_MATERIALS.get());
+        Slot herbSlot = slotWith(new ItemStack(
+                Items.spiritItem("zenkai_lotus").orElseThrow(), 8));
+        materials.overrideStackedOnOther(herbSlot, ClickAction.SECONDARY, player);
+        if (!herbSlot.getItem().isEmpty() || storedCount(materials) != 8) {
+            throw new IllegalStateException("a tagged spirit herb must insert into the"
+                    + " materials pouch, slot=" + herbSlot.getItem()
+                    + " stored=" + storedCount(materials));
+        }
+
+        // ... and the tag did not loosen the rest of the filter.
+        Slot wrong = slotWith(new ItemStack(Items.PILL_KI.get(), 4));
+        materials.overrideStackedOnOther(wrong, ClickAction.SECONDARY, player);
+        if (wrong.getItem().getCount() != 4 || storedCount(materials) != 8) {
+            throw new IllegalStateException("a pill must never enter the materials pouch,"
+                    + " slot=" + wrong.getItem() + " stored=" + storedCount(materials));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * M1 stamped and config caps (canon A3.1) plus the untouched vanilla
+     * extract: the stamped current cap binds first, an unstamped pouch
+     * reads the config ceiling, a full category swallows the click, and
+     * an empty slot pulls the stored entry back out whole (A3.3).
+     */
+    @GameTest(template = "empty")
+    public static void pouch_caps_and_extract(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+
+        ItemStack stamped = new ItemStack(Items.POUCH_PILL.get());
+        stamped.getOrCreateTag().putInt(PouchTags.currentKey(PouchCategory.PILL), 4);
+        Slot slot = slotWith(new ItemStack(Items.PILL_KI.get(), 16));
+        stamped.overrideStackedOnOther(slot, ClickAction.SECONDARY, player);
+        if (storedCount(stamped) != 4 || slot.getItem().getCount() != 12) {
+            throw new IllegalStateException("the stamped cap must bind before the stack,"
+                    + " stored=" + storedCount(stamped) + " slot=" + slot.getItem());
+        }
+        stamped.overrideStackedOnOther(slot, ClickAction.SECONDARY, player);
+        if (slot.getItem().getCount() != 12 || storedCount(stamped) != 4) {
+            throw new IllegalStateException("a full category must swallow the click,"
+                    + " slot=" + slot.getItem() + " stored=" + storedCount(stamped));
+        }
+
+        ItemStack plain = new ItemStack(Items.POUCH_PILL.get());
+        int ceiling = CultivationConfig.maxCapacity(PouchCategory.PILL);
+        Slot stack = slotWith(new ItemStack(Items.PILL_KI.get(), 64));
+        plain.overrideStackedOnOther(stack, ClickAction.SECONDARY, player);
+        int expected = Math.min(64, ceiling);
+        if (storedCount(plain) != expected || stack.getItem().getCount() != 64 - expected) {
+            throw new IllegalStateException("an unstamped pouch must read the config cap "
+                    + ceiling + ", stored=" + storedCount(plain)
+                    + " slot=" + stack.getItem());
+        }
+
+        Slot empty = slotWith(ItemStack.EMPTY);
+        plain.overrideStackedOnOther(empty, ClickAction.SECONDARY, player);
+        // Vanilla removeOne hands back the whole selected entry, untouched (A3.3).
+        if (empty.getItem().getCount() != expected || storedCount(plain) != 0) {
+            throw new IllegalStateException("the vanilla extract must move the whole"
+                    + " stored entry, slot=" + empty.getItem()
+                    + " stored=" + storedCount(plain));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The tab matrices (canons A11, A12, A22, A23): every family x the
+     * unified ladder's kept grades - 12 realms, floor and ceiling grade
+     * only - each row stamped with that family's vocabulary at maximum
+     * purity/class and no capacity keys until M6. Also pins the A23 tab
+     * contract: the Cultivation scan excludes its siblings' paths and the
+     * three tabs chain in the fixed order.
+     */
+    @GameTest(template = "empty")
+    public static void tab_matrices_shape(GameTestHelper helper) {
+        int physical = RealmLadderManager.INSTANCE.requireLadder(Track.PHYSICAL)
+                .tiers().size();
+        int energy = RealmLadderManager.INSTANCE.requireLadder(Track.ENERGY)
+                .tiers().size();
+        int spiritual = RealmLadderManager.INSTANCE.requireLadder(Track.SPIRITUAL)
+                .tiers().size();
+        // A22/A23: one ladder everywhere (12 realms x grades 1-9), of
+        // which the creative tab keeps only the floor and ceiling grade.
+        int grades = TabMatrix.KEPT_GRADES.size();
+
+        // pill_body -> physical, pill_ki -> energy, pill_spirit -> spiritual.
+        List<ItemStack> pills = TabMatrix.pills();
+        int expectedPills = (physical + energy + spiritual) * grades;
+        // oil_ki -> energy, oil_demonic -> physical (A37.1).
+        List<ItemStack> oils = TabMatrix.oils();
+        int expectedOils = (energy + physical) * grades;
+        List<ItemStack> materials = TabMatrix.materials();
+        // Herbs keep item x realm x grade; the beast core adds the bloodline
+        // axis - five classes x realm x grade, feeding the model predicate.
+        int expectedMaterials = (SpiritSpecies.ALL.size()
+                + SpiritRoll.BLOODLINE_CLASSES.size()) * energy * grades;
+        int pouchCount = ourItemCount("pouch_");
+        List<ItemStack> pouches = TabMatrix.pouches();
+        int expectedPouches = pouchCount * spiritual * grades * 2;
+
+        if (pills.size() != expectedPills || oils.size() != expectedOils
+                || materials.size() != expectedMaterials
+                || pouches.size() != expectedPouches) {
+            throw new IllegalStateException("matrix sizes must be " + expectedPills + "/"
+                    + expectedOils + "/" + expectedMaterials + "/" + expectedPouches
+                    + ", got " + pills.size() + "/" + oils.size() + "/"
+                    + materials.size() + "/" + pouches.size());
+        }
+
+        CompoundTag pillTag = pills.get(0).getTag();
+        int pillGrade = pillTag == null ? -1
+                : pillTag.getInt(AlchemyTintHelper.TAG_SPIRIT_RANK);
+        if (pillTag == null || pillTag.getFloat(AlchemyTintHelper.TAG_PURITY) != 1.0F
+                || pillGrade < TabMatrix.GRADE_MIN || pillGrade > TabMatrix.GRADE_MAX
+                || !TabMatrix.KEPT_GRADES.contains(pillGrade)
+                || pillTag.getInt(PouchTags.PILL_REALM) < 1) {
+            throw new IllegalStateException("pill rows must stamp a kept grade, purity 1.0"
+                    + " and the realm tier, got " + pillTag);
+        }
+        CompoundTag oilTag = oils.get(0).getTag();
+        if (oilTag == null || oilTag.getFloat(AlchemyTintHelper.TAG_PURITY) != 1.0F
+                || oilTag.getInt(PouchTags.PILL_REALM) < 1) {
+            throw new IllegalStateException("oil rows must stamp purity 1.0 and the"
+                    + " realm tier, got " + oilTag);
+        }
+
+        CompoundTag materialTag = null;
+        for (ItemStack row : materials) {
+            CompoundTag tag = row.getTag();
+            if (tag != null && tag.contains(SpiritStamps.SOURCE_SPECIES)) {
+                materialTag = tag;
+                break;
+            }
+        }
+        int grade = materialTag == null ? -1 : materialTag.getInt(SpiritStamps.GRADE);
+        if (materialTag == null || grade < TabMatrix.GRADE_MIN
+                || grade > TabMatrix.GRADE_MAX
+                || !TabMatrix.KEPT_GRADES.contains(grade)
+                || !TabMatrix.TOP_BLOODLINE_CLASS.equals(
+                        materialTag.getString(SpiritStamps.BLOODLINE_CLASS))
+                || materialTag.getInt(SpiritStamps.REALM_STAGE) < 1
+                || materialTag.getInt(SpiritStamps.REALM_STAGE) > energy
+                || materialTag.getFloat(SpiritStamps.ENERGY_DENSITY) != 1.0F
+                || Math.abs(materialTag.getFloat(SpiritStamps.ENERGY_AMOUNT)
+                        - 100.0F * grade) > 1.0E-6F) {
+            throw new IllegalStateException("material rows must carry issue #2's stamps at"
+                    + " top-of-band values, got " + materialTag);
+        }
+
+        CompoundTag coreTag = null;
+        for (ItemStack row : materials) {
+            CompoundTag tag = row.getTag();
+            if (tag != null && !tag.contains(SpiritStamps.SOURCE_SPECIES)) {
+                coreTag = tag;
+                break;
+            }
+        }
+        int coreGrade = coreTag == null ? -1 : coreTag.getInt(SpiritStamps.GRADE);
+        String bloodline = coreTag == null ? ""
+                : coreTag.getString(SpiritStamps.BLOODLINE_CLASS);
+        if (coreTag == null || !SpiritRoll.BLOODLINE_CLASSES.contains(bloodline)
+                || coreGrade < TabMatrix.GRADE_MIN || coreGrade > TabMatrix.GRADE_MAX
+                || !TabMatrix.KEPT_GRADES.contains(coreGrade)
+                || coreTag.getInt(SpiritStamps.REALM_STAGE) < 1
+                || coreTag.getInt(SpiritStamps.REALM_STAGE) > energy) {
+            throw new IllegalStateException("beast core rows must carry a bloodline x"
+                    + " realm x kept-grade stamp, got " + coreTag);
+        }
+
+        for (ItemStack row : pouches) {
+            CompoundTag tag = row.getTag();
+            int pouchGrade = tag == null ? -1 : tag.getInt(AlchemyTintHelper.TAG_POUCH_GRADE);
+            String infusion = tag == null ? "" : tag.getString(AlchemyTintHelper.TAG_INFUSION_TYPE);
+            if (pouchGrade < TabMatrix.GRADE_MIN || pouchGrade > TabMatrix.GRADE_MAX
+                    || !TabMatrix.KEPT_GRADES.contains(pouchGrade)
+                    || !("KI".equals(infusion) || AlchemyTintHelper.INFUSION_DEMONIC.equals(infusion))
+                    || tag.getInt(PouchTags.POUCH_REALM) < 1) {
+                throw new IllegalStateException("pouch rows must stamp grade, infusion and"
+                        + " the realm tier, got " + tag);
+            }
+            for (PouchCategory category : PouchCategory.values()) {
+                if (tag.contains(PouchTags.maxKey(category))
+                        || tag.contains(PouchTags.currentKey(category))) {
+                    throw new IllegalStateException("capacity keys stay out of the matrix"
+                            + " until M6, found " + PouchTags.maxKey(category));
+                }
+            }
+        }
+
+        // A23.2: the Cultivation tab repeats nothing its siblings show -
+        // pouches and future unclassified items only.
+        CreativeModeTab cultivation = Items.TAB.get();
+        cultivation.buildContents(new CreativeModeTab.ItemDisplayParameters(
+                FeatureFlags.DEFAULT_FLAGS, true,
+                helper.getLevel().registryAccess()));
+        boolean pouchShown = false;
+        for (ItemStack shown : cultivation.getDisplayItems()) {
+            String path = BuiltInRegistries.ITEM.getKey(shown.getItem()).getPath();
+            if (path.startsWith("pill_") || path.startsWith("oil_")
+                    || path.startsWith("spirit_") || path.equals("beast_core")) {
+                throw new IllegalStateException("the Cultivation tab must not repeat"
+                        + " another tab's items, found " + path);
+            }
+            pouchShown |= path.startsWith("pouch_");
+            if (path.startsWith("pouch_") && (shown.getTag() == null
+                    || !shown.getTag().contains(AlchemyTintHelper.TAG_POUCH_GRADE))) {
+                throw new IllegalStateException("pouch rows must all be stamped (A24),"
+                        + " found a blank " + path);
+            }
+        }
+        if (!pouchShown) {
+            throw new IllegalStateException("the Cultivation tab must still show the pouches");
+        }
+
+        // A24: the blank-excluded families show stamped rows only - every
+        // Materials row is stamped, oils never appear blank, and pills
+        // keep their blank rows (the flagged asymmetry).
+        CreativeModeTab materialsTab = Items.MATERIALS_TAB.get();
+        materialsTab.buildContents(new CreativeModeTab.ItemDisplayParameters(
+                FeatureFlags.DEFAULT_FLAGS, true, helper.getLevel().registryAccess()));
+        for (ItemStack shown : materialsTab.getDisplayItems()) {
+            if (shown.getTag() == null
+                    || !shown.getTag().contains(SpiritStamps.REALM_STAGE)) {
+                throw new IllegalStateException("materials rows must all be stamped"
+                        + " (A24), found a blank " + shown);
+            }
+        }
+        CreativeModeTab pillsTab = Items.PILLS_TAB.get();
+        pillsTab.buildContents(new CreativeModeTab.ItemDisplayParameters(
+                FeatureFlags.DEFAULT_FLAGS, true, helper.getLevel().registryAccess()));
+        boolean blankPill = false;
+        for (ItemStack shown : pillsTab.getDisplayItems()) {
+            String path = BuiltInRegistries.ITEM.getKey(shown.getItem()).getPath();
+            if (path.startsWith("oil_") && (shown.getTag() == null
+                    || !shown.getTag().contains(AlchemyTintHelper.TAG_PILL_REALM))) {
+                throw new IllegalStateException("oil rows must all be stamped (A24),"
+                        + " found a blank " + shown);
+            }
+            blankPill |= path.startsWith("pill_") && !shown.hasTag();
+        }
+        if (!blankPill) {
+            throw new IllegalStateException("pills keep their blank rows (A24 asymmetry)");
+        }
+
+        // A24: stamped stacks carry the realm + grade lines; a blank pill
+        // (the flagged asymmetry) never does.
+        List<Component> lines = new ArrayList<>();
+        ItemStack stampedHerb = materials.get(0);
+        stampedHerb.getItem().appendHoverText(stampedHerb, helper.getLevel(),
+                lines, TooltipFlag.NORMAL);
+        if (!hasTranslatable(lines, "gui.dragonminez_cultivation.tooltip.stampedRealm")
+                || !hasTranslatable(lines,
+                        "gui.dragonminez_cultivation.tooltip.stampedGrade")) {
+            throw new IllegalStateException("stamped stacks must show the realm and"
+                    + " grade lines, got " + lines);
+        }
+        lines.clear();
+        ItemStack blankPillStack = new ItemStack(Items.PILL_BODY.get());
+        blankPillStack.getItem().appendHoverText(blankPillStack, helper.getLevel(),
+                lines, TooltipFlag.NORMAL);
+        if (hasTranslatable(lines, "gui.dragonminez_cultivation.tooltip.stampedRealm")) {
+            throw new IllegalStateException("a blank pill must not show the realm line");
+        }
+
+        // A23.3: the three tabs chain together in the fixed order.
+        ResourceLocation cultivationId = new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "cultivation");
+        ResourceLocation materialsId = new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "materials");
+        if (!Items.MATERIALS_TAB.get().tabsBefore.contains(cultivationId)
+                || !Items.PILLS_TAB.get().tabsBefore.contains(materialsId)) {
+            throw new IllegalStateException("the tabs must chain Cultivation | Materials"
+                    + " | Pills, got materials=" + Items.MATERIALS_TAB.get().tabsBefore
+                    + " pills=" + Items.PILLS_TAB.get().tabsBefore);
+        }
+        helper.succeed();
+    }
+
+    private static Slot slotWith(ItemStack stack) {
+        return new Slot(new SimpleContainer(stack), 0, 0, 0);
+    }
+
+    /**
+     * @param lines the tooltip lines being asserted on
+     * @param key the translation key to look for
+     * @return whether any line carries that key
+     */
+    private static boolean hasTranslatable(List<Component> lines, String key) {
+        for (Component line : lines) {
+            if (line.getContents() instanceof TranslatableContents contents
+                    && key.equals(contents.getKey())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int storedCount(ItemStack pouch) {
+        TooltipComponent view = pouch.getTooltipImage().orElse(null);
+        if (!(view instanceof BundleTooltip tooltip)) {
+            return -1;
+        }
+        int stored = 0;
+        for (ItemStack entry : tooltip.getItems()) {
+            stored += entry.getCount();
+        }
+        return stored;
+    }
+
+    private static int ourItemCount(String pathPrefix) {
+        int count = 0;
+        for (ResourceLocation id : ForgeRegistries.ITEMS.getKeys()) {
+            if (id.getNamespace().equals(DragonMineZCultivation.MOD_ID)
+                    && id.getPath().startsWith(pathPrefix)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+>     * The spirit-variant command slice (issue #2): the tree registers, beast
      * convert tags and stamps a spawned mob, herb convert swaps a planted DMZ
      * crop for its spirit counterpart by position and by the look raycast,
      * herb place stamps a fresh block, and both give commands hand out stacks

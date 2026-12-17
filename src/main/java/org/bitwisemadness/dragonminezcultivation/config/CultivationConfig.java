@@ -1,6 +1,7 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.config;
 
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -8,6 +9,7 @@ import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.config.ModConfig;
 import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
+import org.bitwisemadness.dragonminezcultivation.item.PouchCategory;
 
 /**
  * Server configuration for DragonMine Z: Cultivation.
@@ -86,6 +88,23 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue PILLS_POTENCY_GRADE_STEP;
     private static final ForgeConfigSpec.IntValue PILLS_GRADE_CAP;
     private static final ForgeConfigSpec.DoubleValue PILLS_MAX_POTENCY_MULTIPLIER;
+    private static final ForgeConfigSpec.IntValue MAX_BEAN_CAPACITY;
+    private static final ForgeConfigSpec.IntValue MAX_PILL_CAPACITY;
+    private static final ForgeConfigSpec.IntValue MAX_HERB_CAPACITY;
+    private static final ForgeConfigSpec.IntValue MAX_CORE_CAPACITY;
+    private static final ForgeConfigSpec.IntValue MAX_RARITY_MATERIAL_CAPACITY;
+    private static final ForgeConfigSpec.IntValue MAX_GEM_CAPACITY;
+    private static final Map<PouchCategory, ForgeConfigSpec.IntValue>
+            STORAGE_CAPS = new EnumMap<>(PouchCategory.class);
+    // Canon A3.1 defaults (spec FLAG 4.3): each pouch's keys sum to one
+    // full 64-weight bundle, so the granular caps never fight vanilla's total.
+    private static final Map<PouchCategory, Integer> STORAGE_DEFAULTS = Map.of(
+            PouchCategory.BEAN, 16,
+            PouchCategory.PILL, 48,
+            PouchCategory.HERB, 16,
+            PouchCategory.CORE, 16,
+            PouchCategory.RARITY_MATERIAL, 16,
+            PouchCategory.GEM, 64);
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -441,6 +460,47 @@ public final class CultivationConfig {
         PILLS_MAX_POTENCY_MULTIPLIER = builder
                 .comment("Hard ceiling on the yield multiplier (anti-abuse clamp).")
                 .defineInRange("maxPotencyMultiplier", 3.0D, 1.0D, 100.0D);
+        builder.pop();
+
+        builder.comment("Pouch capacity ceilings (canon A3.1: the granular keys",
+                "survive the folds - one stamped max_*/current_* pair per",
+                "category). Each key bounds that category's items, and",
+                "vanilla's 64-weight bundle ceiling still applies on top, so",
+                "raising a key can never push a pouch past what the bundle",
+                "can hold. Stamped max_* values may never exceed these.").push("storage");
+        MAX_BEAN_CAPACITY = builder
+                .comment("Pill Bag senzu beans (canon A1); 16 sits beside the",
+                        "48 pills below - the pair fills one 64-weight bundle.")
+                .defineInRange("maxBeanCapacity",
+                        STORAGE_DEFAULTS.get(PouchCategory.BEAN), 0, 64);
+        MAX_PILL_CAPACITY = builder
+                .comment("Pill Bag alchemy pills (canon A1).")
+                .defineInRange("maxPillCapacity",
+                        STORAGE_DEFAULTS.get(PouchCategory.PILL), 0, 64);
+        MAX_HERB_CAPACITY = builder
+                .comment("Materials Pouch spirit herbs (canon A2); herbs stack",
+                        "to 16 at 4 weight each, so 16 already fills the bundle.")
+                .defineInRange("maxHerbCapacity",
+                        STORAGE_DEFAULTS.get(PouchCategory.HERB), 0, 64);
+        MAX_CORE_CAPACITY = builder
+                .comment("Materials Pouch beast cores (canon A2).")
+                .defineInRange("maxCoreCapacity",
+                        STORAGE_DEFAULTS.get(PouchCategory.CORE), 0, 64);
+        MAX_RARITY_MATERIAL_CAPACITY = builder
+                .comment("Materials Pouch Apotheosis rarity materials (canon A2).")
+                .defineInRange("maxRarityMaterialCapacity",
+                        STORAGE_DEFAULTS.get(PouchCategory.RARITY_MATERIAL), 0, 64);
+        MAX_GEM_CAPACITY = builder
+                .comment("Apotheosis Gem Pouch gems (canon A9.1): one full",
+                        "bundle of gems while the mod is present.")
+                .defineInRange("maxGemCapacity",
+                        STORAGE_DEFAULTS.get(PouchCategory.GEM), 0, 64);
+        STORAGE_CAPS.put(PouchCategory.BEAN, MAX_BEAN_CAPACITY);
+        STORAGE_CAPS.put(PouchCategory.PILL, MAX_PILL_CAPACITY);
+        STORAGE_CAPS.put(PouchCategory.HERB, MAX_HERB_CAPACITY);
+        STORAGE_CAPS.put(PouchCategory.CORE, MAX_CORE_CAPACITY);
+        STORAGE_CAPS.put(PouchCategory.RARITY_MATERIAL, MAX_RARITY_MATERIAL_CAPACITY);
+        STORAGE_CAPS.put(PouchCategory.GEM, MAX_GEM_CAPACITY);
         builder.pop();
 
         SPEC = builder.build();
@@ -1028,6 +1088,64 @@ public final class CultivationConfig {
             return 3.0D;
         }
         return PILLS_MAX_POTENCY_MULTIPLIER.get();
+    }
+
+    /**
+     * The config ceiling of one pouch capacity category (canon A3.1):
+     * the value a stamped {@code max_*_capacity} may never exceed, and
+     * the cap an unstamped pouch (creative tab / pre-M6) reads instead.
+     *
+     * @param category the capacity category
+     * @return the configured ceiling for that category
+     */
+    public static int maxCapacity(PouchCategory category) {
+        ForgeConfigSpec.IntValue value = STORAGE_CAPS.get(category);
+        if (value == null || !SPEC.isLoaded()) {
+            return STORAGE_DEFAULTS.get(category);
+        }
+        return value.get();
+    }
+
+    /**
+     * @return the Pill Bag senzu-bean ceiling (canon A3.1 key)
+     */
+    public static int maxBeanCapacity() {
+        return maxCapacity(PouchCategory.BEAN);
+    }
+
+    /**
+     * @return the Pill Bag alchemy-pill ceiling (canon A3.1 key)
+     */
+    public static int maxPillCapacity() {
+        return maxCapacity(PouchCategory.PILL);
+    }
+
+    /**
+     * @return the Materials Pouch spirit-herb ceiling (canon A3.1 key)
+     */
+    public static int maxHerbCapacity() {
+        return maxCapacity(PouchCategory.HERB);
+    }
+
+    /**
+     * @return the Materials Pouch beast-core ceiling (canon A3.1 key)
+     */
+    public static int maxCoreCapacity() {
+        return maxCapacity(PouchCategory.CORE);
+    }
+
+    /**
+     * @return the Materials Pouch rarity-material ceiling (canon A3.1 key)
+     */
+    public static int maxRarityMaterialCapacity() {
+        return maxCapacity(PouchCategory.RARITY_MATERIAL);
+    }
+
+    /**
+     * @return the gem-pouch ceiling (canon A3.1 key, A9.1 pouch)
+     */
+    public static int maxGemCapacity() {
+        return maxCapacity(PouchCategory.GEM);
     }
 }
 //?}

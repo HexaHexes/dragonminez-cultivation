@@ -1,21 +1,67 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.item;
 
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.SlotAccess;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ClickAction;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.BundleItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.Level;
+import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
 
 /**
  * The storage pouches (canon A3.3): pouch items SUBCLASS vanilla's
- * {@link BundleItem}, so click-insert, right-click extract, scroll
- * selection and the bundle tooltip are vanilla behavior, not a
- * reimplementation.
+ * {@link BundleItem}, so click-insert, right-click extract and the bundle
+ * tooltip stay vanilla behavior, not a reimplementation.
  *
- * <p>This slice ships plain bundle behavior on purpose: category
- * filtering and the stamped {@code current_capacity} limits arrive with
- * the capacity milestone. One shared class backs the pouch trio
- * ({@code pouch_pill}, {@code pouch_materials}, {@code pouch_gem}) so
- * the per-category overrides land in one place later.</p>
+ * <p>M1 adds the canon gates on the two insert hooks vanilla exposes
+ * ({@code overrideOtherStackedOnMe}, {@code overrideStackedOnOther} -
+ * javap-verified; 1.20.1's {@code BundleItem} has no {@code canAddItem}
+ * or {@code getRemainingCapacity}): every insert runs the pouch's
+ * category filter (A1/A2), the nesting ban (no pouch and no collapsed
+ * backpack ever nests inside a pouch) and the per-category stamped
+ * {@code current_*_capacity} bound against the config ceiling. Pouches
+ * carry no slot array - the bound is recomputed from NBT and config on
+ * every insert, so the size resizes dynamically and never shrinks
+ * except when the config ceiling itself is lowered (canon A39).
+ * Extract, drop-on-use and the tooltip are untouched.</p>
  */
 public class PouchItem extends BundleItem {
+
+    /** Apotheosis rarity materials; the tag ships with Apotheosis and stays empty without it. */
+    private static final TagKey<Item> RARITY_MATERIALS_TAG =
+            TagKey.create(Registries.ITEM, new ResourceLocation("apotheosis", "rarity_materials"));
+
+    /**
+     * The Materials pouch's herb filter (canon A20.1): a plain TagKey
+     * construction - no tag registry touch at class-init - so the tag may
+     * be read at insert time, the only moment datapack tags exist.
+     */
+    private static final TagKey<Item> SPIRIT_HERBS_TAG = ItemTags.create(
+            new ResourceLocation(DragonMineZCultivation.MOD_ID, "spirit_herbs"));
+
+    /** Pouch ids no {@link PouchKind} claims yet, warned once each (FocusWriters' shape). */
+    private static final Set<String> UNKNOWN_KIND_WARNED = ConcurrentHashMap.newKeySet();
 
     /**
      * A pouch with vanilla bundle behavior.
@@ -24,6 +70,229 @@ public class PouchItem extends BundleItem {
      */
     public PouchItem(Properties properties) {
         super(properties);
+    }
+
+    /**
+     * The pouch kind this stack belongs to, resolved from its registry id
+     * so the one shared class backs every pouch.
+     *
+     * @param pouch the pouch stack
+     * @return the kind, empty for a pouch id the table does not claim
+     */
+    public static Optional<PouchKind> kindOf(ItemStack pouch) {
+        return PouchKind.of(itemId(pouch));
+    }
+
+    /**
+     * Whether the stack may enter the pouch: the category filter
+     * (canon A1/A2) plus the nesting ban (canon: no pouch or collapsed
+     * backpack inside any pouch).
+     *
+     * @param pouch the pouch stack
+     * @param incoming the candidate stack
+     * @return true when the stack passes every gate
+     */
+    public static boolean canInsert(ItemStack pouch, ItemStack incoming) {
+        Optional<PouchKind> kind = knownKind(pouch);
+        return kind.isPresent() && insertCategory(kind.get(), incoming).isPresent();
+    }
+
+    /**
+     * How many of the incoming stack fit under this pouch's stamped
+     * {@code current_*_capacity} - the config ceiling when unstamped, and
+     * never above it, because a lowered ceiling may sit below stock that
+     * stays (canon: nothing is ever truncated or lost).
+     *
+     * @param pouch the pouch stack
+     * @param incoming the candidate stack
+     * @return the insertable count, 0 when refused or at the cap
+     */
+    public static int insertLimit(ItemStack pouch, ItemStack incoming) {
+        Optional<PouchKind> kind = knownKind(pouch);
+        if (kind.isEmpty()) {
+            return 0;
+        }
+        Optional<PouchCategory> category = insertCategory(kind.get(), incoming);
+        if (category.isEmpty()) {
+            return 0;
+        }
+        int stored = storedCount(pouch, kind.get(), category.get());
+        int stamped = PouchTags.currentCapacity(pouch, category.get());
+        int cap = PouchKind.effectiveCap(stamped,
+                CultivationConfig.maxCapacity(category.get()));
+        return PouchKind.remaining(cap, stored);
+    }
+
+    /**
+     * The stored count of one category, computed from the bundle's own
+     * contents - no maintained counter, so merges, splits and creative
+     * drags can never desync the account (flag decision).
+     *
+     * @param pouch the pouch stack
+     * @param category the capacity category
+     * @return the stored item count
+     */
+    public static int storedCount(ItemStack pouch, PouchCategory category) {
+        Optional<PouchKind> kind = kindOf(pouch);
+        return kind.isPresent() ? storedCount(pouch, kind.get(), category) : 0;
+    }
+
+    /**
+     * Cursor offers a stack to the pouch sitting in a slot: filter and
+     * stamped cap first, then vanilla inserts what fits. A refusal answers
+     * "handled, nothing happened" - the same silent no-op a full vanilla
+     * bundle gives (canon A3.3 keeps the vanilla feel).
+     */
+    @Override
+    public boolean overrideOtherStackedOnMe(ItemStack stack, ItemStack other, Slot slot,
+                                            ClickAction action, Player player, SlotAccess access) {
+        if (action == ClickAction.SECONDARY && stack.getCount() == 1 && !other.isEmpty()) {
+            int allowed = insertLimit(stack, other);
+            if (allowed <= 0) {
+                return true;
+            }
+            if (allowed < other.getCount()) {
+                int original = other.getCount();
+                other.setCount(allowed);
+                try {
+                    return super.overrideOtherStackedOnMe(stack, other, slot, action,
+                            player, access);
+                } finally {
+                    other.setCount(other.getCount() + (original - allowed));
+                }
+            }
+        }
+        return super.overrideOtherStackedOnMe(stack, other, slot, action, player, access);
+    }
+
+    /**
+     * The cursor carries the pouch and offers a slot: same gates, with
+     * the incoming count parked out of the slot while vanilla inserts, so
+     * a partial fill can never drop the remainder.
+     */
+    @Override
+    public boolean overrideStackedOnOther(ItemStack stack, Slot slot, ClickAction action,
+                                          Player player) {
+        if (action == ClickAction.SECONDARY && stack.getCount() == 1) {
+            ItemStack incoming = slot.getItem();
+            if (!incoming.isEmpty()) {
+                int allowed = insertLimit(stack, incoming);
+                if (allowed <= 0) {
+                    return true;
+                }
+                if (allowed < incoming.getCount()) {
+                    ItemStack parked = incoming.split(incoming.getCount() - allowed);
+                    try {
+                        return super.overrideStackedOnOther(stack, slot, action, player);
+                    } finally {
+                        restoreParked(slot, parked);
+                    }
+                }
+            }
+        }
+        return super.overrideStackedOnOther(stack, slot, action, player);
+    }
+
+    private static int storedCount(ItemStack pouch, PouchKind kind, PouchCategory category) {
+        CompoundTag tag = pouch.getTag();
+        if (tag == null || !tag.contains(PouchTags.CONTENTS)) {
+            return 0;
+        }
+        ListTag contents = tag.getList(PouchTags.CONTENTS, Tag.TAG_COMPOUND);
+        int stored = 0;
+        for (int i = 0; i < contents.size(); i++) {
+            ItemStack entry = ItemStack.of(contents.getCompound(i));
+            if (categoryOf(kind, entry).filter(found -> found == category).isPresent()) {
+                stored += entry.getCount();
+            }
+        }
+        return stored;
+    }
+
+    private static Optional<PouchCategory> insertCategory(PouchKind kind, ItemStack incoming) {
+        if (incoming.getItem() instanceof PouchItem) {
+            return Optional.empty();
+        }
+        return categoryOf(kind, incoming);
+    }
+
+    private static Optional<PouchCategory> categoryOf(PouchKind kind, ItemStack stack) {
+        String id = itemId(stack);
+        if (PouchKind.isNestedStorage(id)) {
+            return Optional.empty();
+        }
+        Optional<PouchCategory> byId = kind.categoryOf(id);
+        if (byId.isPresent()) {
+            return byId;
+        }
+        if (kind == PouchKind.MATERIALS) {
+            // Tag reads happen here, inside the insert hook - the only
+            // moment a datapack's tags are loaded (canon A20.1).
+            if (stack.is(SPIRIT_HERBS_TAG)) {
+                return Optional.of(PouchCategory.HERB);
+            }
+            if (stack.is(RARITY_MATERIALS_TAG)) {
+                return Optional.of(PouchCategory.RARITY_MATERIAL);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<PouchKind> knownKind(ItemStack pouch) {
+        String id = itemId(pouch);
+        Optional<PouchKind> kind = PouchKind.of(id);
+        if (kind.isEmpty() && UNKNOWN_KIND_WARNED.add(id)) {
+            DragonMineZCultivation.LOGGER.warn(
+                    "Pouch item {} has no PouchKind entry - refusing every insert", id);
+        }
+        return kind;
+    }
+
+    private static String itemId(ItemStack stack) {
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+    }
+
+    /**
+     * Realm-driven rarity (canon A16), shared with the stamped item base:
+     * pouches cannot extend it - BundleItem owns the vanilla bundle
+     * behavior (canon A3.3) - so the read helper is reused instead.
+     *
+     * @param stack the stack being named
+     * @return the stack's rarity
+     */
+    @Override
+    public Rarity getRarity(ItemStack stack) {
+        return StampedItem.rarityOf(stack);
+    }
+
+    /**
+     * The vanilla fullness line plus the stamped realm and grade lines
+     * (canon A24; the pouches stamp the Spirit ladder); unstamped
+     * pouches keep only the vanilla line.
+     *
+     * @param stack the stack being named
+     * @param level the level
+     * @param tooltip the tooltip being built
+     * @param flag the tooltip flag
+     */
+    @Override
+    public void appendHoverText(ItemStack stack, Level level,
+                                List<Component> tooltip, TooltipFlag flag) {
+        super.appendHoverText(stack, level, tooltip, flag);
+        StampedItem.appendRealmGrade(stack, Track.SPIRITUAL, tooltip);
+    }
+
+    private static void restoreParked(Slot slot, ItemStack parked) {
+        if (parked.isEmpty()) {
+            return;
+        }
+        ItemStack current = slot.getItem();
+        if (current.isEmpty()) {
+            slot.set(parked);
+        } else {
+            current.grow(parked.getCount());
+            slot.setChanged();
+        }
     }
 }
 //?}
