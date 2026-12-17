@@ -2665,8 +2665,8 @@ public final class SmokeGameTests {
         // which the creative tab keeps only the floor and ceiling grade.
         int grades = TabMatrix.KEPT_GRADES.size();
 
-        // A41: the ONE pill item expands across all three paths - each
-        // row stamped pill_path so the predicate/tint/name resolve it.
+        // A41/A53: the ONE pill item expands across all three paths -
+        // rows stamp pill_path (texture/tint/name) and pill_type data.
         List<ItemStack> pills = TabMatrix.pills();
         int expectedPills = (physical + energy + spiritual) * grades;
         // oil_ki -> energy, oil_demonic -> physical (A37.1).
@@ -2700,13 +2700,17 @@ public final class SmokeGameTests {
             throw new IllegalStateException("pill rows must stamp a kept grade, purity 1.0"
                     + " and the realm tier, got " + pillTag);
         }
-        // A41: every row of the single pill item carries its path, so the
-        // model predicate, the tint and the dynamic name resolve it.
+        // A41/A53: every row of the single pill item carries BOTH keys -
+        // pill_path feeds predicate/tint/name/effects, pill_type is the
+        // semantic family data (A53.1, outside the model chain).
         for (ItemStack row : pills) {
             CompoundTag tag = row.getTag();
-            if (tag == null || tag.getString(PillItem.TAG_PILL_PATH).isEmpty()) {
-                throw new IllegalStateException(
-                        "every pill matrix row must stamp pill_path, got " + tag);
+            if (tag == null || tag.getString(PillItem.TAG_PILL_PATH).isEmpty()
+                    || !PillItem.TYPE_MEDITATION.equals(
+                            tag.getString(PillItem.TAG_PILL_TYPE))) {
+                throw new IllegalStateException("every pill matrix row must"
+                        + " stamp pill_path and pill_type=meditation, got "
+                        + tag);
             }
         }
         CompoundTag oilTag = oils.get(0).getTag();
@@ -3833,6 +3837,20 @@ public final class SmokeGameTests {
             throw new IllegalStateException("pill names must compose from"
                     + " pill_path");
         }
+        // A53/A53.1: the type axis is semantic family data, outside
+        // the model chain - its ordinal resolves the four families
+        // (0-3), defaults to meditation unstamped; path feeds texture.
+        if (PillItem.typeOf(new ItemStack(Items.PILL.get())) != null
+                || PillItem.typeOrdinal(new ItemStack(Items.PILL.get())) != 0
+                || PillItem.typeOrdinal(
+                        typePill(PillItem.TYPE_NOURISHMENT)) != 1
+                || PillItem.typeOrdinal(typePill(PillItem.TYPE_SENZU)) != 2
+                || PillItem.typeOrdinal(
+                        typePill(PillItem.TYPE_TEMPORARY_BUFF)) != 3
+                || PillItem.typeOf(typePill(PillItem.TYPE_SENZU)) == null) {
+            throw new IllegalStateException("pill_type must resolve the"
+                    + " texture ordinal with a meditation default");
+        }
         // A49: a stamped pill lists its effect the way a vanilla potion
         // does - the same effect identity the consume applies, built
         // from the same dose - and an unstamped pill lists nothing (A24).
@@ -4247,6 +4265,19 @@ public final class SmokeGameTests {
         ItemStack stack = new ItemStack(Items.PILL.get());
         stack.getOrCreateTag().putString(PillItem.TAG_PILL_PATH,
                 PillItem.pathId(path));
+        return stack;
+    }
+
+    /**
+     * One pill stamped with its family type (canons A53/A53.1): the
+     * semantic family data, independent of the path.
+     *
+     * @param type the {@code pill_type} value
+     * @return a stamped pill stack
+     */
+    private static ItemStack typePill(String type) {
+        ItemStack stack = new ItemStack(Items.PILL.get());
+        stack.getOrCreateTag().putString(PillItem.TAG_PILL_TYPE, type);
         return stack;
     }
 
