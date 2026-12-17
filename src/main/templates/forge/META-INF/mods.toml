@@ -70,3 +70,21 @@ mandatory = false
 versionRange = "[7.0.0,)"
 ordering = "AFTER"
 side = "BOTH"
+
+# Optional integration: Sophisticated Backpacks supplies the storage
+# system the Spatial Storage Backpack runs on (canon A9/A21 - without
+# it the integration does not exist). Forge 1.20.1 spells 'optional' as
+# mandatory = false, exactly like the ley entry above; the floor is the
+# pack's installed build. AFTER is safe:
+# registration order does not matter here - every SBP touchpoint is a
+# runtime guard (ModList/class probe) or a mixin in
+# dragonminez_cultivation.sbp.mixins.json, whose plugin applies those
+# mixins only when the mod is present, so cultivation runs unchanged
+# without it. Sophisticated Core is SBP's own mandatory dependency and
+# rides with it - not declared here.
+[[dependencies.${mod_id}]]
+modId = "sophisticatedbackpacks"
+mandatory = false
+versionRange = "[3.26.27,)"
+ordering = "AFTER"
+side = "BOTH"

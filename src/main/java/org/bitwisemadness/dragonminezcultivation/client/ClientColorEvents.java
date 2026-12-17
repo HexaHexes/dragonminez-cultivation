@@ -76,6 +76,13 @@ public final class ClientColorEvents {
             Items.POUCH_MATERIALS.get()
         );
 
+        // Spatial backpack (canon A21/A15): our two-layer art takes the
+        // pouch palette - layer0 pouch_grade, layer1 KI/DEMONIC trim.
+        Items.SPATIAL_BACKPACK.ifPresent(object -> event.register(
+            AlchemyTintHelper::getPouchTint,
+            object.get()
+        ));
+
         // Beast core (beast-core-art slice): layer0 takes the shared realm
         // colour (A26), layer1 the bloodline hue; the bloodline comes off
         // the stack's bloodline_class stamp (missing/unknown -> MORTAL).

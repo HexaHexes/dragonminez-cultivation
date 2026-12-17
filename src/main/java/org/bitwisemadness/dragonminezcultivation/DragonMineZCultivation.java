@@ -6,6 +6,7 @@ import com.mojang.logging.LogUtils;
 import net.neoforged.fml.common.Mod;
 *///?} elif forge {
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
@@ -38,6 +39,9 @@ import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderReload;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleEvents;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleReload;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleTravel;
+import org.bitwisemadness.dragonminezcultivation.storage.SpatialBackpackCapability;
+import org.bitwisemadness.dragonminezcultivation.storage.SpatialBackpackCreativeHide;
+import org.bitwisemadness.dragonminezcultivation.storage.SbpLootStrip;
  //?} else {
 /*import net.fabricmc.api.ModInitializer;
  *///?}
@@ -101,6 +105,17 @@ public final class DragonMineZCultivation {
                 .addListener(RecipeRemovalProvider::onGatherData);
         MinecraftForge.EVENT_BUS.addGenericListener(
                 Entity.class, CultivationData::onAttachCapabilities);
+        // Spatial backpack (canon A21): the wrapper capability rides our
+        // item's stacks; this listener never touches SBP classes itself.
+        MinecraftForge.EVENT_BUS.addGenericListener(
+                ItemStack.class, SpatialBackpackCapability::onAttach);
+        // Canon A21: SBP's own tiers leave the creative screen while
+        // their registrations stay for existing world items.
+        FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(SpatialBackpackCreativeHide::onBuildTabContents);
+        // Canon A43: SBP backpack tiers leave every loaded loot table
+        // (their chest injections and any datapack's entries).
+        MinecraftForge.EVENT_BUS.addListener(SbpLootStrip::onLootTableLoad);
         MinecraftForge.EVENT_BUS.addListener(CultivationData::onPlayerClone);
         MinecraftForge.EVENT_BUS.addListener(CultivationCommands::onRegisterCommands);
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onPlayerLoggedOut);
