@@ -50,6 +50,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.BundleItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionResultHolder;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
@@ -67,9 +70,11 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
+import org.bitwisemadness.dragonminezcultivation.pills.PillBoosts;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -748,6 +753,29 @@ public final class SmokeGameTests {
         clientCopy.addProgress(Track.ENERGY, 1000.0D);
         if (!clientCopy.tryBreakthrough(null, Track.ENERGY) || !clientCopy.isDirty()) {
             throw new IllegalStateException("a breakthrough must owe a sync");
+        }
+        // The pill boost rides the same packet and the same NBT.
+        cultivation.applyPillBoost(Track.SPIRITUAL, 1.75D, 7777L);
+        CultivationSyncS2C pillPacket = CultivationSyncS2C.from(cultivation);
+        FriendlyByteBuf pillBuffer = new FriendlyByteBuf(Unpooled.buffer());
+        CultivationSyncS2C.encode(pillPacket, pillBuffer);
+        CultivationSyncS2C pillDecoded = CultivationSyncS2C.decode(pillBuffer);
+        CultivationData pillClient = new CultivationData();
+        pillClient.applySync(pillDecoded.tiers(), pillDecoded.progress(),
+                pillDecoded.divinity(), pillDecoded.focus(),
+                pillDecoded.research(), pillDecoded.meditationStage(),
+                pillDecoded.focusGains());
+        pillClient.applyPillSync(pillDecoded.pillPath(),
+                pillDecoded.pillMultiplier(), pillDecoded.pillExpiry());
+        CultivationData.PillBoost pillBoost = pillClient.pillBoost(7776L);
+        if (pillBoost == null || pillBoost.path() != Track.SPIRITUAL
+                || Math.abs(pillBoost.multiplier() - 1.75D) > 1.0E-9D
+                || pillBoost.expiresAt() != 7777L) {
+            throw new IllegalStateException("the pill boost must round-trip the"
+                    + " packet, got " + pillBoost);
+        }
+        if (pillClient.pillBoost(7777L) != null) {
+            throw new IllegalStateException("the synced expiry must still expire");
         }
         helper.succeed();
     }
@@ -2320,6 +2348,242 @@ public final class SmokeGameTests {
                     + " got " + bareStamp);
         }
         helper.succeed();
+    }
+
+    /**
+     * Swallowing a pill (canon A11): exactly one pill leaves the
+     * stack, the taker gains a boost of THAT pill's path - body, ki
+     * and spirit pills each land their own path - and the use is
+     * refused only when the pills config is off.
+     */
+    @GameTest(template = "empty")
+    public static void pill_consume_grants_matching_boost(GameTestHelper helper) {
+        assertConsume(helper, Items.PILL_BODY.get(), Track.PHYSICAL);
+        assertConsume(helper, Items.PILL_KI.get(), Track.ENERGY);
+        assertConsume(helper, Items.PILL_SPIRIT.get(), Track.SPIRITUAL);
+        helper.succeed();
+    }
+
+    /**
+     * Path match (canon A11): the boost scales only a focus on ITS
+     * path - every other path's focus pays the unscaled yield - and
+     * research, form and held-item spirit foci belong to the spirit
+     * path alone.
+     */
+    @GameTest(template = "empty")
+    public static void pill_boost_path_match(GameTestHelper helper) {
+        CultivationData data = pillData(helper);
+        long now = helper.getLevel().getGameTime();
+        double base = 4.0D;
+        data.applyPillBoost(Track.PHYSICAL, 2.0D, now + 6000L);
+        assertBoosted(data, base, "realm:physical", 8.0D, now);
+        assertBoosted(data, base, "aspect:str", 8.0D, now);
+        assertBoosted(data, base, "realm:energy", 4.0D, now);
+        assertBoosted(data, base, "aspect:ene", 4.0D, now);
+        assertBoosted(data, base, "research:pills", 4.0D, now);
+        assertBoosted(data, base, "form", 4.0D, now);
+        data.applyPillBoost(Track.ENERGY, 1.5D, now + 6000L);
+        assertBoosted(data, base, "realm:energy", 6.0D, now);
+        assertBoosted(data, base, "aspect:ki_purity", 6.0D, now);
+        assertBoosted(data, base, "realm:physical", 4.0D, now);
+        assertBoosted(data, base, "research:pills", 4.0D, now);
+        data.applyPillBoost(Track.SPIRITUAL, 3.0D, now + 6000L);
+        assertBoosted(data, base, "realm:spiritual", 12.0D, now);
+        assertBoosted(data, base, "research:pills", 12.0D, now);
+        assertBoosted(data, base, "form", 12.0D, now);
+        assertBoosted(data, base, "realm:energy", 4.0D, now);
+        assertBoosted(data, base, "aspect:vit", 4.0D, now);
+        helper.succeed();
+    }
+
+    /**
+     * Expiry (canon A11): the boost pays right up to its expiry game
+     * time, reads as none at it, and the cleanup is owed - while an
+     * unexpired boost survives the save/load round trip and one that
+     * expired while offline pays nothing on the way back in.
+     */
+    @GameTest(template = "empty")
+    public static void pill_boost_expiry(GameTestHelper helper) {
+        CultivationData data = pillData(helper);
+        MeditationYield.Focus ki = MeditationYield.parseFocus("realm:energy");
+        data.applyPillBoost(Track.ENERGY, 2.0D, 1000L);
+        data.clearDirty();
+        if (Math.abs(PillBoosts.boosted(4.0D, data, ki, 999L) - 8.0D) > 1.0E-9D) {
+            throw new IllegalStateException("the boost must pay before its expiry");
+        }
+        if (Math.abs(PillBoosts.boosted(4.0D, data, ki, 1000L) - 4.0D) > 1.0E-9D) {
+            throw new IllegalStateException("an expired boost must not scale the yield");
+        }
+        if (data.pillBoost(1000L) != null || !data.pillPathId().isEmpty()
+                || !data.isDirty()) {
+            throw new IllegalStateException("the expired boost must be cleared and"
+                    + " owed a sync");
+        }
+        data.applyPillBoost(Track.PHYSICAL, 1.5D, 5000L);
+        CultivationData rejoined = new CultivationData();
+        rejoined.load(data.save());
+        CultivationData.PillBoost restored = rejoined.pillBoost(4999L);
+        if (restored == null || restored.path() != Track.PHYSICAL
+                || Math.abs(restored.multiplier() - 1.5D) > 1.0E-9D) {
+            throw new IllegalStateException("an unexpired boost must survive the"
+                    + " NBT round trip, got " + restored);
+        }
+        if (rejoined.pillBoost(5000L) != null || !rejoined.pillPathId().isEmpty()) {
+            throw new IllegalStateException("a boost that expired while offline"
+                    + " must read as none");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Scaling bounds (canon A11): an unstamped pill reads exactly the
+     * base duration and neutral-purity potency, both curves rise with
+     * their stamps, and every stamp clamps inside the config caps.
+     */
+    @GameTest(template = "empty")
+    public static void pill_scaling_bounds(GameTestHelper helper) {
+        long baseTicks = Math.round(
+                CultivationConfig.pillsBaseDurationSeconds() * 20.0D);
+        PillBoosts.Dose plain = PillBoosts.dose(new ItemStack(Items.PILL_KI.get()));
+        if (plain.durationTicks() != baseTicks) {
+            throw new IllegalStateException("an unstamped pill must last exactly"
+                    + " the base duration, got " + plain.durationTicks());
+        }
+        double neutral = 1.0D + CultivationConfig.pillsBasePotency();
+        if (Math.abs(plain.multiplier() - neutral) > 1.0E-9D) {
+            throw new IllegalStateException("an unstamped pill must carry the"
+                    + " neutral-purity potency, got " + plain.multiplier());
+        }
+        PillBoosts.Dose realmOne = PillBoosts.dose(
+                stampedInt(Items.PILL_KI.get(), PillBoosts.TAG_PILL_REALM, 1));
+        PillBoosts.Dose realmHigh = PillBoosts.dose(
+                stampedInt(Items.PILL_KI.get(), PillBoosts.TAG_PILL_REALM, 1000));
+        if (realmOne.durationTicks() <= plain.durationTicks()
+                || realmHigh.durationTicks() < realmOne.durationTicks()) {
+            throw new IllegalStateException("duration must rise with the realm stamp");
+        }
+        if (realmHigh.durationTicks() > Math.round(
+                CultivationConfig.pillsMaxDurationSeconds() * 20.0D)) {
+            throw new IllegalStateException("duration must respect the ceiling, got "
+                    + realmHigh.durationTicks());
+        }
+        PillBoosts.Dose gradeOne = PillBoosts.dose(
+                stampedInt(Items.PILL_KI.get(), PillBoosts.TAG_GRADE, 1));
+        PillBoosts.Dose gradeHigh = PillBoosts.dose(
+                stampedInt(Items.PILL_KI.get(), PillBoosts.TAG_GRADE, 1000));
+        PillBoosts.Dose pure = PillBoosts.dose(
+                stampedFloat(Items.PILL_KI.get(), PillBoosts.TAG_PURITY, 5.0F));
+        PillBoosts.Dose foul = PillBoosts.dose(
+                stampedFloat(Items.PILL_KI.get(), PillBoosts.TAG_PURITY, -1.0F));
+        if (gradeOne.multiplier() <= plain.multiplier()
+                || gradeHigh.multiplier() < gradeOne.multiplier()
+                || pure.multiplier() <= foul.multiplier()) {
+            throw new IllegalStateException("potency must rise with grade and purity");
+        }
+        if (plain.multiplier() < 1.0D
+                || gradeHigh.multiplier()
+                        > CultivationConfig.pillsMaxPotencyMultiplier()) {
+            throw new IllegalStateException("potency must stay inside 1 and the"
+                    + " configured ceiling, got " + gradeHigh.multiplier());
+        }
+        helper.succeed();
+    }
+
+    /**
+     * One swallow: the pill applies its path boost, eats exactly one
+     * item off the stack, and the result is never a pass-through.
+     *
+     * @param helper the running test
+     * @param pill the pill item to swallow
+     * @param expected the path that pill must boost
+     */
+    private static void assertConsume(GameTestHelper helper, Item pill,
+                                      Track expected) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+        if (data.pillBoost(helper.getLevel().getGameTime()) != null) {
+            throw new IllegalStateException("a fresh state carries no pill boost");
+        }
+        ItemStack held = new ItemStack(pill);
+        held.setCount(3);
+        player.setItemInHand(InteractionHand.MAIN_HAND, held);
+        InteractionResultHolder<ItemStack> result = held.getItem().use(
+                helper.getLevel(), player, InteractionHand.MAIN_HAND);
+        if (result.getResult() != InteractionResult.SUCCESS) {
+            throw new IllegalStateException("a pill use must succeed, got "
+                    + result.getResult());
+        }
+        ItemStack after = player.getItemInHand(InteractionHand.MAIN_HAND);
+        if (after.getCount() != 2) {
+            throw new IllegalStateException("one pill must be swallowed, got "
+                    + after.getCount());
+        }
+        CultivationData.PillBoost boost = data.pillBoost(
+                helper.getLevel().getGameTime());
+        if (boost == null || boost.path() != expected) {
+            throw new IllegalStateException("the pill must boost " + expected
+                    + ", got " + boost);
+        }
+        if (boost.multiplier() < 1.0D
+                || boost.expiresAt() <= helper.getLevel().getGameTime()) {
+            throw new IllegalStateException("the boost must carry a live dose, got "
+                    + boost);
+        }
+    }
+
+    /**
+     * Asserts one focus's yield at the pill seam.
+     *
+     * @param data the sitter's state (carries the boost)
+     * @param base the unscaled yield
+     * @param focusId the focus the cycle pays
+     * @param expected the yield that must be paid
+     * @param now the current game time
+     */
+    private static void assertBoosted(CultivationData data, double base,
+                                      String focusId, double expected, long now) {
+        double got = PillBoosts.boosted(base, data,
+                MeditationYield.parseFocus(focusId), now);
+        if (Math.abs(got - expected) > 1.0E-9D) {
+            throw new IllegalStateException("focus '" + focusId + "' must pay "
+                    + expected + ", got " + got);
+        }
+    }
+
+    /**
+     * @param helper the running test
+     * @return the mock player's cultivation state
+     */
+    private static CultivationData pillData(GameTestHelper helper) {
+        return helper.makeMockPlayer().getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+    }
+
+    /**
+     * @param item the pill item
+     * @param key the int stamp key
+     * @param value the stamped value
+     * @return a one-count stack carrying that stamp
+     */
+    private static ItemStack stampedInt(Item item, String key, int value) {
+        ItemStack stack = new ItemStack(item);
+        stack.getOrCreateTag().putInt(key, value);
+        return stack;
+    }
+
+    /**
+     * @param item the pill item
+     * @param key the float stamp key
+     * @param value the stamped value
+     * @return a one-count stack carrying that stamp
+     */
+    private static ItemStack stampedFloat(Item item, String key, float value) {
+        ItemStack stack = new ItemStack(item);
+        stack.getOrCreateTag().putFloat(key, value);
+        return stack;
     }
 
     /**

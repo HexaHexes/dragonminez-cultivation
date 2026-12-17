@@ -73,6 +73,15 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue AURA_FADE_SECONDS;
     private static final ForgeConfigSpec.ConfigValue<String>
             SPIRIT_VARIANTS_DEFAULT_SPECIES;
+    private static final ForgeConfigSpec.BooleanValue PILLS_ENABLED;
+    private static final ForgeConfigSpec.DoubleValue PILLS_BASE_DURATION_SECONDS;
+    private static final ForgeConfigSpec.DoubleValue PILLS_DURATION_REALM_STEP;
+    private static final ForgeConfigSpec.IntValue PILLS_REALM_CAP;
+    private static final ForgeConfigSpec.DoubleValue PILLS_MAX_DURATION_SECONDS;
+    private static final ForgeConfigSpec.DoubleValue PILLS_BASE_POTENCY;
+    private static final ForgeConfigSpec.DoubleValue PILLS_POTENCY_GRADE_STEP;
+    private static final ForgeConfigSpec.IntValue PILLS_GRADE_CAP;
+    private static final ForgeConfigSpec.DoubleValue PILLS_MAX_POTENCY_MULTIPLIER;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -347,6 +356,45 @@ public final class CultivationConfig {
         SPIRIT_VARIANTS_DEFAULT_SPECIES = builder
                 .comment("Entity id summoned by /cultivation beast spawn with no species.")
                 .define("defaultSpecies", "dragonminez:sabertooth");
+        builder.pop();
+
+        builder.comment("Meditation pills (canon A11): swallowing one pill grants a",
+                "temporary boost to ONE path's meditation yield - body, ki or",
+                "spirit - matching the pill. Duration scales with the stamped",
+                "pill_realm, potency with crafter_spirit_rank and purity.",
+                "Off = pills are never consumed and grant nothing.").push("pills");
+        PILLS_ENABLED = builder
+                .comment("Master switch: off leaves pills inert - right-click use",
+                        "does nothing and never eats the pill.")
+                .define("enabled", true);
+        PILLS_BASE_DURATION_SECONDS = builder
+                .comment("Boost seconds for an unstamped pill (realm 0, purity 0.5).",
+                        "Each stamped pill_realm adds this fraction again.")
+                .defineInRange("baseDurationSeconds", 300.0D, 0.0D, 86400.0D);
+        PILLS_DURATION_REALM_STEP = builder
+                .comment("Extra duration fraction per stamped pill_realm",
+                        "(0.25 = a realm-4 pill lasts 2x the base duration).")
+                .defineInRange("durationRealmStep", 0.25D, 0.0D, 100.0D);
+        PILLS_REALM_CAP = builder
+                .comment("Highest stamped pill_realm that counts (anti-abuse clamp).")
+                .defineInRange("realmCap", 10, 0, 1000);
+        PILLS_MAX_DURATION_SECONDS = builder
+                .comment("Hard ceiling on boosted seconds, whatever the stamp says.")
+                .defineInRange("maxDurationSeconds", 3600.0D, 0.0D, 86400.0D);
+        PILLS_BASE_POTENCY = builder
+                .comment("Yield bonus of an unstamped pill at purity 0.5: the",
+                        "boosted path's yield is x(1 + this) while the boost lasts.")
+                .defineInRange("basePotency", 0.35D, 0.0D, 100.0D);
+        PILLS_POTENCY_GRADE_STEP = builder
+                .comment("Extra potency fraction per stamped crafter_spirit_rank",
+                        "(0.08 = a grade-9 pill carries 1.72x the base bonus).")
+                .defineInRange("potencyGradeStep", 0.08D, 0.0D, 10.0D);
+        PILLS_GRADE_CAP = builder
+                .comment("Highest stamped crafter_spirit_rank that counts (clamp).")
+                .defineInRange("gradeCap", 9, 0, 1000);
+        PILLS_MAX_POTENCY_MULTIPLIER = builder
+                .comment("Hard ceiling on the yield multiplier (anti-abuse clamp).")
+                .defineInRange("maxPotencyMultiplier", 3.0D, 1.0D, 100.0D);
         builder.pop();
 
         SPEC = builder.build();
@@ -793,6 +841,93 @@ public final class CultivationConfig {
             return 3.0D;
         }
         return AURA_FADE_SECONDS.get();
+    }
+
+    /**
+     * @return whether meditation pills consume and boost at all
+     */
+    public static boolean pillsEnabled() {
+        return !SPEC.isLoaded() || PILLS_ENABLED.get();
+    }
+
+    /**
+     * @return the boost seconds of an unstamped pill
+     */
+    public static double pillsBaseDurationSeconds() {
+        if (!SPEC.isLoaded()) {
+            return 300.0D;
+        }
+        return PILLS_BASE_DURATION_SECONDS.get();
+    }
+
+    /**
+     * @return the extra duration fraction per stamped pill_realm
+     */
+    public static double pillsDurationRealmStep() {
+        if (!SPEC.isLoaded()) {
+            return 0.25D;
+        }
+        return PILLS_DURATION_REALM_STEP.get();
+    }
+
+    /**
+     * @return the highest stamped pill_realm that counts
+     */
+    public static int pillsRealmCap() {
+        if (!SPEC.isLoaded()) {
+            return 10;
+        }
+        return PILLS_REALM_CAP.get();
+    }
+
+    /**
+     * @return the hard ceiling on boosted seconds
+     */
+    public static double pillsMaxDurationSeconds() {
+        if (!SPEC.isLoaded()) {
+            return 3600.0D;
+        }
+        return PILLS_MAX_DURATION_SECONDS.get();
+    }
+
+    /**
+     * @return the yield bonus of an unstamped pill at purity 0.5
+     */
+    public static double pillsBasePotency() {
+        if (!SPEC.isLoaded()) {
+            return 0.35D;
+        }
+        return PILLS_BASE_POTENCY.get();
+    }
+
+    /**
+     * @return the extra potency fraction per crafter_spirit_rank
+     */
+    public static double pillsPotencyGradeStep() {
+        if (!SPEC.isLoaded()) {
+            return 0.08D;
+        }
+        return PILLS_POTENCY_GRADE_STEP.get();
+    }
+
+    /**
+     * @return the highest stamped crafter_spirit_rank that counts
+     */
+    public static int pillsGradeCap() {
+        if (!SPEC.isLoaded()) {
+            return 9;
+        }
+        return PILLS_GRADE_CAP.get();
+    }
+
+    /**
+     * @return the hard ceiling on the pill yield multiplier
+     */
+    public static double pillsMaxPotencyMultiplier() {
+        if (!SPEC.isLoaded()) {
+            return 3.0D;
+        }
+        return PILLS_MAX_POTENCY_MULTIPLIER.get();
     }
 }
 //?}

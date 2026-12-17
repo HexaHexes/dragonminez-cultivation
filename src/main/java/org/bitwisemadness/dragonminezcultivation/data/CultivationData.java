@@ -59,6 +59,9 @@ public final class CultivationData {
     private static final String KEY_RESEARCH = "research";
     private static final String KEY_RESEARCH_PROGRESS = "researchProgress";
     private static final String KEY_FOCUS_GAINS = "focusGains";
+    private static final String KEY_PILL_PATH = "pillPath";
+    private static final String KEY_PILL_MULTIPLIER = "pillMultiplier";
+    private static final String KEY_PILL_EXPIRY = "pillExpiry";
 
     private static final int TRACKS = Track.values().length;
 
@@ -72,6 +75,21 @@ public final class CultivationData {
     private final Map<String, Double> researchProgress = new HashMap<>();
     private final Map<String, Double> focusGains = new HashMap<>();
     private int meditationStage = -1;
+    private Track pillPath;
+    private double pillMultiplier = 1.0D;
+    private long pillExpiry;
+
+    /**
+     * One active meditation pill boost (canon A11): the path it
+     * quickens, the yield multiplier it pays, and the absolute game
+     * time it expires at.
+     *
+     * @param path the boosted cultivation path
+     * @param multiplier the yield multiplier while it lasts
+     * @param expiresAt the game time the boost ends at
+     */
+    public record PillBoost(Track path, double multiplier, long expiresAt) {
+    }
 
     /** Fresh, empty cultivation state (capability construction / NBT load). */
     public CultivationData() {
@@ -221,6 +239,87 @@ public final class CultivationData {
             this.meditationStage = stage;
             dirty = true;
         }
+    }
+
+    /**
+     * Stamps a temporary pill boost, replacing any previous one (canon
+     * A11: one active dose at a time). Only a matching focus path ever
+     * reads it back as a multiplier.
+     *
+     * @param path the cultivation path the pill quickens
+     * @param multiplier the yield multiplier while it lasts
+     * @param expiryGameTime the absolute game time the boost ends at
+     */
+    public void applyPillBoost(Track path, double multiplier, long expiryGameTime) {
+        pillPath = path;
+        pillMultiplier = path == null ? 1.0D : Math.max(1.0D, multiplier);
+        pillExpiry = path == null ? 0L : expiryGameTime;
+        dirty = true;
+    }
+
+    /**
+     * Reads the active pill boost: an expired one is cleared (lazy
+     * logout/rejoin cleanup - the save carries the absolute expiry, so
+     * a stale boost can never pay out after its time).
+     *
+     * @param gameTime the current game time
+     * @return the active boost, or null when absent or expired
+     */
+    public PillBoost pillBoost(long gameTime) {
+        if (pillPath == null) {
+            return null;
+        }
+        if (gameTime >= pillExpiry) {
+            clearPillBoost();
+            return null;
+        }
+        return new PillBoost(pillPath, pillMultiplier, pillExpiry);
+    }
+
+    /** Drops the pill boost (expiry cleanup; owes a sync). */
+    public void clearPillBoost() {
+        if (pillPath == null) {
+            return;
+        }
+        pillPath = null;
+        pillMultiplier = 1.0D;
+        pillExpiry = 0L;
+        dirty = true;
+    }
+
+    /**
+     * @return the boost's path id for the sync packet ("" when none)
+     */
+    public String pillPathId() {
+        return pillPath == null ? "" : pillPath.id();
+    }
+
+    /** @return the raw synced yield multiplier (1.0 when none) */
+    public double pillMultiplier() {
+        return pillMultiplier;
+    }
+
+    /** @return the raw synced absolute expiry game time (0 when none) */
+    public long pillExpiry() {
+        return pillExpiry;
+    }
+
+    /**
+     * Overwrites the pill state from a server sync (client side);
+     * never re-marks dirty - it is the truth arriving, exactly like
+     * {@link #applySync}.
+     *
+     * @param syncedPath the boosted path id ("" when none)
+     * @param syncedMultiplier the yield multiplier
+     * @param syncedExpiry the absolute expiry game time
+     */
+    public void applyPillSync(String syncedPath, double syncedMultiplier,
+                              long syncedExpiry) {
+        pillPath = syncedPath == null || syncedPath.isEmpty()
+                ? null : Track.byId(syncedPath).orElse(null);
+        pillMultiplier = pillPath == null
+                ? 1.0D : Math.max(1.0D, syncedMultiplier);
+        pillExpiry = pillPath == null ? 0L : syncedExpiry;
     }
 
     /**
@@ -492,6 +591,9 @@ public final class CultivationData {
             gainsTag.putDouble(entry.getKey(), entry.getValue());
         }
         tag.put(KEY_FOCUS_GAINS, gainsTag);
+        tag.putString(KEY_PILL_PATH, pillPathId());
+        tag.putDouble(KEY_PILL_MULTIPLIER, pillMultiplier);
+        tag.putLong(KEY_PILL_EXPIRY, pillExpiry);
         return tag;
     }
 
@@ -543,6 +645,15 @@ public final class CultivationData {
                 focusGains.put(key, gainsTag.getDouble(key));
             }
         }
+        String savedPill = tag.contains(KEY_PILL_PATH)
+                ? tag.getString(KEY_PILL_PATH) : "";
+        pillPath = savedPill.isEmpty() ? null : Track.byId(savedPill).orElse(null);
+        pillMultiplier = tag.contains(KEY_PILL_MULTIPLIER)
+                ? Math.max(1.0D, tag.getDouble(KEY_PILL_MULTIPLIER)) : 1.0D;
+        pillExpiry = pillPath == null ? 0L : tag.getLong(KEY_PILL_EXPIRY);
+        if (pillPath == null) {
+            pillMultiplier = 1.0D;
+        }
     }
 
     /**
@@ -564,6 +675,9 @@ public final class CultivationData {
         researchProgress.putAll(other.researchProgress);
         focusGains.clear();
         focusGains.putAll(other.focusGains);
+        pillPath = other.pillPath;
+        pillMultiplier = other.pillMultiplier;
+        pillExpiry = other.pillExpiry;
     }
 
     /** Registers the capability (mod bus). */

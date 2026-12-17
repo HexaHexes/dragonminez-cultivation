@@ -10,9 +10,12 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.TickEvent;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
+import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
+import org.bitwisemadness.dragonminezcultivation.pills.PillBoosts;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -243,7 +246,8 @@ public final class MeditationStatusMixin {
      * at zero for everyone - the last Ultra Instinct channel is
      * redirected in the payout mixin too. The focus therefore rides the
      * gain add (the popup's first element), so every sit shows it right
-     * after the harvest.
+     * after the harvest, and an active pill
+     * boost on the sit's own path appends its line (canon A11).
      *
      * @param parts the popup's lines, gain first
      * @param gain the gain element Sparking is adding
@@ -256,7 +260,43 @@ public final class MeditationStatusMixin {
                                                       Object gain) {
         parts.add(gain);
         parts.add(cultivation$focusLabel());
+        Component boost = cultivation$boostLine();
+        if (boost != null) {
+            parts.add(boost);
+        }
         return true;
+    }
+
+    /**
+     * The active pill boost line (canon A11): only for an unexpired
+     * boost whose path is this sit's focus path - a boost that pays
+     * nothing this sit is not announced.
+     *
+     * @return the line, or null when no boost covers this sit
+     */
+    private static Component cultivation$boostLine() {
+        ServerPlayer player = cultivation$currentPlayer;
+        if (player == null || !CultivationConfig.pillsEnabled()) {
+            return null;
+        }
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve().orElse(null);
+        if (data == null) {
+            return null;
+        }
+        CultivationData.PillBoost boost = data.pillBoost(
+                player.level().getGameTime());
+        if (boost == null || boost.path() != PillBoosts.pathOfFocus(
+                MeditationYield.parseFocus(data.focus()))) {
+            return null;
+        }
+        int percent = (int) Math.round((boost.multiplier() - 1.0D) * 100.0D);
+        int seconds = (int) Math.ceil(
+                (boost.expiresAt() - player.level().getGameTime()) / 20.0D);
+        return Component.translatable(
+                "message.dragonminez_cultivation.meditation.pill",
+                Component.translatable(boost.path().labelKey()), percent,
+                seconds);
     }
 
     /**

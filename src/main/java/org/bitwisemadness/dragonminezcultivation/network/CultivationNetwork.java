@@ -14,10 +14,10 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
  */
 public final class CultivationNetwork {
 
-    // v2: the sync packet gained the focus-gains map (per-aspect
-    // accumulated payouts); a version mismatch refuses the connection
-    // instead of decoding the old format as garbage.
-    private static final String PROTOCOL_VERSION = "2";
+    // v3: the sync packet gained the pill boost (path, multiplier,
+    // absolute expiry - canon A11); a version mismatch refuses the
+    // connection instead of decoding the old format as garbage.
+    private static final String PROTOCOL_VERSION = "3";
 
     /** The channel every cultivation packet travels on. */
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(

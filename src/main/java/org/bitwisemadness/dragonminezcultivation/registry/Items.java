@@ -17,6 +17,8 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.item.PouchItem;
+import org.bitwisemadness.dragonminezcultivation.pills.PillItem;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
  * The mod's item registry and creative tabs: the alchemy slice
@@ -53,17 +55,17 @@ public final class Items {
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB,
                     DragonMineZCultivation.MOD_ID);
 
-    /** Body-tempering pill (plain Item, tint getPillTint). */
+    /** Body-tempering pill (right-click: body-path meditation boost). */
     public static final RegistryObject<Item> PILL_BODY =
-            ITEMS.register("pill_body", Items::stackable);
+            ITEMS.register("pill_body", () -> new PillItem(Track.PHYSICAL));
 
-    /** Ki-condensing pill (plain Item, tint getPillTint). */
+    /** Ki-condensing pill (right-click: ki-path meditation boost). */
     public static final RegistryObject<Item> PILL_KI =
-            ITEMS.register("pill_ki", Items::stackable);
+            ITEMS.register("pill_ki", () -> new PillItem(Track.ENERGY));
 
-    /** Spirit pill (plain Item, tint getPillTint). */
+    /** Spirit pill (right-click: spirit-path meditation boost). */
     public static final RegistryObject<Item> PILL_SPIRIT =
-            ITEMS.register("pill_spirit", Items::stackable);
+            ITEMS.register("pill_spirit", () -> new PillItem(Track.SPIRITUAL));
 
     /** Ki-nourishing oil (plain Item, tint getOilTint, demonic=false). */
     public static final RegistryObject<Item> OIL_KI =
