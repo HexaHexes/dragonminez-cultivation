@@ -24,6 +24,16 @@ public final class CultivationConfig {
     /** Server config file name ({@code config/dragonminez_cultivation-server.toml}). */
     public static final String FILE_NAME = "dragonminez_cultivation-server.toml";
 
+    /**
+     * The shipped scale on the derived TP-to-AP function (canon A31.2):
+     * 1.0 = pure derived behaviour - a reward's TP half converts to the
+     * stat points that TP would buy on DMZ's rising cost curve, so an
+     * attribute reward of N pays N AP at every magnitude. The owner can
+     * still nudge the whole conversion with this one knob (0 turns the
+     * TP half off; the TP itself is never paid either way).
+     */
+    public static final double DEFAULT_AP_CONVERSION_SCALE = 1.0D;
+
     /** The server spec; registered via {@link #register()}. */
     public static final ForgeConfigSpec SPEC;
 
@@ -111,6 +121,13 @@ public final class CultivationConfig {
             PouchCategory.GEM, 64);
     private static final ForgeConfigSpec.IntValue BACKPACK_MAX_STORAGE;
     private static final ForgeConfigSpec.IntValue BACKPACK_MAX_UPGRADE_SLOTS;
+    private static final ForgeConfigSpec.DoubleValue AP_CONVERSION_SCALE;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends Integer>>
+            WISH_SHENRON_REALM_RANGE;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends Integer>>
+            WISH_PORUNGA_REALM_RANGE;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends Integer>>
+            WISH_PORUNGA_DAIMA_REALM_RANGE;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -565,6 +582,42 @@ public final class CultivationConfig {
                         "Sophisticated Backpacks' own upgradeSlotCount",
                         "bounds (0-10, their netherite tier ships 7).")
                 .defineInRange("maxUpgradeSlots", 7, 0, 10);
+        builder.pop();
+
+        builder.comment("TP to AP conversion (canon A31/A31.2): quests and",
+                "dragon wishes never pay training points - every TP a reward",
+                "would have granted converts to attribute points (AP) through",
+                "the DERIVED function: AP = the stat points that TP would buy",
+                "on DMZ's own rising stat-cost curve (minTPCost 16, then",
+                "16 + 1.25 x stats past the discount), floored at every site.",
+                "An ATTRIBUTES reward of N therefore pays exactly N AP - the",
+                "flat 1/16 ratio and its large-quest overshoot are gone.",
+                "This scale multiplies the derived count (1.0 = pure derived",
+                "behaviour; 0 = the TP half pays nothing).").push("rewards");
+        AP_CONVERSION_SCALE = builder
+                .comment("Scale on the derived TP-to-AP conversion.")
+                .defineInRange("apConversionScale",
+                        DEFAULT_AP_CONVERSION_SCALE, 0.0D, 100.0D);
+        builder.pop();
+
+        builder.comment("Dragon wishes (canon A31): the realm band each",
+                "dragon's spirit-herb and beast-core wishes stamp onto the",
+                "stacks they grant, as a [min, max] pair over the 12-realm",
+                "ladder. Elements must be integers; the pair is clamped to",
+                "1..12 with min <= max at read time (invalid pairs never",
+                "reach a grant).").push("wishes");
+        WISH_SHENRON_REALM_RANGE = builder
+                .comment("Shenron's wish realm band (canon default: 1 to 5).")
+                .defineList("shenronRealmRange", List.of(1, 5),
+                        value -> value instanceof Integer);
+        WISH_PORUNGA_REALM_RANGE = builder
+                .comment("Porunga's wish realm band (canon default: 6 to 9).")
+                .defineList("porungaRealmRange", List.of(6, 9),
+                        value -> value instanceof Integer);
+        WISH_PORUNGA_DAIMA_REALM_RANGE = builder
+                .comment("Porunga (Daima)'s wish realm band (canon default: 6 to 9).")
+                .defineList("porungaDaimaRealmRange", List.of(6, 9),
+                        value -> value instanceof Integer);
         builder.pop();
 
         SPEC = builder.build();
@@ -1022,6 +1075,64 @@ public final class CultivationConfig {
             return 7;
         }
         return BACKPACK_MAX_UPGRADE_SLOTS.get();
+    }
+
+    /**
+     * The scale on the derived TP-to-AP conversion (canon A31.2): the
+     * function itself derives AP from the reward's TP magnitude and
+     * DMZ's cost curve; this only nudges the result (1.0 = pure derived
+     * behaviour, 0 = the TP half pays nothing).
+     *
+     * @return the multiplier applied to the derived AP count
+     */
+    public static double apConversionScale() {
+        if (!SPEC.isLoaded()) {
+            return DEFAULT_AP_CONVERSION_SCALE;
+        }
+        return AP_CONVERSION_SCALE.get();
+    }
+
+    /**
+     * The raw realm band configured for a dragon's material wishes
+     * (canon A31); clamping to a legal pair is {@code DragonWishRealms}'
+     * job, this accessor only reads the file value or the default.
+     *
+     * @param dragonId {@code shenron}, {@code porunga} or {@code porunga_daima}
+     * @return the configured [min, max] pair, never null
+     * @throws IllegalArgumentException on an unknown dragon id
+     */
+    public static List<? extends Integer> wishRealmRange(String dragonId) {
+        ForgeConfigSpec.ConfigValue<List<? extends Integer>> value =
+                switch (dragonId) {
+                    case "shenron" -> WISH_SHENRON_REALM_RANGE;
+                    case "porunga" -> WISH_PORUNGA_REALM_RANGE;
+                    case "porunga_daima" -> WISH_PORUNGA_DAIMA_REALM_RANGE;
+                    default -> null;
+                };
+        if (value == null) {
+            throw new IllegalArgumentException("unknown dragon id: " + dragonId);
+        }
+        if (!SPEC.isLoaded()) {
+            return defaultWishRealmRange(dragonId);
+        }
+        List<? extends Integer> raw = value.get();
+        return raw == null || raw.size() != 2
+                ? defaultWishRealmRange(dragonId) : raw;
+    }
+
+    /**
+     * The canon A31 band for a dragon, used whenever the server config
+     * has not loaded (or a file carried a malformed pair).
+     *
+     * @param dragonId the dragon whose defaults are wanted
+     * @return the shipped [min, max] pair
+     */
+    private static List<? extends Integer> defaultWishRealmRange(String dragonId) {
+        return switch (dragonId) {
+            case "porunga", "porunga_daima" -> List.of(6, 9);
+            case "shenron" -> List.of(1, 5);
+            default -> throw new IllegalArgumentException("unknown dragon id: " + dragonId);
+        };
     }
 
     /**

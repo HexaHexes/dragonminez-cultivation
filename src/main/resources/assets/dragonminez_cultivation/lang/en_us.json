@@ -137,5 +137,17 @@
   "message.dragonminez_cultivation.command.progress_out_of_range": "Layer progress %1$s is out of range for the %2$s realm - 0 to %3$s layers.",
   "message.dragonminez_cultivation.command.set_realm_ok": "%1$s now stands at %2$s (%3$s) on the %4$s.",
   "message.dragonminez_cultivation.command.set_grade_ok": "%1$s now holds %2$s of %3$s grades at %4$s on the %5$s.",
-  "message.dragonminez_cultivation.command.set_progress_ok": "%1$s now holds %2$s layers at %3$s on the %4$s."
+  "message.dragonminez_cultivation.command.set_progress_ok": "%1$s now holds %2$s layers at %3$s on the %4$s.",
+  "dragonminez_cultivation.reward.attributes_split": "%1$s Attribute Points + %2$s AP converted from TPs",
+  "dragonminez_cultivation.reward.tp_converted": "converted at your current cost: %1$s TPs",
+  "dragonminez_cultivation.reward.tps_ap": "%1$s AP (converted from TPs).",
+  "wish.dragonminez_cultivation.spirit_herbs.name": "Spirit Herb Blessing",
+  "wish.dragonminez_cultivation.spirit_herbs.desc": "Receive a stack of Spirit Herbs, each stamped at a realm within this dragon's blessing.",
+  "wish.dragonminez_cultivation.beast_cores.name": "Beast Core Blessing",
+  "wish.dragonminez_cultivation.beast_cores.desc": "Receive a stack of Beast Cores, each stamped at a realm within this dragon's blessing.",
+  "wish.dragonminez_cultivation.power_boost_shenron.desc": "Receive x100 Attributes entirely as Attribute Points (AP): half granted directly, half converted from the Training Points those Attributes would cost you into the AP those TPs buy - the whole x100 lands as AP.",
+  "wish.dragonminez_cultivation.power_boost_porunga.desc": "Receive x75 Attributes entirely as Attribute Points (AP): half granted directly, half converted from the Training Points those Attributes would cost you into the AP those TPs buy - the whole x75 lands as AP.",
+  "wish.dragonminez_cultivation.training_points.name": "Attribute Points",
+  "wish.dragonminez_cultivation.training_points_shenron.desc": "Receive the 5000 Training Points this wish would grant, converted into the Attribute Points (AP) those Training Points would buy.",
+  "wish.dragonminez_cultivation.training_points_porunga.desc": "Receive the 15000 Training Points this wish would grant, converted into the Attribute Points (AP) those Training Points would buy."
 }

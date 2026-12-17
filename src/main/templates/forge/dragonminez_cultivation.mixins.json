@@ -57,7 +57,15 @@
     "xp.StatsEventsXpRateMixin",
     "xp.StrikeXpRateMixin",
     "quest.AttributePointsRewardMultiplierMixin",
-    "wish.AttributePointsWishMultiplierMixin"
+    "wish.AttributePointsWishMultiplierMixin",
+    "reward.AttributeRewardApMixin",
+    "reward.AttributesBreakdownMixin",
+    "reward.TpsRewardApMixin",
+    "reward.TpsWishApMixin",
+    "wish.WishApplyMixin",
+    "wish.WishLoadMixin",
+    "wish.WishTextApMixin",
+    "wish.WishTextAccessors"
   ],
   "injectors": {
     "defaultRequire": 1
