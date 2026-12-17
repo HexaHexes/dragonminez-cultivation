@@ -8,8 +8,10 @@ import java.util.Map;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.event.config.ModConfigEvent;
 import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.bitwisemadness.dragonminezcultivation.item.PouchCategory;
+import org.bitwisemadness.dragonminezcultivation.util.DisplayPrecision;
 
 /**
  * Server configuration for DragonMine Z: Cultivation.
@@ -45,6 +47,7 @@ public final class CultivationConfig {
     public static final ForgeConfigSpec SPEC;
 
     private static final ForgeConfigSpec.BooleanValue ENABLED;
+    private static final ForgeConfigSpec.IntValue DISPLAY_PRECISION;
     private static final ForgeConfigSpec.DoubleValue BASE_COST_SCALE;
     private static final ForgeConfigSpec.DoubleValue KI_COST_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue STAMINA_COST_MULTIPLIER;
@@ -176,6 +179,20 @@ public final class CultivationConfig {
         ENABLED = builder
                 .comment("no-op (stock DragonMineZ behaviour) - the rollback knob.")
                 .define("enabled", true);
+        builder.pop();
+
+        builder.comment("Display precision (issue #4 box 4): how many decimals",
+                "a fractional figure shows in the screens we format - bonus",
+                "entries, realm factors, the purity divisor line. Whole numbers",
+                "keep their stock look at every setting, and the value reaches",
+                "the client through Forge's server-config sync, so every player",
+                "sees the server's setting.").push("display");
+        DISPLAY_PRECISION = builder
+                .comment("Decimals for fractional figures (3 = the shipped",
+                        "3-decimal ruling; 0 prints whole numbers, 4 adds a",
+                        "digit past it). Range 0-4.")
+                .defineInRange("precisionDecimals", DisplayPrecision.DEFAULT,
+                        DisplayPrecision.MIN, DisplayPrecision.MAX);
         builder.pop();
 
         builder.comment("Base cost scale (canon A38: DMZ's ki, stamina and",
@@ -832,6 +849,39 @@ public final class CultivationConfig {
      */
     public static boolean enabled() {
         return !SPEC.isLoaded() || ENABLED.get();
+    }
+
+    /**
+     * The display precision: how many decimals fractional figures print
+     * (issue #4 box 4). The spec is SERVER-typed, so Forge ships its bytes
+     * to every joining client and both sides read one value here; the
+     * render side goes through {@link DisplayPrecision} instead of this
+     * class (see {@link #onConfigEvent}).
+     *
+     * @return the decimals (default 3, range 0-4)
+     */
+    public static int displayPrecisionDecimals() {
+        if (!SPEC.isLoaded()) {
+            return DisplayPrecision.DEFAULT;
+        }
+        return DISPLAY_PRECISION.get();
+    }
+
+    /**
+     * Mirrors this file's value into {@link DisplayPrecision} whenever Forge
+     * loads, syncs or unloads it: the login handshake delivers the server's
+     * file bytes through {@code ModConfig#acceptSyncedConfig}, which fires
+     * this event on the joining client, so every render formats against the
+     * server's setting rather than a local file.
+     *
+     * @param event the config event on the mod bus
+     */
+    public static void onConfigEvent(ModConfigEvent event) {
+        ModConfig config = event.getConfig();
+        if (config.getType() == ModConfig.Type.SERVER
+                && FILE_NAME.equals(config.getFileName())) {
+            DisplayPrecision.setDecimals(displayPrecisionDecimals());
+        }
     }
 
     /**

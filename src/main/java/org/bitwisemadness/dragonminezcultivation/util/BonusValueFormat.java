@@ -13,8 +13,10 @@ import java.util.Locale;
  * itself IS applied in full ({@code BonusStats.calculateBonus} is
  * pure double end-to-end), but the line made it look like nothing
  * landed. Whole numbers keep the stock look ({@code +123}); anything
- * fractional states three decimals ({@code +0.345}). No Minecraft
- * types, so the unit suite grades this directly.</p>
+ * fractional states three decimals ({@code +0.345}) at the shipped
+ * default of the display-precision knob, and whatever the synced
+ * {@code display.precisionDecimals} asks for once a server retunes it.
+ * No Minecraft types, so the unit suite grades this directly.</p>
  */
 public final class BonusValueFormat {
 
@@ -23,18 +25,19 @@ public final class BonusValueFormat {
 
     /**
      * Renders a bonus value the way DMZ's {@code %.0f} did for
-     * integers, and with three decimals for everything else.
+     * integers, and at the synced display precision for everything
+     * else.
      *
      * @param locale the locale the stock formatter used
      * @param value the bonus value to render
      * @return the formatted figure ({@code 123}, {@code 0.345},
-     *     {@code 1.500} - {@code NaN} and infinities keep the stock
-     *     spelling)
+     *     {@code 1.500} at the default - {@code NaN} and infinities
+     *     keep the stock spelling)
      */
     public static String flat(Locale locale, double value) {
         if (value == Math.rint(value)) {
             return String.format(locale, "%.0f", value);
         }
-        return String.format(locale, "%.3f", value);
+        return DisplayPrecision.format(locale, value);
     }
 }

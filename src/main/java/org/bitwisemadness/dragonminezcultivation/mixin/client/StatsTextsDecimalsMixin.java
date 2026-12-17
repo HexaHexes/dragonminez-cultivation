@@ -3,6 +3,7 @@ package org.bitwisemadness.dragonminezcultivation.mixin.client;
 
 import java.util.Locale;
 import org.bitwisemadness.dragonminezcultivation.util.BonusValueFormat;
+import org.bitwisemadness.dragonminezcultivation.util.DisplayPrecision;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -64,11 +65,12 @@ public final class StatsTextsDecimalsMixin {
     }
 
     /**
-     * Reformats the multiplier ({@code times}) figure to three
-     * decimals ({@code x1.015}) - the stock {@code %.2f} collapsed
-     * a 0.005-grade realm step (owner: "bump to 3 decimals
-     * everywhere"). Every entry in the Bonus loop rides this one
-     * call, so Sacred Water and the stock entries follow along.
+     * Reformats the multiplier ({@code times}) figure at the synced
+     * display precision (three decimals, {@code x1.015}, at the
+     * default) - the stock {@code %.2f} collapsed a 0.005-grade realm
+     * step (owner: "bump to 3 decimals everywhere"). Every entry in
+     * the Bonus loop rides this one call, so Sacred Water and the
+     * stock entries follow along.
      *
      * @param locale the stock formatter's locale ({@code Locale.US})
      * @param format the stock format string ({@code %.2f})
@@ -84,7 +86,7 @@ public final class StatsTextsDecimalsMixin {
     private static String cultivation$bonusTimes(Locale locale,
             String format, Object[] args) {
         if (args.length == 1 && args[0] instanceof Number value) {
-            return String.format(locale, "%.3f", value);
+            return DisplayPrecision.format(locale, value.doubleValue());
         }
         return String.format(locale, format, args);
     }

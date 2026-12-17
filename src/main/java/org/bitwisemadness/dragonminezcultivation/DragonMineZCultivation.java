@@ -94,6 +94,10 @@ public final class DragonMineZCultivation {
         CultivationNetwork.register();
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(CultivationData::onRegisterCapabilities);
+        // The display knob rides Forge's server-config sync: this event fires
+        // on the joining client when the handshake applies the server's file.
+        FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(CultivationConfig::onConfigEvent);
         // The ley currency opens with the paradigm catalogue (guarded
         // inside: without Sky's Ley Lines no API class is resolved).
         FMLJavaModLoadingContext.get().getModEventBus()
