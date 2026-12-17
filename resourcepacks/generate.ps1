@@ -22,9 +22,14 @@
 
         powershell -ExecutionPolicy Bypass -File resourcepacks/generate.ps1
 
-    The packs live in resourcepacks/ only - never under src/main/resources -
-    so they are NOT part of the mod jar; players enable them optionally in
-    the Resource Packs menu.
+    This script is the source of truth for the pack CONTENTS; it does not
+    zip. The forge node's build (build.forge.gradle, zipEmbeddedPack-* tasks)
+    zips these folders into the jar under optional_resourcepacks/ - a path FML
+    ignores, so only assets/ and data/ load from the jar - and the mod serves
+    them to the Resource Packs menu straight from that jar entry: the player
+    toggles them there, and no file ever lands in their resourcepacks/ folder.
+    Nothing here needs a zip step; rerun after texture changes and commit the
+    folders.
 
 .NOTES
     Pipeline note: generation is deliberately uniform from the SHIPPED 32x32
@@ -129,4 +134,4 @@ foreach ($pack in $packs) {
     Write-Host ("{0}: {1} texture(s) upscaled x{2} -> {3}" -f $pack.Dir, $count, $pack.Scale, $packRoot)
 }
 
-Write-Host 'Done. Packs are optional (not in the mod jar) - enable them in the Resource Packs menu.'
+Write-Host 'Done. The build embeds these folders in the jar and the mod lists them in the Resource Packs menu - enable them there.'
