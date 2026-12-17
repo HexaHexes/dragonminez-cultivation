@@ -4,6 +4,7 @@
   "package": "org.bitwisemadness.dragonminezcultivation.mixin",
   "compatibilityLevel": "JAVA_17",
   "refmap": "dragonminez_cultivation.mixins.refmap.json",
+  "plugin": "org.bitwisemadness.dragonminezcultivation.mixin.LightmansPaymentYieldPlugin",
   "client": [
     "client.CharacterStatsDecimalsMixin",
     "client.CharacterStatsMultiplierLabelMixin",
@@ -49,6 +50,7 @@
     "stats.TechniqueHealthCostMixin",
     "creation.CreateTechniqueCreationMixin",
     "purchase.SkillPurchaseMixin",
+    "purchase.SkillUpgradeRefusalMixin",
     "purchase.StatTpBanMixin",
     "purchase.UpdateSkillC2SInvoker",
     "xp.CharacterGainMasteryMixin",

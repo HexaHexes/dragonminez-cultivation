@@ -6,15 +6,10 @@ import com.dragonminez.common.network.C2S.UpdateSkillC2S;
 import com.dragonminez.common.stats.StatsData;
 import com.dragonminez.common.stats.character.Resources;
 import java.util.Locale;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.bitwisemadness.dragonminezcultivation.teaching.TeachingCosts;
 
 /**
@@ -23,14 +18,19 @@ import org.bitwisemadness.dragonminezcultivation.teaching.TeachingCosts;
  * rulings: "all form TP costs should be stripped" and "form purchase
  * should not require items or materials").
  *
- * <p>The packet's three actions land as: TOGGLE untouched; UPGRADE
- * refused at HEAD with a message for everything EXCEPT form ids -
- * the skills tree buys form levels through UPGRADE, so forms fall
- * through to the stock grant with every price channel shut (below),
- * while every other skill grows through usage now (the WP4-B2 ladder
- * owns level-ups); PURCHASE and the form fall-through share the stock
- * validation: the TP affordability check pretends the player is rich,
- * TP is never removed, and the last validation gate
+ * <p>Issue #67 split this class: the UPGRADE refusal (the WP4-B2 flow
+ * gate) moved to {@link SkillUpgradeRefusalMixin}, which applies in
+ * every pack. What remains is the PRICING only - and pricing is what
+ * the owner ruling gives to dragonminez_lightmans while that mod
+ * ships: one call site may have one {@code @Redirect} owner, so this
+ * mixin applies only when lightmans is absent
+ * ({@code LightmansPaymentYieldPlugin}). Cultivation-only packs keep
+ * every behaviour below; packs with lightmans price the packet through
+ * lightmans' payment mode instead (the material mode is requested in
+ * dragonminez-lightmans' issue for #67).</p>
+ *
+ * <p>The PURCHASE validation: the TP affordability check pretends the
+ * player is rich, TP is never removed, and the last validation gate
  * ({@code isFormLocked} - the final check before the stock grant, and
  * the one call site that carries the buyer) keeps the story lock but
  * charges forms nothing, while non-form purchases pay their -1 check
@@ -39,51 +39,13 @@ import org.bitwisemadness.dragonminezcultivation.teaching.TeachingCosts;
  * the stock computes its own cost. All private statics are reached
  * through static invokers - no casts, no context fields (one packet
  * object per handle, server thread).</p>
- *
- * <p>The {@code action}/{@code skillName} shadows deliberately carry
- * NO initializer: Mixin merges a shadow field's initializer into
- * every target constructor, and the old {@code = null} overwrote the
- * caller's action with null right after it was stored - every packet
- * then died in {@code encode}'s {@code writeEnum} (the live pack
- * crash). A field without an initialiser injects nothing; the
- * shadows are annotated {@code @Final} to match the target's
- * modifiers but left non-final in Java (no initialiser is possible
- * on a final field outside a constructor) - the exact shape
- * dmzsparking's own {@code SkillPurchaseGateMixin} ships.</p>
  */
 @Mixin(value = UpdateSkillC2S.class, remap = false)
 public abstract class SkillPurchaseMixin {
 
-    @Shadow
-    @Final
-    private UpdateSkillC2S.SkillAction action;
-
-    @Shadow
-    @Final
-    private String skillName;
-
-    /**
-     * Refuses TP upgrades for everything but forms: the tree's form
-     * nodes purchase levels through this action, all other skills
-     * level by usage (decision 7).
-     *
-     * @param player the buyer
-     * @param data the buyer's stats
-     * @param ci the callback - cancelled for refused non-form upgrades
-     */
-    @Inject(method = "lambda$handle$0", at = @At("HEAD"), cancellable = true)
-    private void cultivation$refuseTpUpgrades(ServerPlayer player, StatsData data,
-                                              CallbackInfo ci) {
-        if (action == UpdateSkillC2S.SkillAction.UPGRADE
-                && !cultivation$isForm(skillName)) {
-            player.sendSystemMessage(Component.translatable(
-                    "message.dragonminez_cultivation.skill_upgrade.usage_driven"));
-            ci.cancel();
-        }
-    }
-
-    // The form test shared by the refusal and the gate: the race
-    // config's form-skill list, lowercased like the stock reads it.
+    // The race config's form-skill list, lowercased like the stock
+    // reads it. The refusal keeps its own copy: two mixins may not
+    // merge same-named methods into one target class.
     private boolean cultivation$isForm(String skillName) {
         return ConfigManager.getSkillsConfig().getFormSkills()
                 .contains(skillName.toLowerCase(Locale.ROOT));
