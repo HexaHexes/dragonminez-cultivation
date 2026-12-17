@@ -42,7 +42,7 @@ public final class StaminaCostScaleMixin {
         }
         Resources self = (Resources) (Object) this;
         Player holder = self.getPlayer();
-        double divisor = CultivationAttributes.purityValue(holder,
+        double divisor = CultivationAttributes.effectiveDivisor(holder,
                 "blood_purity");
         return (float) (value * CultivationConfig.baseCostScale()
                 * CultivationConfig.staminaCostMultiplier() / divisor);

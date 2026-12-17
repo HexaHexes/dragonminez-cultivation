@@ -40,7 +40,7 @@ public final class FormDrainPurityMixin {
     @Inject(method = "getAdjustedEnergyDrain()D", at = @At("RETURN"),
             cancellable = true)
     private void cultivation$discountDrain(CallbackInfoReturnable<Double> cir) {
-        double divisor = CultivationAttributes.costDivisor(
+        double divisor = CultivationAttributes.effectiveCostDivisor(
                 (StatsData) (Object) this);
         double drain = cir.getReturnValue();
         if (divisor != 1.0D && drain > 0.0D) {

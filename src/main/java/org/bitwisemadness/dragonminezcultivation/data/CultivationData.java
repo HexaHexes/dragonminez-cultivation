@@ -615,10 +615,17 @@ public final class CultivationData {
      * Advances one tier and resets layer progress. The realm/grade IS
      * the breakthrough reward now (owner ruling: the flat attribute
      * gains are gone - the multiplier they would have bought lives in
-     * {@code RealmGradeMultiplier}), so nothing else is written.
+     * {@code RealmGradeMultiplier}), so nothing else is written to the
+     * six main stats. Canon A69 adds ONE exception: the breakthrough's
+     * path purity aspect takes a configured step (purity is a modifier
+     * stat, not one of the ruled attributes - flagged for owner), paid
+     * through {@link AspectCatalog#pay} so the no-cap curve, the
+     * {@code focusGains} ledger and the single SOURCE modifier apply -
+     * the same seam an AP purchase and an aspect-focus payout land in,
+     * so the channels compose without double-counting.
      *
-     * @param holder the breakthrough's holder; unused since the gains
-     *     moved to the realm multiplier, kept for call-site stability
+     * @param holder the breakthrough's holder (the purity grant needs
+     *     a player; a null or non-player holder just skips the grant)
      * @param track the track
      * @return true when the breakthrough happened
      */
@@ -629,7 +636,34 @@ public final class CultivationData {
         tiers[track.ordinal()]++;
         progress[track.ordinal()] = 0.0D;
         dirty = true;
+        grantBreakthroughPurity(holder, track);
         return true;
+    }
+
+    /**
+     * Canon A69's dynamic-growth step: the track's purity aspect
+     * ({@code blood Purity} on the physical ladder, {@code ki
+     * Purity} on the energy ladder; the spiritual ladder has no
+     * purity) takes the configured gain through the normal aspect
+     * payout - curve, ledger and modifier included. A zero knob, a
+     * non-player holder or a spiritual breakthrough pays nothing.
+     *
+     * @param holder the breakthrough's holder
+     * @param track the track that broke through
+     */
+    private static void grantBreakthroughPurity(LivingEntity holder, Track track) {
+        double gain = CultivationConfig.purityBreakthroughGain();
+        if (!(gain > 0.0D) || !(holder instanceof Player player)) {
+            return;
+        }
+        String purity = switch (track) {
+            case PHYSICAL -> AspectCatalog.BLOOD_PURITY;
+            case ENERGY -> AspectCatalog.KI_PURITY;
+            case SPIRITUAL -> null;
+        };
+        if (purity != null) {
+            AspectCatalog.pay(player, purity, gain);
+        }
     }
 
     /**

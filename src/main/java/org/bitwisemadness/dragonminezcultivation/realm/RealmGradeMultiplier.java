@@ -35,6 +35,19 @@ import org.bitwisemadness.dragonminezcultivation.util.BonusValueFormat;
  * in DEF and STM, and the purity aspects ride their focus track so
  * the KPR/BPR rows state their realm factor (owner default - both
  * are cost divisors, their value itself never scales with realms).</p>
+ *
+ * <p><b>Canon A72 - the spirit path boosts all 8 stats.</b> The
+ * SPIRITUAL ladder gets its own factor, stepping by
+ * {@code multiplierPerGrade x realm.spiritualScale} per spiritual
+ * grade earned (the owner's "smaller scale" - half the physical/
+ * energy step at the 0.5 default), and that factor multiplies
+ * <b>every</b> stat key DMZ asks about on top of the stat's own track
+ * factor ({@link #totalFactorForStat}), plus both purity divisors at
+ * their cost funnels ({@code CultivationAttributes.effectiveDivisor}).
+ * The stat rows' own realm line keeps reading {@link #factorForStat}
+ * (own track only), so a "Body Realm" line never absorbs the spirit
+ * factor. Speed keeps its physical-only seam (not one of the ruled
+ * 8 - flagged).</p>
  */
 public final class RealmGradeMultiplier {
 
@@ -210,6 +223,65 @@ public final class RealmGradeMultiplier {
     }
 
     /**
+     * Canon A72: the multiplier DMZ's {@code getTotalMultiplier}
+     * injection folds in - the stat's own track factor times the
+     * spiritual factor - resolved through ONE capability read so the
+     * per-stat hot path stays a single lookup. Every key DMZ asks
+     * about receives the spirit factor, keys outside the track map
+     * included (the ruling's "all 8 stats" reaches RES through this
+     * side even though no track claims it).
+     *
+     * @param statKey the queried {@code getTotalMultiplier} key
+     * @param stats the reader's stats (carries the player)
+     * @return own-track factor x spiritual factor (1.0 x 1.0 when
+     *     neither ladder has earned a grade or either knob is zero)
+     */
+    public static double totalFactorForStat(String statKey, StatsData stats) {
+        CultivationData data = dataOf(stats);
+        Track track = trackForStat(statKey);
+        double own = track == null ? 1.0D : factor(track, data);
+        return own * spiritualFactor(data);
+    }
+
+    /**
+     * Canon A72: the SPIRITUAL ladder's factor - the same stepped
+     * shape as the other paths, stepping by
+     * {@code multiplierPerGrade x realm.spiritualScale} per spiritual
+     * grade earned. A zero scale (config-off) answers exactly 1.0, so
+     * pre-A72 behaviour is byte-identical.
+     *
+     * @param data the holder's cultivation state (null reads 1.0)
+     * @return the spiritual factor (never below 1.0)
+     */
+    public static double spiritualFactor(CultivationData data) {
+        double scale = CultivationConfig.realmSpiritualScale();
+        if (scale == 0.0D || data == null) {
+            return 1.0D;
+        }
+        double grades = gradesEarned(Track.SPIRITUAL, data);
+        if (grades <= 0.0D) {
+            return 1.0D;
+        }
+        return GradeSteps.factor(grades,
+                CultivationConfig.realmMultiplierPerGrade() * scale);
+    }
+
+    /**
+     * The spiritual factor on a player (the purity funnels' read).
+     *
+     * @param player the holder (null reads 1.0)
+     * @return the spiritual factor
+     */
+    public static double spiritualFactor(Player player) {
+        if (player == null) {
+            return 1.0D;
+        }
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve().orElse(null);
+        return spiritualFactor(data);
+    }
+
+    /**
      * The physical realm factor behind {@code getSpeed()}: DMZ reads
      * speed outside {@code getTotalMultiplier} (the SPEED form
      * multiplier only), so speed needs this own seam to grow with the
@@ -228,13 +300,24 @@ public final class RealmGradeMultiplier {
      * @return that track's factor, 1.0 without a usable holder
      */
     private static double factor(Track track, StatsData stats) {
+        return factor(track, dataOf(stats));
+    }
+
+    /**
+     * One capability resolve behind every per-stat read (the A72 hot
+     * path folds the track and spirit factors through this single
+     * lookup).
+     *
+     * @param stats the holder's stats (carries the player)
+     * @return the holder's cultivation state, or null without one
+     */
+    private static CultivationData dataOf(StatsData stats) {
         Player player = stats == null ? null : stats.getPlayer();
         if (player == null) {
-            return 1.0D;
+            return null;
         }
-        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+        return player.getCapability(CultivationData.INSTANCE)
                 .resolve().orElse(null);
-        return factor(track, data);
     }
 }
 //?}

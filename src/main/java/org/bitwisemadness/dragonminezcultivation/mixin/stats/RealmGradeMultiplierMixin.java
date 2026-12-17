@@ -34,7 +34,9 @@ public final class RealmGradeMultiplierMixin {
     /**
      * Multiplies the stock total by the realm factor for the queried
      * stat key (1.0 - no related track, no ladder, no holder - leaves
-     * the result untouched).
+     * the result untouched). Canon A72: the factor is the stat's own
+     * track factor times the SPIRITUAL ladder's smaller-scale factor,
+     * so the spirit path boosts every stat DMZ scales.
      *
      * @param stat the stat key DMZ is scaling
      * @param cir the callback - the target returns the multiplier, so
@@ -44,7 +46,7 @@ public final class RealmGradeMultiplierMixin {
             at = @At("RETURN"), cancellable = true)
     private void cultivation$realmFactor(String stat,
             CallbackInfoReturnable<Double> cir) {
-        double factor = RealmGradeMultiplier.factorForStat(stat,
+        double factor = RealmGradeMultiplier.totalFactorForStat(stat,
                 (StatsData) (Object) this);
         if (factor != 1.0D) {
             cir.setReturnValue(cir.getReturnValue() * factor);

@@ -16,6 +16,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.realm.RealmGradeMultiplier;
 
 /**
  * Cultivation's own attributes: the <b>ki Purity</b> sub-stat (the
@@ -119,6 +120,39 @@ public final class CultivationAttributes {
      */
     public static double costDivisor(StatsData data) {
         return purityValue(data == null ? null : data.getPlayer(), "ki_purity");
+    }
+
+    /**
+     * Canon A72: the divisor a cost funnel actually divides by - the
+     * stored purity (the ONE attribute every channel writes) times the
+     * holder's spiritual realm factor. This is the purity half's
+     * composition point: AP purchase and the breakthrough/focus gains
+     * all land additively in the attribute, the spirit path multiplies
+     * the result once here, so the three channels can never count the
+     * same growth twice. The raw {@link #purityValue} stays the
+     * storage/display/purchase reading (row values, the AP cap, the
+     * tooltip) - only the funnels see the spirit-scaled number.
+     *
+     * @param player the cost payer (null reads stock)
+     * @param name the attribute name ({@code ki_purity} /
+     *     {@code blood_purity})
+     * @return the effective divisor (never below the neutral 1.0)
+     */
+    public static double effectiveDivisor(Player player, String name) {
+        return purityValue(player, name)
+                * RealmGradeMultiplier.spiritualFactor(player);
+    }
+
+    /**
+     * The ki half of {@link #effectiveDivisor(Player, String)} for the
+     * funnels that hold a {@link StatsData} instead of a player.
+     *
+     * @param data the payer's stats (null reads stock)
+     * @return the effective ki divisor
+     */
+    public static double effectiveCostDivisor(StatsData data) {
+        return effectiveDivisor(data == null ? null : data.getPlayer(),
+                "ki_purity");
     }
 
     /**
