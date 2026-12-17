@@ -148,14 +148,15 @@ public final class PillItem extends Item {
     }
 
     /**
-     * The pill lists its effect the way a vanilla potion does (canon
-     * A49): effect name (+ amplifier if any) + duration, rendered by
-     * the vanilla {@code PotionUtils.addPotionTooltip(List, List,
-     * float)} list overload for identical styling - chosen over the
-     * ItemStack overload because that one reads potion NBT ({@code
-     * Potion}/{@code CustomPotionEffects}) our pill never carries.
-     * An unstamped stack lists nothing (A24's silent-unstamped rule);
-     * the senzu pill lists nothing until its restore effect lands (M6).
+     * The stamped pill tooltip: the realm + grade line (canons A24,
+     * A46, A47, A50.3 - this pill's own path ladder, coloured by
+     * realm and grade) followed by its effect the way a vanilla
+     * potion does (canon A49): effect name (+ amplifier) + duration,
+     * rendered by the vanilla {@code PotionUtils.addPotionTooltip(List,
+     * List, float)} list overload for identical styling - chosen over
+     * the ItemStack overload because that one reads potion NBT our pill
+     * never carries. An unstamped stack lists nothing (A24 silent-
+     * unstamped); the senzu pill lists no effect until M6.
      *
      * @param stack the stack being hovered
      * @param level the level (may be null)
@@ -170,26 +171,9 @@ public final class PillItem extends Item {
         if (path == null) {
             return;
         }
+        StampedItem.appendRealmGrade(stack, path, tooltip);
         PotionUtils.addPotionTooltip(
                 List.of(hudEffect(path, PillBoosts.dose(stack))), tooltip, 1.0F);
-    }
-
-    /**
-     * The stamped realm + grade lines (canons A24, A46.1, A47): this
-     * pill's own path ladder renders them - every stamped pill row
-     * shows {@code Realm: <name> (<n>)} plus the grade, an unstamped
-     * stack stays silent.
-     *
-     * @param stack the stack being named
-     * @param level the level
-     * @param tooltip the tooltip being built
-     * @param flag the tooltip flag
-     */
-    @Override
-    public void appendHoverText(ItemStack stack, Level level,
-                                List<Component> tooltip, TooltipFlag flag) {
-        super.appendHoverText(stack, level, tooltip, flag);
-        StampedItem.appendRealmGrade(stack, path, tooltip);
     }
 
     /** One swallow: apply the dose and the HUD effect, then eat. */
