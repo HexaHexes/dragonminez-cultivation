@@ -48,6 +48,7 @@ import com.dragonminez.common.wish.WishManager;
 import com.dragonminez.common.wish.wishes.AttributesWish;
 import com.dragonminez.common.wish.wishes.TPSWish;
 import org.bitwisemadness.dragonminezcultivation.attribute.PurityPurchase;
+import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -109,13 +110,17 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.yami.dmzsparking.meditation.Meditation;
 import com.yami.dmzsparking.meditation.MeditationConfig;
 import com.yami.dmzsparking.meditation.MeditationRules;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.fml.config.ConfigTracker;
@@ -194,6 +199,8 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritSpawnMath;
 import org.bitwisemadness.dragonminezcultivation.worldgen.SpiritHerbFeature;
 import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
 import org.bitwisemadness.dragonminezcultivation.client.color.AlchemyTintHelper;
+import org.bitwisemadness.dragonminezcultivation.client.BeastAuraStyle;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import org.bitwisemadness.dragonminezcultivation.client.color.BeastCoreTintHelper;
 import org.bitwisemadness.dragonminezcultivation.client.color.RealmTints;
 import org.bitwisemadness.dragonminezcultivation.item.PouchCategory;
@@ -1207,58 +1214,68 @@ public final class SmokeGameTests {
      * stamped through Sparking's own NBT keys with the cooldown's
      * last-touch kept fresh, and the stop must land inside the cycle:
      * the sit survives 99 END phases (no interruption) and is gone once
-     * the 100-tick cycle has run.
+     * the 100-tick cycle has run. Grades the stock behaviour with A74.3's
+     * knob explicitly OFF (its owner default is ON).
      */
     @GameTest(template = "empty")
     public static void meditation_session_timeout_ends_sit(GameTestHelper helper) {
-        // Same grounded fake player as the payout test: Sparking refuses
-        // airborne starts and the interruption rules expect the floor.
-        helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
-        ServerPlayer player = new FakePlayer(helper.getLevel(),
-                new GameProfile(UUID.randomUUID(), "session-timeout-test"));
-        BlockPos feet = helper.absolutePos(new BlockPos(0, 1, 0));
-        player.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
-        player.move(MoverType.SELF, new Vec3(0.0D, -0.5D, 0.0D));
+        // A74.3 ships the knob on - pin it off for this run so Sparking's
+        // stock budget behaviour is what gets graded.
+        ForgeConfigSpec.BooleanValue knob = noTimeLimits();
+        boolean was = knob.get();
+        knob.set(false);
+        try {
+            // Same grounded fake player as the payout test: Sparking refuses
+            // airborne starts and the interruption rules expect the floor.
+            helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
+            ServerPlayer player = new FakePlayer(helper.getLevel(),
+                    new GameProfile(UUID.randomUUID(), "session-timeout-test"));
+            BlockPos feet = helper.absolutePos(new BlockPos(0, 1, 0));
+            player.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+            player.move(MoverType.SELF, new Vec3(0.0D, -0.5D, 0.0D));
 
-        CommandDispatcher<CommandSourceStack> dispatcher =
-                helper.getLevel().getServer().getCommands().getDispatcher();
-        dispatchMeditate(dispatcher, player);
-        if (!Meditation.meditating(player.getUUID())) {
-            throw new IllegalStateException("the sit did not start (Sparking refused)");
-        }
+            CommandDispatcher<CommandSourceStack> dispatcher =
+                    helper.getLevel().getServer().getCommands().getDispatcher();
+            dispatchMeditate(dispatcher, player);
+            if (!Meditation.meditating(player.getUUID())) {
+                throw new IllegalStateException("the sit did not start (Sparking refused)");
+            }
 
-        // Sparking's budget keys (tag/heute/sitzung/zuletzt): session at
-        // int max exhausts any configured limit, today stays 0 so the day
-        // budget is untouched, last = now stops the cooldown resetting it.
-        long now = helper.getLevel().getGameTime();
-        CompoundTag root = player.getPersistentData()
-                .getCompound(MeditationRules.ROOT);
-        root.putInt("heute", 0);
-        root.putInt("sitzung", Integer.MAX_VALUE);
-        root.putLong("zuletzt", now);
-        root.putLong("tag", Math.floorDiv(now, 24000L));
-        player.getPersistentData().put(MeditationRules.ROOT, root);
+            // Sparking's budget keys (tag/heute/sitzung/zuletzt): session at
+            // int max exhausts any configured limit, today stays 0 so the day
+            // budget is untouched, last = now stops the cooldown resetting it.
+            long now = helper.getLevel().getGameTime();
+            CompoundTag root = player.getPersistentData()
+                    .getCompound(MeditationRules.ROOT);
+            root.putInt("heute", 0);
+            root.putInt("sitzung", Integer.MAX_VALUE);
+            root.putLong("zuletzt", now);
+            root.putLong("tag", Math.floorDiv(now, 24000L));
+            player.getPersistentData().put(MeditationRules.ROOT, root);
 
-        // The mock player is never world-ticked: drive Sparking's loop.
-        TickEvent.PlayerTickEvent endPhase = new TickEvent.PlayerTickEvent(
-                TickEvent.Phase.END, player);
-        for (int i = 0; i < 99; i++) {
-            Meditation.tick(endPhase);
+            // The mock player is never world-ticked: drive Sparking's loop.
+            TickEvent.PlayerTickEvent endPhase = new TickEvent.PlayerTickEvent(
+                    TickEvent.Phase.END, player);
+            for (int i = 0; i < 99; i++) {
+                Meditation.tick(endPhase);
+            }
+            if (!Meditation.meditating(player.getUUID())) {
+                throw new IllegalStateException("the interruption rules fired before"
+                        + " the session budget could run out");
+            }
+            // The 100th phase runs cycle(): the exhausted budget must end the
+            // sit through the limit.session redirect.
+            for (int i = 0; i < 6; i++) {
+                Meditation.tick(endPhase);
+            }
+            if (Meditation.meditating(player.getUUID())) {
+                throw new IllegalStateException("the sit must end when its session"
+                        + " time runs out");
+            }
+            helper.succeed();
+        } finally {
+            knob.set(was);
         }
-        if (!Meditation.meditating(player.getUUID())) {
-            throw new IllegalStateException("the interruption rules fired before"
-                    + " the session budget could run out");
-        }
-        // The 100th phase runs cycle(): the exhausted budget must end the
-        // sit through the limit.session redirect.
-        for (int i = 0; i < 6; i++) {
-            Meditation.tick(endPhase);
-        }
-        if (Meditation.meditating(player.getUUID())) {
-            throw new IllegalStateException("the sit must end when its session"
-                    + " time runs out");
-        }
-        helper.succeed();
     }
 
     /**
@@ -1411,6 +1428,363 @@ public final class SmokeGameTests {
         // Toggle off again so the session does not outlive the test.
         dispatchMeditate(dispatcher, player);
         helper.succeed();
+    }
+
+    /**
+     * A33 (end-of-sit reward line): the summary's reward section reads
+     * {@code +<gain> <reward name>} - "+1.54 Realm Breakthrough" in the
+     * ruling's example - with no TP unit and no mastery clause bolted
+     * on. The redirect only swaps Sparking's two dead slots; the
+     * wording itself lives in our summary key, so the shipped en_us
+     * value is what this pins: the reward section renders exactly
+     * "+%4$s %5$s", and the ruling's numbers come through it.
+     */
+    @GameTest(template = "empty")
+    public static void meditation_summary_reward_line(GameTestHelper helper) {
+        String summary = shippedLang(
+                "message.dragonminez_cultivation.meditation.summary");
+        if (!summary.contains("Reward: +%4$s %5$s")) {
+            throw new IllegalStateException("the summary's reward section"
+                    + " must read +<gain> <reward name>, got " + summary);
+        }
+        if (summary.contains("TP")
+                || summary.toLowerCase(Locale.ROOT).contains("mastery")) {
+            throw new IllegalStateException("the summary must claim neither TP"
+                    + " nor mastery any more, got " + summary);
+        }
+        String rendered = summary;
+        String[] slots = {"your session time ran out", "12:34", "Deep",
+                "1.54", "Realm Breakthrough", "30m", "1h"};
+        for (int i = 0; i < slots.length; i++) {
+            rendered = rendered.replace("%" + (i + 1) + "$s", slots[i]);
+        }
+        if (!rendered.contains("+1.54 Realm Breakthrough")) {
+            throw new IllegalStateException("the ruling's reward must render"
+                    + " as +1.54 Realm Breakthrough, got " + rendered);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The shipped English value of one of our message keys, read from
+     * the mod's own resources - a headless run never reloads the
+     * language tables, so {@code Component#getString} cannot grade it.
+     *
+     * @param key the translation key
+     * @return the key's shipped en_us value
+     */
+    private static String shippedLang(String key) {
+        try (InputStream in = SmokeGameTests.class.getResourceAsStream(
+                "/assets/dragonminez_cultivation/lang/en_us.json")) {
+            if (in == null) {
+                throw new IllegalStateException("the mod's en_us.json is"
+                        + " missing from the classpath");
+            }
+            JsonObject lang = new Gson().fromJson(
+                    new InputStreamReader(in, StandardCharsets.UTF_8),
+                    JsonObject.class);
+            JsonElement value = lang.get(key);
+            if (value == null || !value.isJsonPrimitive()) {
+                throw new IllegalStateException("the shipped lang carries no"
+                        + " value for " + key);
+            }
+            return value.getAsString();
+        } catch (IOException broken) {
+            throw new IllegalStateException("the shipped en_us.json could not"
+                    + " be read: " + broken);
+        }
+    }
+
+    /**
+     * Canon A74.1: the aura stage is session state, so every way a sit
+     * ends must drop it - the automatic ends included. Three legs, one
+     * per mechanism: the {@code stop} HEAD clear on the interruption
+     * path, the live-session guard that stops {@code showLine} from
+     * re-recording a stage after {@code cycle} has already stopped the
+     * sit (javap: {@code tick} runs {@code showLine} at offset 250
+     * after {@code cycle} at offset 226), and the per-tick sweep that
+     * clears a stage whose session is gone whatever dropped it.
+     *
+     * @param helper the test harness
+     */
+    @GameTest(template = "empty")
+    public static void meditation_auto_end_clears_outline_state(
+            GameTestHelper helper) {
+        // A74.3 ships the knob on - leg (b) grades Sparking's stock
+        // budget end (cycle() stopping on limit.session), so pin the
+        // knob off for this run and restore whatever it held.
+        ForgeConfigSpec.BooleanValue knob = noTimeLimits();
+        boolean was = knob.get();
+        knob.set(false);
+        try {
+            autoEndOutlineState(helper);
+        } finally {
+            knob.set(was);
+        }
+    }
+
+    /**
+     * The three auto-end legs themselves, run with A74.3's knob off so
+     * the session budget can actually run out in leg (b).
+     *
+     * @param helper the test harness
+     */
+    private static void autoEndOutlineState(GameTestHelper helper) {
+        helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
+        ServerPlayer player = new FakePlayer(helper.getLevel(),
+                new GameProfile(UUID.randomUUID(), "outline-auto-end"));
+        BlockPos feet = helper.absolutePos(new BlockPos(0, 1, 0));
+        player.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+        player.move(MoverType.SELF, new Vec3(0.0D, -0.5D, 0.0D));
+
+        CultivationData cultivation = player.getCapability(
+                        CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "CultivationData missing"));
+        CommandDispatcher<CommandSourceStack> dispatcher =
+                helper.getLevel().getServer().getCommands().getDispatcher();
+        TickEvent.PlayerTickEvent endPhase = new TickEvent.PlayerTickEvent(
+                TickEvent.Phase.END, player);
+
+        dispatchMeditate(dispatcher, player);
+        if (!Meditation.meditating(player.getUUID())) {
+            throw new IllegalStateException("the sit did not start (Sparking refused)");
+        }
+        for (int i = 0; i < 25; i++) {
+            Meditation.tick(endPhase);
+        }
+        if (cultivation.meditationStage() < 0) {
+            throw new IllegalStateException("a live sit must wear an aura stage"
+                    + " before its end can be graded, got "
+                    + cultivation.meditationStage());
+        }
+
+        // (a) The automatic move end: interruption() answers "moved",
+        // tick funnels it into stop(), and stop's HEAD must clear the
+        // stage the outline fades from.
+        player.setPos(player.getX() + 2.0D, player.getY(), player.getZ());
+        Meditation.tick(endPhase);
+        if (Meditation.meditating(player.getUUID())) {
+            throw new IllegalStateException("stepping off the anchor must end"
+                    + " the sit (Sparking's moved interruption)");
+        }
+        if (cultivation.meditationStage() >= 0) {
+            throw new IllegalStateException("an automatic end must clear the"
+                    + " outline stage, got " + cultivation.meditationStage());
+        }
+
+        // (b) The session-clock end, the leg that used to resurrect the
+        // stage: cycle() stops the sit on limit.session and tick still
+        // runs showLine() with the stale session right after it.
+        dispatchMeditate(dispatcher, player);
+        if (!Meditation.meditating(player.getUUID())) {
+            throw new IllegalStateException("the sit must restart for leg (b)");
+        }
+        setSessionInt(meditationSession(player), "ticks", 99);
+        long now = helper.getLevel().getGameTime();
+        CompoundTag root = player.getPersistentData()
+                .getCompound(MeditationRules.ROOT);
+        root.putInt("heute", 0);
+        root.putInt("sitzung", Integer.MAX_VALUE);
+        root.putLong("zuletzt", now);
+        root.putLong("tag", Math.floorDiv(now, 24000L));
+        player.getPersistentData().put(MeditationRules.ROOT, root);
+        Meditation.tick(endPhase);
+        if (Meditation.meditating(player.getUUID())) {
+            throw new IllegalStateException("the exhausted session budget must"
+                    + " end the sit");
+        }
+        if (cultivation.meditationStage() >= 0) {
+            throw new IllegalStateException("showLine re-recorded the stage"
+                    + " after cycle() stopped the sit - the outline would"
+                    + " never fade: " + cultivation.meditationStage());
+        }
+
+        // (c) The sweep: a stage that outlived its session by any other
+        // route is cleared on the next player tick.
+        cultivation.setMeditationStage(3);
+        Meditation.tick(endPhase);
+        if (cultivation.meditationStage() >= 0) {
+            throw new IllegalStateException("the session-state sweep must"
+                    + " clear a stale stage, got "
+                    + cultivation.meditationStage());
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A74.3: with {@code meditation.noTimeLimits} on, an
+     * exhausted session budget stops ending the sit - the pays gate
+     * reads the budgets as unlimited - and every player-facing
+     * time-limit sentence is gone from the shipped lang: the summary
+     * drops its "Today ... left / session ... left" tail (its reward
+     * section still reads the A33 {@code +<gain> <name>}), and the
+     * status line states there is no clock. Off, the stock summary
+     * keeps the tail - and {@code meditation_session_timeout_ends_sit}
+     * pins the stock behaviour ending the sit (it grades the OFF state
+     * explicitly, since A74.3's owner default is now ON).
+     *
+     * @param helper the test harness
+     */
+    @GameTest(template = "empty")
+    public static void meditation_no_time_limits_knob(GameTestHelper helper) {
+        String stock = shippedLang(
+                "message.dragonminez_cultivation.meditation.summary");
+        if (!stock.contains("Today %6$s left")
+                || !stock.contains("session %7$s left")) {
+            throw new IllegalStateException("the stock summary must keep its"
+                    + " time-left tail, got " + stock);
+        }
+        String unlimited = shippedLang(
+                "message.dragonminez_cultivation.meditation.summary.unlimited");
+        if (unlimited.contains("left") || unlimited.contains("Today")
+                || unlimited.contains("session")) {
+            throw new IllegalStateException("the unlimited summary must carry"
+                    + " no time-limit wording, got " + unlimited);
+        }
+        if (!unlimited.contains("Reward: +%4$s %5$s")) {
+            throw new IllegalStateException("the A33 reward section must"
+                    + " survive on both summary keys, got " + unlimited);
+        }
+        String status = shippedLang(
+                "message.dragonminez_cultivation.meditation.status.unlimited");
+        if (status.isEmpty() || status.contains("left")) {
+            throw new IllegalStateException("the unlimited status line must"
+                    + " state the absence of a clock, got " + status);
+        }
+
+        ForgeConfigSpec.BooleanValue knob = noTimeLimits();
+        boolean was = knob.get();
+        if (!CultivationConfig.meditationNoTimeLimits()) {
+            throw new IllegalStateException("the knob must ship on (A74.3's"
+                    + " owner default) so sits run without time limits");
+        }
+        helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
+        ServerPlayer player = new FakePlayer(helper.getLevel(),
+                new GameProfile(UUID.randomUUID(), "no-time-limits"));
+        BlockPos feet = helper.absolutePos(new BlockPos(0, 1, 0));
+        player.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+        player.move(MoverType.SELF, new Vec3(0.0D, -0.5D, 0.0D));
+        CommandDispatcher<CommandSourceStack> dispatcher =
+                helper.getLevel().getServer().getCommands().getDispatcher();
+        TickEvent.PlayerTickEvent endPhase = new TickEvent.PlayerTickEvent(
+                TickEvent.Phase.END, player);
+        knob.set(true);
+        try {
+            dispatchMeditate(dispatcher, player);
+            if (!Meditation.meditating(player.getUUID())) {
+                throw new IllegalStateException("the sit did not start"
+                        + " (Sparking refused)");
+            }
+            long now = helper.getLevel().getGameTime();
+            CompoundTag root = player.getPersistentData()
+                    .getCompound(MeditationRules.ROOT);
+            root.putInt("heute", 0);
+            root.putInt("sitzung", Integer.MAX_VALUE);
+            root.putLong("zuletzt", now);
+            root.putLong("tag", Math.floorDiv(now, 24000L));
+            player.getPersistentData().put(MeditationRules.ROOT, root);
+            for (int i = 0; i < 110; i++) {
+                Meditation.tick(endPhase);
+            }
+            if (!Meditation.meditating(player.getUUID())) {
+                throw new IllegalStateException("no time limits means the"
+                        + " exhausted budget must not end the sit");
+            }
+        } finally {
+            knob.set(was);
+            if (Meditation.meditating(player.getUUID())) {
+                dispatchMeditate(dispatcher, player);
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A52.1: the grade rides the twin syncable attribute, so the
+     * client's brightness ramp has a channel to read - the supplier
+     * carries it for every non-player type, a promotion writes it, an
+     * unpromoted mob stays 0, and the StartTracking fix-up stamps both
+     * slots for a beast saved before either existed. The ring colour
+     * proves the ramp itself: grade 9 is the plain realm colour, grade
+     * 1 is A35's 75% floor of it.
+     *
+     * @param helper the test harness
+     */
+    @GameTest(template = "empty")
+    public static void spirit_beast_stamps_grade_attribute(
+            GameTestHelper helper) {
+        AttributeSupplier cowSupplier =
+                DefaultAttributes.getSupplier(EntityType.COW);
+        helper.assertTrue(cowSupplier != null,
+                "the cow type has a supplier at all");
+        helper.assertTrue(
+                cowSupplier.hasAttribute(CultivationAttributes.SPIRIT_GRADE.get()),
+                "the cow supplier carries spirit_grade from the"
+                        + " attribute-modification event");
+        Cow cow = helper.spawn(EntityType.COW, new BlockPos(1, 1, 1));
+        Sheep sheep = helper.spawn(EntityType.SHEEP, new BlockPos(3, 1, 1));
+        SpiritRoll.Roll roll = SpiritRoll.roll(7, "spirit");
+        SpiritBeast.promote(cow, roll);
+        helper.assertTrue(cow.getAttributeValue(
+                        CultivationAttributes.SPIRIT_GRADE.get())
+                        == roll.grade(),
+                "the promoted beast carries its grade");
+        helper.assertTrue(sheep.getAttributeValue(
+                        CultivationAttributes.SPIRIT_GRADE.get()) == 0.0D,
+                "an unstamped mob stays at grade 0");
+
+        // The brightness ramp the synced grade feeds (A35's curve).
+        int full = BeastAuraStyle.ringColor(4, 9);
+        int floor = BeastAuraStyle.ringColor(4, 1);
+        if (full != BeastAuraStyle.ringColor(4)) {
+            throw new IllegalStateException("grade 9 must read the plain"
+                    + " realm colour");
+        }
+        if (floor == full
+                || (RealmTints.applyGradeIntensity(full, 1) != floor)) {
+            throw new IllegalStateException("grade 1 must read A35's 75%"
+                    + " floor of the realm colour");
+        }
+
+        // The tracking fix-up: a beast saved before the attributes
+        // existed earns both stamps the moment a player watches it.
+        Cow legacy = helper.spawn(EntityType.COW, new BlockPos(5, 1, 1));
+        legacy.addTag(SpiritBeast.TAG);
+        CompoundTag stamps = new CompoundTag();
+        stamps.putInt(SpiritStamps.GRADE, 6);
+        stamps.putInt(SpiritStamps.REALM_STAGE, 9);
+        legacy.getPersistentData()
+                .put(DragonMineZCultivation.MOD_ID, stamps);
+        SpiritBeast.onStartTracking(new PlayerEvent.StartTracking(
+                helper.makeMockPlayer(), legacy));
+        helper.assertTrue(legacy.getAttributeValue(
+                        CultivationAttributes.SPIRIT_GRADE.get()) == 6.0D,
+                "the StartTracking fix-up must stamp the grade");
+        helper.assertTrue(legacy.getAttributeValue(
+                        CultivationAttributes.SPIRIT_REALM.get()) == 9.0D,
+                "the StartTracking fix-up must stamp the realm too");
+        helper.succeed();
+    }
+
+    /**
+     * Our config's no-time-limits switch - the private {@code
+     * MEDITATION_NO_TIME_LIMITS} the summary, the pays gate and the
+     * limit lines read, opened so a test can hold it.
+     *
+     * @return the live knob
+     */
+    private static ForgeConfigSpec.BooleanValue noTimeLimits() {
+        try {
+            Field field = CultivationConfig.class.getDeclaredField(
+                    "MEDITATION_NO_TIME_LIMITS");
+            field.setAccessible(true);
+            return (ForgeConfigSpec.BooleanValue) field.get(null);
+        } catch (ReflectiveOperationException broken) {
+            throw new IllegalStateException("the no-time-limits knob is not"
+                    + " readable: " + broken);
+        }
     }
 
     /**

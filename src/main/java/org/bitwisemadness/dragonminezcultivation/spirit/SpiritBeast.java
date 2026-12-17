@@ -17,7 +17,9 @@ import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes
  * attribute (canon A52): the tag and the persistent NBT are
  * server-side only, while the attribute is the channel
  * {@code ServerEntity} flushes to tracking clients - the value the
- * inner aura reads.</p>
+ * inner aura reads. A52.1 adds the grade on the twin {@code
+ * spirit_grade} attribute, which is what the ring's brightness ramp
+ * reads.</p>
  */
 public final class SpiritBeast {
 
@@ -30,7 +32,8 @@ public final class SpiritBeast {
     /**
      * Tags the mob and writes the roll under our mod id, so the live state
      * survives the save and a core drop reads it back; the realm stage
-     * also goes onto the syncable attribute for the client aura (A52).
+     * and the grade also go onto the syncable attributes for the client
+     * aura (A52 / A52.1).
      *
      * @param mob the animal being promoted
      * @param roll the grade / class roll to stamp
@@ -44,14 +47,21 @@ public final class SpiritBeast {
         if (realm != null) {
             realm.setBaseValue(roll.realmStage());
         }
+        AttributeInstance grade = mob.getAttribute(
+                CultivationAttributes.SPIRIT_GRADE.get());
+        if (grade != null) {
+            grade.setBaseValue(roll.grade());
+        }
         SpiritBeastGrowth.onPromote(mob);
     }
 
     /**
-     * The tracking fix-up (A52): a beast promoted before the realm
+     * The tracking fix-up (A52 / A52.1): a beast promoted before an
      * attribute existed gets its stamp written the moment a player
-     * starts watching it, so the dirty attribute flush carries the
-     * realm to that client even for pre-existing saves.
+     * starts watching it, so the dirty attribute flush carries realm
+     * and grade to that client even for pre-existing saves. Each slot
+     * is fixed up on its own - a save that predates only the grade
+     * still earns its brightness.
      *
      * @param event the tracking start
      */
@@ -60,16 +70,23 @@ public final class SpiritBeast {
                 || !mob.getTags().contains(TAG)) {
             return;
         }
-        AttributeInstance realm = mob.getAttribute(
-                CultivationAttributes.SPIRIT_REALM.get());
-        if (realm == null || realm.getBaseValue() >= 1.0D) {
-            return;
-        }
         CompoundTag data = mob.getPersistentData()
                 .getCompound(DragonMineZCultivation.MOD_ID);
-        int stage = data.getInt(SpiritStamps.REALM_STAGE);
-        if (stage >= 1) {
-            realm.setBaseValue(stage);
+        AttributeInstance realm = mob.getAttribute(
+                CultivationAttributes.SPIRIT_REALM.get());
+        if (realm != null && realm.getBaseValue() < 1.0D) {
+            int stage = data.getInt(SpiritStamps.REALM_STAGE);
+            if (stage >= 1) {
+                realm.setBaseValue(stage);
+            }
+        }
+        AttributeInstance grade = mob.getAttribute(
+                CultivationAttributes.SPIRIT_GRADE.get());
+        if (grade != null && grade.getBaseValue() < 1.0D) {
+            int stamped = data.getInt(SpiritStamps.GRADE);
+            if (stamped >= 1) {
+                grade.setBaseValue(stamped);
+            }
         }
     }
 }

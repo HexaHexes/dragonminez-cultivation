@@ -2,6 +2,7 @@
 package org.bitwisemadness.dragonminezcultivation.mixin.meditation;
 
 import com.yami.dmzsparking.meditation.Meditation;
+import com.yami.dmzsparking.meditation.MeditationRules;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -111,6 +112,37 @@ public final class MeditationStatusMixin {
     }
 
     /**
+     * The outline-state sweep (canon A74.1): the aura stage is session
+     * state, so it exists exactly while Sparking's {@code ACTIVE} map
+     * carries a session for this player. Every end path - manual
+     * {@code toggle}, the session clock, and the automatic ones
+     * (javap-cited: {@code tick} -> {@code interruption} returning
+     * {@code dimension}/{@code moved}/{@code fight}/{@code form}/
+     * {@code training}, plus {@code onHurt}/{@code onAttack}/
+     * {@code onDeath}/{@code onDimension}/{@code onLogout}/
+     * {@code onStopping}) - ends up dropping that entry, and this sweep
+     * clears a stage that outlived it. One map lookup per player tick,
+     * and it fires for whichever hook ran, so no end path can leave the
+     * client fading nothing.
+     *
+     * @param event the player tick event
+     * @param ci the injection callback
+     */
+    @Inject(method = "tick", at = @At("HEAD"))
+    private static void cultivation$sweepEndedSessionStage(
+            TickEvent.PlayerTickEvent event, CallbackInfo ci) {
+        if (!(event.player instanceof ServerPlayer player)
+                || Meditation.meditating(player.getUUID())) {
+            return;
+        }
+        player.getCapability(CultivationData.INSTANCE).ifPresent(data -> {
+            if (data.meditationStage() >= 0) {
+                data.setMeditationStage(-1);
+            }
+        });
+    }
+
+    /**
      * A new sit drops the previous sit's total, so the popup never shows
      * a stale harvest. {@code start} returns its refusal code, so the
      * handler carries the required CallbackInfoReturnable (its value is
@@ -153,11 +185,18 @@ public final class MeditationStatusMixin {
     /**
      * The end-of-sit summary's two dead slots: the stock "+0 TP,
      * mastery +0.00" args become this sit's cultivation harvest and the
-     * focus it landed on. The wording is ours too - Sparking's stock line
-     * claims TP and mastery in exactly those slots. The player comes from
-     * the stop HEAD stash (the tick-stashed one may belong to another
-     * player), so the harvest and focus are read from the sit that is
-     * actually ending.
+     * focus it landed on, and the reward section reads
+     * {@code +<gain> <focus>} - "+1.54 Realm Breakthrough", no TP unit
+     * and no mastery clause bolted on (canon A33). The wording is ours
+     * too - Sparking's stock line claims TP and mastery in exactly
+     * those slots. The player comes from the stop HEAD stash (the
+     * tick-stashed one may belong to another player), so the harvest
+     * and focus are read from the sit that is actually ending.
+     *
+     * <p>A74.3: with {@code meditation.noTimeLimits} on, the summary
+     * switches to the key without the "Today ... left / session ...
+     * left" tail - the time-left segment is a time-limit mention, and
+     * the ruling strips every one of them while the knob stands.</p>
      *
      * @param key the translation key Sparking asked for
      * @param args the translation args Sparking prepared (7 slots)
@@ -173,8 +212,11 @@ public final class MeditationStatusMixin {
         args[3] = String.format(Locale.ROOT, "%.2f",
                 SitGain.of(player == null ? null : player.getUUID()));
         args[4] = cultivation$focusLabel(player);
-        return Component.translatable(
-                "message.dragonminez_cultivation.meditation.summary", args);
+        return Component.translatable(CultivationConfig.meditationNoTimeLimits()
+                        ? "message.dragonminez_cultivation.meditation"
+                                + ".summary.unlimited"
+                        : "message.dragonminez_cultivation.meditation.summary",
+                args);
     }
 
     /**
@@ -185,22 +227,29 @@ public final class MeditationStatusMixin {
      * whose reason slot carries our {@code reason.session} wording.
      * Every other key passes through with its original args.
      *
+     * <p>A74.3: neither line may fire while {@code noTimeLimits} is
+     * on - the {@code pays} redirect below already keeps the budgets
+     * out of the announcement path, and these guards are the
+     * belt-and-braces that no limit wording can reach a player with
+     * the knob set.</p>
+     *
      * @param key the translation key Sparking asked for
      * @param args the translation args Sparking prepared
      * @return our line for Sparking's day key, empty once a session
-     *         is stopped, Sparking's otherwise
+     *         is stopped or the knob is on, Sparking's otherwise
      */
     @Redirect(method = "cycle", remap = true, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/network/chat/Component;translatable(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"))
     private static MutableComponent cultivation$limitLine(String key, Object[] args) {
+        boolean noTimeLimits = CultivationConfig.meditationNoTimeLimits();
         if ("message.dmzsparking.meditation.limit.day".equals(key)) {
-            return Component.translatable(
+            return noTimeLimits ? Component.empty() : Component.translatable(
                     "message.dragonminez_cultivation.meditation.limit.day");
         }
         // A 0-minute config reads as an exhausted session too; it means
         // "no rewards", so it must keep the announce-and-sit behaviour.
         if ("message.dmzsparking.meditation.limit.session".equals(key)
-                && sessionSeconds() > 0) {
+                && !noTimeLimits && sessionSeconds() > 0) {
             ServerPlayer player = cultivation$currentPlayer;
             if (player == null) {
                 // Never stop a wrong player: log, keep the stock line.
@@ -211,6 +260,66 @@ public final class MeditationStatusMixin {
                 stop(player, "session", true);
                 return Component.empty();
             }
+        }
+        return Component.translatable(key, args);
+    }
+
+    /**
+     * The budget gate (canon A74.3): Sparking's {@code pays(budget,
+     * daily, session, placeBonus)} is the one place a time limit bites
+     * - javap, {@code Meditation.cycle} offset 164 - it feeds the
+     * unpaid branch that raises {@code limit.day}/{@code limit.session}
+     * (and so the session-limit {@code stop}) and gates every payout.
+     * With {@code meditation.noTimeLimits} on, the two budgets are
+     * handed {@link Integer#MAX_VALUE}: {@code Budget.rewards} reads
+     * "spent less than the budget" and always answers yes, so a sit
+     * never runs out and never announces a clock. Sparking's own third
+     * argument is passed through untouched, so the place-bonus rule
+     * (free-bonus dimensions pay nothing) is not a time limit and
+     * keeps its stock behaviour.
+     *
+     * @param budget the sit's budget
+     * @param dailySeconds the configured daily budget
+     * @param sessionSeconds the configured session budget
+     * @param placeBonus whether Sparking's place bonus stands down
+     * @return whether the cycle still pays
+     */
+    @Redirect(method = "cycle", remap = false, at = @At(value = "INVOKE",
+            target = "Lcom/yami/dmzsparking/meditation/MeditationRules;pays"
+                    + "(Lcom/yami/dmzsparking/meditation/MeditationRules$"
+                    + "Budget;IIZ)Z"))
+    private static boolean cultivation$unlimitedBudget(
+            MeditationRules.Budget budget, int dailySeconds,
+            int sessionSeconds, boolean placeBonus) {
+        if (CultivationConfig.meditationNoTimeLimits()) {
+            return MeditationRules.pays(budget, Integer.MAX_VALUE,
+                    Integer.MAX_VALUE, placeBonus);
+        }
+        return MeditationRules.pays(budget, dailySeconds, sessionSeconds,
+                placeBonus);
+    }
+
+    /**
+     * The budget status line (canon A74.3): {@code /dmzsparking
+     * meditate status} prints today's left, the session's left and the
+     * cooldown clock - three time-limit mentions. With the knob on they
+     * are replaced by one line that states there is no clock at all;
+     * with it off, Sparking's line stands as it ships.
+     *
+     * @param key the translation key Sparking asked for
+     * @param args the translation args Sparking prepared
+     * @return the unlimited line for Sparking's status key, Sparking's
+     *         otherwise
+     */
+    @Redirect(method = "status", remap = true, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/network/chat/Component;translatable(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"))
+    private static MutableComponent cultivation$statusBudgetLine(String key,
+                                                                Object[] args) {
+        if (CultivationConfig.meditationNoTimeLimits()
+                && "message.dmzsparking.meditation.status".equals(key)) {
+            return Component.translatable(
+                    "message.dragonminez_cultivation.meditation.status"
+                            + ".unlimited");
         }
         return Component.translatable(key, args);
     }
@@ -306,12 +415,23 @@ public final class MeditationStatusMixin {
      * copy. Accepts both a translatable stage key and the plain stage
      * name - Sparking's {@code stageName} hands either over.
      *
+     * <p>A74.1: the record is refused unless Sparking still carries a
+     * session for this player. {@code tick} keeps running after its own
+     * {@code cycle} call has stopped the sit (javap: {@code cycle} at
+     * offset 226 may {@code stop} on the session-limit line, and the
+     * {@code showLine} at offset 250 still follows with the stale local
+     * session) - that re-record is what left the outline up after an
+     * automatic end, with no later {@code stop} left to clear it.</p>
+     *
      * @param args the head line's prepared translation args
      */
     private static void cultivation$recordStage(Object[] args) {
         ServerPlayer player = cultivation$currentPlayer;
         if (player == null || args.length == 0
                 || !(args[0] instanceof Component stageComponent)) {
+            return;
+        }
+        if (!Meditation.meditating(player.getUUID())) {
             return;
         }
         int stage = -1;

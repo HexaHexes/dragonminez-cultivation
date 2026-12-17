@@ -49,4 +49,20 @@ public final class BeastAuraStyle {
     public static int ringColor(int realm) {
         return RealmTints.getRealmColor(Track.ENERGY, realm);
     }
+
+    /**
+     * The ring colour at one grade's brightness (canon A52.1): the
+     * realm hue on the energy ladder, run through A35's grade
+     * intensity - grade 1 lands at the 75% floor, grade 9 at full, so
+     * an unstamped grade reads exactly the A52 colour and an older
+     * beast visibly brightens as it grows. Pure arithmetic, so the
+     * unit suite pins the ramp beside the geometry.
+     *
+     * @param realm the stamped 1-based energy-ladder realm stage
+     * @param grade the stamped grade (1-9); 0 or below stays neutral
+     * @return that realm's colour at that grade's intensity
+     */
+    public static int ringColor(int realm, int grade) {
+        return RealmTints.applyGradeIntensity(ringColor(realm), grade);
+    }
 }

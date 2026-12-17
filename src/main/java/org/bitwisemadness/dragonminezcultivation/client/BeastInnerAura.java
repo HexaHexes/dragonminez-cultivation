@@ -30,7 +30,8 @@ import org.lwjgl.opengl.GL11;
  * pass draws its normal aura on the sensed entities, a promoted beast
  * among them also wears a smaller camera-facing ring inside that
  * aura, coloured by the beast's cultivation realm on the energy
- * ladder. Called from the mixin on DMZ's aura renderer right after
+ * ladder and brightened by its grade (canon A52.1). Called from the
+ * mixin on DMZ's aura renderer right after
  * their layers, so it re-checks their own guards (search mode, stats
  * copy, aura shader) and mirrors their setup: frustum cull, depth
  * test with depth writes off, no cull.
@@ -84,6 +85,10 @@ public final class BeastInnerAura {
             if (realm < 1.0D) {
                 continue;
             }
+            // A52.1: the grade rides the twin syncable attribute, so
+            // the ring's brightness follows the beast's growth.
+            int grade = (int) Math.round(living.getAttributeValue(
+                    CultivationAttributes.SPIRIT_GRADE.get()));
             double ratio = KiSenseScan.getCachedBP(id)
                     / Math.max(1.0F, myBp);
             double radius = BeastAuraStyle.ringRadius(
@@ -101,7 +106,8 @@ public final class BeastInnerAura {
             ring(matrix, rotation,
                     new Vec3(x - camera.x, centerY - camera.y,
                             z - camera.z),
-                    radius, BeastAuraStyle.ringColor((int) Math.round(realm)));
+                    radius, BeastAuraStyle.ringColor(
+                            (int) Math.round(realm), grade));
         }
     }
 
