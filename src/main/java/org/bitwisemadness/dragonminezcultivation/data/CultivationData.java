@@ -505,6 +505,48 @@ public final class CultivationData {
     }
 
     /**
+     * Writes a track's tier outright - the admin setter's write surface
+     * (the command validates against the ladder first; this clamps
+     * defensively so no caller can strand the state outside it). The
+     * progress folds into the new tier's layer ceiling and the change
+     * owes a sync, exactly like a breakthrough's write.
+     *
+     * @param track the track
+     * @param tier the zero-based tier index to write
+     */
+    public void setTier(Track track, int tier) {
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track).orElse(null);
+        if (ladder == null) {
+            return;
+        }
+        int written = Math.min(Math.max(tier, 0), ladder.lastIndex());
+        tiers[track.ordinal()] = written;
+        double ceiling = ladder.tier(written).layers();
+        progress[track.ordinal()] = Math.min(
+                Math.max(progress[track.ordinal()], 0.0D), ceiling);
+        dirty = true;
+    }
+
+    /**
+     * Writes a track's layer progress outright (the admin setter's write
+     * surface): clamped into the current tier's layers the way a gain
+     * is, and owed a sync.
+     *
+     * @param track the track
+     * @param value the fractional progress inside the current tier's layers
+     */
+    public void setLayerProgress(Track track, double value) {
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track).orElse(null);
+        if (ladder == null) {
+            return;
+        }
+        int tier = Math.min(Math.max(tiers[track.ordinal()], 0), ladder.lastIndex());
+        progress[track.ordinal()] = Math.min(Math.max(value, 0.0D),
+                ladder.tier(tier).layers());
+        dirty = true;
+    }
+
+    /**
      * @param track the track
      * @return true when the current tier is filled and a higher tier exists
      */

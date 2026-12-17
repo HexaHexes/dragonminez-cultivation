@@ -80,6 +80,7 @@ import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.registry.Effects;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
+import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -2818,6 +2819,175 @@ public final class SmokeGameTests {
     }
 
     /**
+     * Canon A29's path state setters: realm writes the ladder tier (the
+     * one-based command index), grade writes completed grades as layer
+     * progress and progress writes layers outright, each through the
+     * CultivationData mutators that owe a sync; out-of-bounds values
+     * reject without touching the state and the packet round-trips what
+     * the setters wrote.
+     */
+    @GameTest(template = "empty")
+    public static void path_set_command_writes(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        CommandDispatcher<CommandSourceStack> dispatcher =
+                level.getServer().getCommands().getDispatcher();
+        FakePlayer player = spiritPlayer(helper, "path-setter");
+        CommandSourceStack source = spiritSource(player, helper);
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+
+        runCommand(dispatcher, source, "cultivation set energy realm 5");
+        if (data.tier(Track.ENERGY) != 4 || !data.isDirty()) {
+            throw new IllegalStateException("set realm must write tier 4 and owe a sync,"
+                    + " got tier " + data.tier(Track.ENERGY));
+        }
+        data.clearDirty();
+
+        runCommand(dispatcher, source, "cultivation set energy grade 3");
+        if (data.layerProgress(Track.ENERGY) != 3.0D || !data.isDirty()) {
+            throw new IllegalStateException("set grade must write completed layers and"
+                    + " owe a sync, got " + data.layerProgress(Track.ENERGY));
+        }
+        data.clearDirty();
+
+        runCommand(dispatcher, source, "cultivation set energy progress 4.5");
+        if (Math.abs(data.layerProgress(Track.ENERGY) - 4.5D) > 1.0E-9D
+                || !data.isDirty()) {
+            throw new IllegalStateException("set progress must write the layers and owe"
+                    + " a sync, got " + data.layerProgress(Track.ENERGY));
+        }
+
+        // The trailing selector addresses a named holder instead of the source.
+        runCommand(dispatcher, source, "cultivation set spiritual realm 3 @s");
+        if (data.tier(Track.SPIRITUAL) != 2) {
+            throw new IllegalStateException("the targets argument must write the"
+                    + " addressed player, got tier " + data.tier(Track.SPIRITUAL));
+        }
+
+        // Above the ladder: rejected with a failure, state untouched.
+        if (rejectingExecute(dispatcher, source,
+                "cultivation set energy realm 99") != 0
+                || data.tier(Track.ENERGY) != 4) {
+            throw new IllegalStateException("realm 99 must be rejected untouched");
+        }
+        // Grade and progress above the current realm's layers: same rule.
+        if (rejectingExecute(dispatcher, source,
+                "cultivation set energy grade 999") != 0
+                || rejectingExecute(dispatcher, source,
+                        "cultivation set energy progress 999.0") != 0
+                || Math.abs(data.layerProgress(Track.ENERGY) - 4.5D) > 1.0E-9D) {
+            throw new IllegalStateException("grade and progress must reject above the"
+                    + " realm's layers without writing");
+        }
+        // An unknown path fails through the exception channel.
+        try {
+            dispatcher.execute("cultivation set mind realm 1", source);
+            throw new IllegalStateException("an unknown path must be rejected");
+        } catch (CommandSyntaxException expected) {
+            // the exception is the rejection channel here, not the failure.
+        }
+
+        // Sync smoke: the setters' state round-trips into a client copy.
+        CultivationSyncS2C packet = CultivationSyncS2C.from(data);
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        CultivationSyncS2C.encode(packet, buffer);
+        CultivationSyncS2C decoded = CultivationSyncS2C.decode(buffer);
+        CultivationData clientCopy = new CultivationData();
+        clientCopy.applySync(decoded.tiers(), decoded.progress(), decoded.divinity(),
+                decoded.focus(), decoded.research(), decoded.meditationStage(),
+                decoded.focusGains());
+        if (clientCopy.tier(Track.ENERGY) != 4
+                || clientCopy.tier(Track.SPIRITUAL) != 2
+                || Math.abs(clientCopy.layerProgress(Track.ENERGY) - 4.5D) > 1.0E-9D
+                || clientCopy.isDirty()) {
+            throw new IllegalStateException("the setter state must round-trip through"
+                    + " the sync packet");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A29's autocomplete: the setter's path and value domains, the
+     * grade and count bands on the spirit-variant commands, and the
+     * vanilla entity selector all resolve through the live dispatcher.
+     */
+    @GameTest(template = "empty")
+    public static void command_suggestions_resolve(GameTestHelper helper) {
+        CommandDispatcher<CommandSourceStack> dispatcher =
+                helper.getLevel().getServer().getCommands().getDispatcher();
+        CommandSourceStack source = spiritSource(
+                spiritPlayer(helper, "suggester"), helper);
+        RealmLadder energy = RealmLadderManager.INSTANCE.requireLadder(Track.ENERGY);
+
+        expectSuggestions(suggestions(dispatcher, source, "cultivation set "),
+                "cultivation set", "physical", "energy", "spiritual");
+        expectSuggestions(suggestions(dispatcher, source,
+                        "cultivation set energy realm "),
+                "set energy realm", "1", Integer.toString(energy.tiers().size()));
+        expectSuggestions(suggestions(dispatcher, source,
+                        "cultivation set energy grade "),
+                "set energy grade", "0",
+                Integer.toString(energy.tier(0).layers()));
+        expectSuggestions(suggestions(dispatcher, source,
+                        "cultivation set energy progress "),
+                "set energy progress", "0",
+                Integer.toString(energy.tier(0).layers()));
+
+        // The spirit-variant slice: the grade band after a parsed target...
+        expectSuggestions(suggestions(dispatcher, source,
+                        "cultivation beast convert @s "),
+                "beast convert grade", "1",
+                Integer.toString(SpiritRoll.MAX_GRADE));
+        // ...the count band with the species names as its siblings...
+        List<String> give = suggestions(dispatcher, source,
+                "cultivation herb give @s ");
+        expectSuggestions(give, "herb give count", "1", "64");
+        expectSuggestions(give, "herb give species", SpiritSpecies.IDS.get(0));
+        // ...and the vanilla selector set on the entity argument itself.
+        expectSuggestions(suggestions(dispatcher, source,
+                        "cultivation beast convert @"),
+                "beast convert selectors", "@a", "@s");
+        helper.succeed();
+    }
+
+    /**
+     * Resolves the suggestions for a partial command line.
+     *
+     * @param dispatcher the server's dispatcher
+     * @param source the source to complete for
+     * @param input the partial command without the leading slash
+     * @return the suggestion texts
+     */
+    private static List<String> suggestions(
+            CommandDispatcher<CommandSourceStack> dispatcher,
+            CommandSourceStack source, String input) {
+        return dispatcher.getCompletionSuggestions(dispatcher.parse(input, source))
+                .join()
+                .getList()
+                .stream()
+                .map(suggestion -> suggestion.getText())
+                .toList();
+    }
+
+    /**
+     * Asserts that a suggestion set carries every required value.
+     *
+     * @param actual the resolved suggestions
+     * @param where which command line produced them
+     * @param required the values that must be present
+     */
+    private static void expectSuggestions(List<String> actual, String where,
+                                          String... required) {
+        for (String value : required) {
+            if (!actual.contains(value)) {
+                throw new IllegalStateException("suggestions for " + where
+                        + " must contain " + value + ", got " + actual);
+            }
+        }
+    }
+
+    /**
      * Asserts one focus's yield at the pill seam.
      *
      * @param data the sitter's state (carries the boost)
@@ -2833,6 +3003,25 @@ public final class SmokeGameTests {
         if (Math.abs(got - expected) > 1.0E-9D) {
             throw new IllegalStateException("focus '" + focusId + "' must pay "
                     + expected + ", got " + got);
+        }
+    }
+
+    /**
+     * Runs one command that must reject with a failure result, never an
+     * exception, and returns its result code.
+     *
+     * @param dispatcher the server's dispatcher
+     * @param source the source to run it as
+     * @param command the command text without the leading slash
+     * @return the command's result, 0 when it rejected
+     */
+    private static int rejectingExecute(CommandDispatcher<CommandSourceStack> dispatcher,
+                                        CommandSourceStack source, String command) {
+        try {
+            return dispatcher.execute(command, source);
+        } catch (CommandSyntaxException exception) {
+            throw new IllegalStateException(command + " must reject through the failure"
+                    + " channel, got an exception: " + exception.getMessage(), exception);
         }
     }
 

@@ -2,6 +2,7 @@
 package org.bitwisemadness.dragonminezcultivation.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -12,7 +13,10 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -20,6 +24,7 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.commands.arguments.coordinates.Coordinates;
+import net.minecraft.commands.arguments.selector.EntitySelector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -42,6 +47,11 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.block.SpiritHerbBlockEntity;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
+import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
+import org.bitwisemadness.dragonminezcultivation.realm.Tier;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.registry.Blocks;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
@@ -52,7 +62,8 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
 /**
  * The {@code /cultivation} command tree: the spirit-variant slice of issue
  * #2 - beast promotion, spirit herb conversion and the stamped materials
- * every later consumer reads. Cheat surface, so the root requires
+ * every later consumer reads - plus the path state setters (canon A29) and
+ * a suggestion on every argument. Cheat surface, so the root requires
  * permission level 2.
  */
 public final class CultivationCommands {
@@ -77,6 +88,22 @@ public final class CultivationCommands {
     private static final DynamicCommandExceptionType NOT_A_PLANT =
             new DynamicCommandExceptionType(arg ->
                     Component.translatable(MESSAGE + "not_a_plant", arg));
+    private static final DynamicCommandExceptionType UNKNOWN_PATH =
+            new DynamicCommandExceptionType(arg ->
+                    Component.translatable(MESSAGE + "unknown_path", arg));
+    private static final DynamicCommandExceptionType LADDER_MISSING =
+            new DynamicCommandExceptionType(arg ->
+                    Component.translatable(MESSAGE + "ladder_missing", arg));
+    private static final SimpleCommandExceptionType NO_TARGET =
+            new SimpleCommandExceptionType(
+                    Component.translatable(MESSAGE + "no_target"));
+
+    /** The give commands' count ceiling, suggested as a value band. */
+    private static final int MAX_COUNT = 64;
+
+    private static final List<String> PATH_IDS = Arrays.stream(Track.values())
+            .map(Track::id)
+            .toList();
 
     private static final SuggestionProvider<CommandSourceStack> SPECIES =
             (ctx, builder) -> SharedSuggestionProvider.suggest(SpiritSpecies.IDS, builder);
@@ -89,6 +116,28 @@ public final class CultivationCommands {
     private static final SuggestionProvider<CommandSourceStack> ENTITY_TYPES =
             (ctx, builder) -> SharedSuggestionProvider.suggestResource(
                     BuiltInRegistries.ENTITY_TYPE.keySet(), builder);
+    private static final SuggestionProvider<CommandSourceStack> GRADE_VALUES =
+            (ctx, builder) -> SharedSuggestionProvider.suggest(
+                    numberRange(SpiritRoll.MIN_GRADE, SpiritRoll.MAX_GRADE), builder);
+    private static final SuggestionProvider<CommandSourceStack> COUNT_VALUES =
+            (ctx, builder) -> SharedSuggestionProvider.suggest(
+                    numberRange(1, MAX_COUNT), builder);
+    private static final SuggestionProvider<CommandSourceStack> PATHS =
+            (ctx, builder) -> SharedSuggestionProvider.suggest(PATH_IDS, builder);
+    private static final SuggestionProvider<CommandSourceStack> REALM_VALUES =
+            (ctx, builder) -> {
+                RealmLadder ladder = ladderFor(ctx);
+                return ladder == null ? builder.buildFuture()
+                        : SharedSuggestionProvider.suggest(
+                                numberRange(1, ladder.tiers().size()), builder);
+            };
+    private static final SuggestionProvider<CommandSourceStack> LAYER_VALUES =
+            (ctx, builder) -> {
+                int ceiling = layerCeiling(ctx);
+                return ceiling < 0 ? builder.buildFuture()
+                        : SharedSuggestionProvider.suggest(
+                                numberRange(0, ceiling), builder);
+            };
 
     private CultivationCommands() {
     }
@@ -108,7 +157,8 @@ public final class CultivationCommands {
                 .requires(source -> source.hasPermission(2))
                 .then(beastNode())
                 .then(herbNode())
-                .then(coreNode()));
+                .then(coreNode())
+                .then(setNode()));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> beastNode() {
@@ -193,9 +243,43 @@ public final class CultivationCommands {
                                                         .executes(ctx -> giveCore(ctx)))))));
     }
 
+    /**
+     * The path state setters (canon A29): one branch per stat, each with
+     * an optional trailing player selector that defaults to the source.
+     *
+     * @return the {@code set} subtree
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> setNode() {
+        return Commands.literal("set")
+                .then(Commands.argument("path", StringArgumentType.word())
+                        .suggests(PATHS)
+                        .then(Commands.literal("realm")
+                                .then(Commands.argument("value",
+                                        IntegerArgumentType.integer(1))
+                                        .suggests(REALM_VALUES)
+                                        .executes(ctx -> setRealm(ctx))
+                                        .then(targetArgument()
+                                                .executes(ctx -> setRealm(ctx)))))
+                        .then(Commands.literal("grade")
+                                .then(Commands.argument("value",
+                                        IntegerArgumentType.integer(0))
+                                        .suggests(LAYER_VALUES)
+                                        .executes(ctx -> setGrade(ctx))
+                                        .then(targetArgument()
+                                                .executes(ctx -> setGrade(ctx)))))
+                        .then(Commands.literal("progress")
+                                .then(Commands.argument("value",
+                                        DoubleArgumentType.doubleArg(0.0D))
+                                        .suggests(LAYER_VALUES)
+                                        .executes(ctx -> setProgress(ctx))
+                                        .then(targetArgument()
+                                                .executes(ctx -> setProgress(ctx))))));
+    }
+
     private static RequiredArgumentBuilder<CommandSourceStack, Integer> gradeArgument() {
         return Commands.argument("grade",
-                IntegerArgumentType.integer(SpiritRoll.MIN_GRADE, SpiritRoll.MAX_GRADE));
+                IntegerArgumentType.integer(SpiritRoll.MIN_GRADE, SpiritRoll.MAX_GRADE))
+                .suggests(GRADE_VALUES);
     }
 
     private static RequiredArgumentBuilder<CommandSourceStack, String> classArgument() {
@@ -203,11 +287,16 @@ public final class CultivationCommands {
     }
 
     private static RequiredArgumentBuilder<CommandSourceStack, Integer> countArgument() {
-        return Commands.argument("count", IntegerArgumentType.integer(1, 64));
+        return Commands.argument("count", IntegerArgumentType.integer(1, MAX_COUNT))
+                .suggests(COUNT_VALUES);
     }
 
     private static RequiredArgumentBuilder<CommandSourceStack, Coordinates> posArgument() {
         return Commands.argument("pos", BlockPosArgument.blockPos());
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, EntitySelector> targetArgument() {
+        return Commands.argument("targets", EntityArgument.players());
     }
 
     /**
@@ -386,6 +475,107 @@ public final class CultivationCommands {
     }
 
     /**
+     * Sets one path's realm: the ladder's one-based index, validated
+     * against the loaded ladder (canon A29). Writes through
+     * {@link CultivationData#setTier}, which owes the client sync.
+     *
+     * @param ctx the parsed command
+     * @return how many players were written, 0 when the realm is out of range
+     * @throws CommandSyntaxException on an unknown path, a missing ladder,
+     *     a non-player source without targets or a bad selector
+     */
+    private static int setRealm(CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        Track track = track(ctx);
+        RealmLadder ladder = ladder(track);
+        int value = IntegerArgumentType.getInteger(ctx, "value");
+        if (value > ladder.tiers().size()) {
+            source.sendFailure(Component.translatable(MESSAGE + "realm_out_of_range",
+                    value, Component.translatable(track.labelKey()),
+                    ladder.tiers().size()));
+            return 0;
+        }
+        Tier tier = ladder.tier(value - 1);
+        int written = 0;
+        for (ServerPlayer player : targets(ctx)) {
+            cultivation(player).setTier(track, value - 1);
+            source.sendSuccess(() -> Component.translatable(MESSAGE + "set_realm_ok",
+                    player.getDisplayName(), value, tier.name(),
+                    Component.translatable(track.labelKey())), true);
+            written++;
+        }
+        return written;
+    }
+
+    /**
+     * Sets one path's grade: completed grades inside the current realm,
+     * so the value lands as the tier's layer progress (canon A29).
+     *
+     * @param ctx the parsed command
+     * @return how many players were written, 0 when every target rejected
+     * @throws CommandSyntaxException on an unknown path, a missing ladder,
+     *     a non-player source without targets or a bad selector
+     */
+    private static int setGrade(CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        Track track = track(ctx);
+        RealmLadder ladder = ladder(track);
+        int value = IntegerArgumentType.getInteger(ctx, "value");
+        int written = 0;
+        for (ServerPlayer player : targets(ctx)) {
+            CultivationData data = cultivation(player);
+            Tier tier = ladder.tier(tierIndex(data, track, ladder));
+            if (value > tier.layers()) {
+                source.sendFailure(Component.translatable(MESSAGE + "grade_out_of_range",
+                        value, tier.name(), tier.layers()));
+                continue;
+            }
+            data.setLayerProgress(track, value);
+            source.sendSuccess(() -> Component.translatable(MESSAGE + "set_grade_ok",
+                    player.getDisplayName(), value, tier.layers(), tier.name(),
+                    Component.translatable(track.labelKey())), true);
+            written++;
+        }
+        return written;
+    }
+
+    /**
+     * Sets one path's progress: the fractional layers inside the current
+     * tier - the unit the gain and spend mutators use (canon A29).
+     *
+     * @param ctx the parsed command
+     * @return how many players were written, 0 when every target rejected
+     * @throws CommandSyntaxException on an unknown path, a missing ladder,
+     *     a non-player source without targets or a bad selector
+     */
+    private static int setProgress(CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        Track track = track(ctx);
+        RealmLadder ladder = ladder(track);
+        double value = DoubleArgumentType.getDouble(ctx, "value");
+        int written = 0;
+        for (ServerPlayer player : targets(ctx)) {
+            CultivationData data = cultivation(player);
+            Tier tier = ladder.tier(tierIndex(data, track, ladder));
+            if (value > tier.layers()) {
+                source.sendFailure(Component.translatable(
+                        MESSAGE + "progress_out_of_range",
+                        value, tier.name(), tier.layers()));
+                continue;
+            }
+            data.setLayerProgress(track, value);
+            source.sendSuccess(() -> Component.translatable(MESSAGE + "set_progress_ok",
+                    player.getDisplayName(), value, tier.name(),
+                    Component.translatable(track.labelKey())), true);
+            written++;
+        }
+        return written;
+    }
+
+    /**
      * Fills one inventory with stamped stacks, each capped at the issue #2
      * stack size of 16.
      *
@@ -430,6 +620,119 @@ public final class CultivationCommands {
             throw UNKNOWN_CLASS.create(value);
         }
         return value;
+    }
+
+    /**
+     * Resolves the setter's path argument into its track.
+     *
+     * @param ctx the parsed command
+     * @return the track
+     * @throws CommandSyntaxException when the path is not one of three
+     */
+    private static Track track(CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        String path = StringArgumentType.getString(ctx, "path");
+        return Track.byId(path).orElseThrow(() -> UNKNOWN_PATH.create(path));
+    }
+
+    /**
+     * @param track the track
+     * @return that track's loaded ladder
+     * @throws CommandSyntaxException when no ladder has ever loaded
+     */
+    private static RealmLadder ladder(Track track) throws CommandSyntaxException {
+        return RealmLadderManager.INSTANCE.ladder(track)
+                .orElseThrow(() -> LADDER_MISSING.create(track.id()));
+    }
+
+    /**
+     * The setter's targets: the named players when the trailing selector
+     * was given, else the command source's own player.
+     *
+     * @param ctx the parsed command
+     * @return the players to write
+     * @throws CommandSyntaxException on a bad selector or a non-player
+     *     source that named no targets
+     */
+    private static Collection<ServerPlayer> targets(
+            CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        if (hasArgument(ctx, "targets")) {
+            return EntityArgument.getPlayers(ctx, "targets");
+        }
+        if (ctx.getSource().getEntity() instanceof ServerPlayer player) {
+            return List.of(player);
+        }
+        throw NO_TARGET.create();
+    }
+
+    private static CultivationData cultivation(ServerPlayer player) {
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElse(null);
+        if (data == null) {
+            throw new IllegalStateException("CultivationData missing on a player");
+        }
+        return data;
+    }
+
+    private static int tierIndex(CultivationData data, Track track,
+                                 RealmLadder ladder) {
+        return Math.min(Math.max(data.tier(track), 0), ladder.lastIndex());
+    }
+
+    /**
+     * The ladder behind the parsed path, for the value suggestions.
+     *
+     * @param ctx the suggestion context
+     * @return the ladder, or null when the path or ladder is absent
+     */
+    private static RealmLadder ladderFor(CommandContext<CommandSourceStack> ctx) {
+        if (!hasArgument(ctx, "path")) {
+            return null;
+        }
+        return Track.byId(StringArgumentType.getString(ctx, "path"))
+                .flatMap(RealmLadderManager.INSTANCE::ladder)
+                .orElse(null);
+    }
+
+    /**
+     * The layer ceiling the grade and progress suggestions count up to:
+     * the source's current realm on that path, {@code -1} without a
+     * ladder to suggest against.
+     *
+     * @param ctx the suggestion context
+     * @return the ceiling in layers
+     */
+    private static int layerCeiling(CommandContext<CommandSourceStack> ctx) {
+        RealmLadder ladder = ladderFor(ctx);
+        if (ladder == null) {
+            return -1;
+        }
+        if (!(ctx.getSource().getEntity() instanceof ServerPlayer player)) {
+            return ladder.tier(0).layers();
+        }
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElse(null);
+        if (data == null) {
+            return ladder.tier(0).layers();
+        }
+        return ladder.tier(tierIndex(data, ladder.track(), ladder)).layers();
+    }
+
+    /**
+     * Every whole number in the band, as vanilla-style suggestions.
+     *
+     * @param from the first value, inclusive
+     * @param to the last value, inclusive
+     * @return the values as text
+     */
+    private static List<String> numberRange(int from, int to) {
+        List<String> values = new ArrayList<>(Math.max(0, to - from + 1));
+        for (int value = from; value <= to; value++) {
+            values.add(Integer.toString(value));
+        }
+        return values;
     }
 
     /**
