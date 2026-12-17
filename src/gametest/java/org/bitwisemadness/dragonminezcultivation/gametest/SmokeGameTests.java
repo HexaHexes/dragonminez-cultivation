@@ -6664,6 +6664,61 @@ public final class SmokeGameTests {
     }
 
     /**
+     * The shared realm-factor line (canon A65): every row's
+     * cultivation line on both panels routes through
+     * {@link RealmGradeMultiplier#realmLine}, whose text is
+     * byte-for-byte the Bonus section's entry wording -
+     * {@code Body Realm: x1.015} with the third decimal (A50.3) -
+     * printed whole when the factor is whole, and absent when no
+     * realm scales the track. Row-level identity is client-only, so
+     * the pin sits on the one builder every emitter calls.
+     */
+    @GameTest(template = "empty")
+    public static void realm_line_standard(GameTestHelper helper) {
+        // The names both the Bonus entries and the line share.
+        if (!"Body_Realm".equals(RealmGradeMultiplier.bonusName(
+                        Track.PHYSICAL))
+                || !"Ki_Realm".equals(RealmGradeMultiplier.bonusName(
+                        Track.ENERGY))
+                || !"Spirit_Realm".equals(RealmGradeMultiplier.bonusName(
+                        Track.SPIRITUAL))) {
+            throw new IllegalStateException(
+                    "the path realm names must stay Body/Ki/Spirit");
+        }
+        // The stat-key route feeds the same single home.
+        if (!"Body_Realm".equals(RealmGradeMultiplier.bonusName("STR"))
+                || !"Ki_Realm".equals(RealmGradeMultiplier.bonusName(
+                        "ENE"))) {
+            throw new IllegalStateException(
+                    "bonusName(statKey) must route through the track"
+                            + " names");
+        }
+
+        // The standard wording, ASCII x, third decimal.
+        String line = RealmGradeMultiplier.realmLine(
+                Track.PHYSICAL, 1.015D);
+        if (!"Body Realm: x1.015".equals(line)) {
+            throw new IllegalStateException(
+                    "the standard line must read 'Body Realm:"
+                            + " x1.015', got '" + line + "'");
+        }
+        // Whole factors keep DMZ's whole-number look (the entry's
+        // formatter, BonusValueFormat.flat).
+        if (!"Ki Realm: x2".equals(RealmGradeMultiplier.realmLine(
+                Track.ENERGY, 2.0D))) {
+            throw new IllegalStateException(
+                    "a whole factor must print whole on both panels");
+        }
+        // A neutral factor (or no track) emits no line at all.
+        if (RealmGradeMultiplier.realmLine(Track.PHYSICAL, 1.0D) != null
+                || RealmGradeMultiplier.realmLine(null, 1.5D) != null) {
+            throw new IllegalStateException(
+                    "no realm factor, no cultivation line");
+        }
+        helper.succeed();
+    }
+
+    /**
      * The mock player's DMZ stats (the bonus-bucket lookup's owner).
      *
      * @param player the test player

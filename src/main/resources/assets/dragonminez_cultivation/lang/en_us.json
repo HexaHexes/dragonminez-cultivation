@@ -64,8 +64,6 @@
   "gui.dragonminez_cultivation.focus.form": "Form Mastery",
   "gui.dragonminez_cultivation.focus.general": "Everything",
   "gui.dragonminez_cultivation.focus.infusion": "Held Item",
-  "gui.dragonminez_cultivation.stats.cultivation": "Cultivation: %1$s",
-  "gui.dragonminez_cultivation.stats.realm": "×%1$s Realm",
   "gui.dragonminez_cultivation.stats.kpr": "KPR",
   "gui.dragonminez_cultivation.stats.kpr.desc": "Ki costs divide by this value: the higher you cultivate it, the cheaper every ki price (a configurable factor raises the base cost first). Grown by cultivation and alchemy only.",
   "gui.dragonminez_cultivation.stats.bpr": "BPR",
