@@ -34,6 +34,13 @@ public final class CultivationConfig {
      */
     public static final double DEFAULT_AP_CONVERSION_SCALE = 1.0D;
 
+    /**
+     * The shipped per-class core drop chances, mortal first through
+     * divine last: commons drop rarely, divines always (issue #2).
+     */
+    public static final List<Double> DEFAULT_CORE_DROP_CHANCES =
+            List.of(0.15D, 0.35D, 0.55D, 0.8D, 1.0D);
+
     /** The server spec; registered via {@link #register()}. */
     public static final ForgeConfigSpec SPEC;
 
@@ -110,6 +117,22 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue HERB_PERMANENT_GRADE_STEP;
     private static final ForgeConfigSpec.DoubleValue HERB_PERMANENT_DIMINISH_STEP;
     private static final ForgeConfigSpec.DoubleValue HERB_PERMANENT_TOTAL_CAP;
+    private static final ForgeConfigSpec.BooleanValue BEAST_GROWTH_ENABLED;
+    private static final ForgeConfigSpec.IntValue BEAST_AGE_INTERVAL;
+    private static final ForgeConfigSpec.DoubleValue BEAST_GRADE_UP_TICKS;
+    private static final ForgeConfigSpec.DoubleValue BEAST_GRADE_UP_SCALE;
+    private static final ForgeConfigSpec.DoubleValue BEAST_STAT_PER_GROWTH;
+    private static final ForgeConfigSpec.BooleanValue BEAST_PREDATOR_ENABLED;
+    private static final ForgeConfigSpec.DoubleValue BEAST_PREDATOR_GAIN;
+    private static final ForgeConfigSpec.DoubleValue BEAST_PREDATOR_FLOOR;
+    private static final ForgeConfigSpec.DoubleValue BEAST_PREDATOR_MAX_RATIO;
+    private static final ForgeConfigSpec.BooleanValue BEAST_CORE_DROPS;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends Double>>
+            BEAST_CORE_CHANCES;
+    private static final ForgeConfigSpec.DoubleValue BEAST_CORE_RICHNESS_PER_DAY;
+    private static final ForgeConfigSpec.DoubleValue
+            BEAST_CORE_RICHNESS_PER_PROGRESS;
+    private static final ForgeConfigSpec.DoubleValue BEAST_CORE_RICHNESS_CAP;
     private static final ForgeConfigSpec.BooleanValue PILLS_ENABLED;
     private static final ForgeConfigSpec.DoubleValue PILLS_BASE_DURATION_SECONDS;
     private static final ForgeConfigSpec.DoubleValue PILLS_DURATION_REALM_STEP;
@@ -555,6 +578,82 @@ public final class CultivationConfig {
                 .comment("Lifetime cap of herb-granted aspect points per player",
                         "(the landing is smaller still through the curve).")
                 .defineInRange("permanentTotalCap", 5.0D, 0.0D, 100000.0D);
+        builder.comment("Beast growth (issue #2): a spirit beast left alive",
+                "ages while it ticks, banks within-grade cultivation progress",
+                "until a grade threshold fills, and re-derives its DMZ stat",
+                "boosts from the live grade plus progress - an old grade-3",
+                "reads stronger than a fresh one of the same grade. The",
+                "beastGrowth.enabled switch off leaves every beast exactly as",
+                "promotion stamped it.").push("beastGrowth");
+        BEAST_GROWTH_ENABLED = builder
+                .comment("Master switch: off stops aging, grade-ups and the",
+                        "growth stat pass (stamps already written stay).")
+                .define("enabled", true);
+        BEAST_AGE_INTERVAL = builder
+                .comment("Ticks between one beast's aging steps: each step",
+                        "ages it by this much and re-derives its stats, so",
+                        "20 is one step per second per loaded beast.")
+                .defineInRange("ageIntervalTicks", 20, 1, 12000);
+        BEAST_GRADE_UP_TICKS = builder
+                .comment("Ticks of aging one grade step costs at grade 1",
+                        "(24000 = one in-game day to reach grade 2 from a",
+                        "fresh grade-1).")
+                .defineInRange("gradeUpTicks", 24000.0D, 1.0D, 100000000.0D);
+        BEAST_GRADE_UP_SCALE = builder
+                .comment("Multiplier applied per grade already held, so every",
+                        "further step costs this many times the last (1.5 =",
+                        "grade 8 to 9 costs 1.5^7 times the base).")
+                .defineInRange("gradeUpScalePerGrade", 1.5D, 1.0D, 100.0D);
+        BEAST_STAT_PER_GROWTH = builder
+                .comment("Share each growth point adds to the beast's",
+                        "battle-power stats - health, attack, armor, speed",
+                        "and ki damage where the mob carries them (0.1 =",
+                        "+10% per point; a fresh grade-3 starts at 2 points).")
+                .defineInRange("statMultiplierPerGrowth", 0.1D, 0.0D, 10.0D);
+        builder.push("predator");
+        BEAST_PREDATOR_ENABLED = builder
+                .comment("Master switch for predation: off means only aging",
+                        "and the ley field move a beast's grade.")
+                .define("enabled", true);
+        BEAST_PREDATOR_GAIN = builder
+                .comment("Progress a kill banks at victim power equal to the",
+                        "killer's (0.15 = about seven such kills per grade).")
+                .defineInRange("gain", 0.15D, 0.0D, 100.0D);
+        BEAST_PREDATOR_FLOOR = builder
+                .comment("Share of the base a worthless victim still pays,",
+                        "the diminishing-returns floor on far-weaker prey.")
+                .defineInRange("weakPreyFloor", 0.1D, 0.0D, 1.0D);
+        BEAST_PREDATOR_MAX_RATIO = builder
+                .comment("Highest victim-power share that counts, so a much",
+                        "stronger victim pays at most this many times the",
+                        "base (3.0 = triple).")
+                .defineInRange("strongPreyMaxRatio", 3.0D, 1.0D, 100.0D);
+        builder.pop();
+        builder.push("coreDrops");
+        BEAST_CORE_DROPS = builder
+                .comment("Master switch for the natural core drop: off means",
+                        "cores still come from commands and wishes only.")
+                .define("enabled", true);
+        BEAST_CORE_CHANCES = builder
+                .comment("Drop chance per bloodline class, mortal first",
+                        "through divine last - commons drop rarely, divines",
+                        "always (issue #2's chance by class).")
+                .defineList("dropChances", DEFAULT_CORE_DROP_CHANCES,
+                        value -> value instanceof Double);
+        BEAST_CORE_RICHNESS_PER_DAY = builder
+                .comment("Extra energy a core carries per in-game day the",
+                        "beast lived (0.1 = a five-day-old beast yields a",
+                        "core half again as rich as a fresh one's).")
+                .defineInRange("richnessPerDay", 0.1D, 0.0D, 100.0D);
+        BEAST_CORE_RICHNESS_PER_PROGRESS = builder
+                .comment("Extra energy per full within-grade point the beast",
+                        "had banked when it died.")
+                .defineInRange("richnessPerProgress", 0.25D, 0.0D, 100.0D);
+        BEAST_CORE_RICHNESS_CAP = builder
+                .comment("Ceiling on the richness multiplier, so the oldest",
+                        "beast stays a bounded multiple of a fresh one.")
+                .defineInRange("richnessCap", 3.0D, 1.0D, 100.0D);
+        builder.pop();
         builder.pop();
 
         builder.comment("Meditation pills (canon A11): swallowing one pill grants a",
@@ -1305,6 +1404,143 @@ public final class CultivationConfig {
             return 5.0D;
         }
         return HERB_PERMANENT_TOTAL_CAP.get();
+    }
+
+    /**
+     * @return whether spirit beasts age, promote and re-derive their stats
+     */
+    public static boolean beastGrowthEnabled() {
+        return !SPEC.isLoaded() || BEAST_GROWTH_ENABLED.get();
+    }
+
+    /**
+     * @return the ticks between one beast's aging steps
+     */
+    public static int beastAgeIntervalTicks() {
+        if (!SPEC.isLoaded()) {
+            return 20;
+        }
+        return BEAST_AGE_INTERVAL.get();
+    }
+
+    /**
+     * @return the ticks one grade step costs at grade 1
+     */
+    public static double beastGradeUpTicks() {
+        if (!SPEC.isLoaded()) {
+            return 24000.0D;
+        }
+        return BEAST_GRADE_UP_TICKS.get();
+    }
+
+    /**
+     * @return the multiplier each further grade applies to the step cost
+     */
+    public static double beastGradeUpScale() {
+        if (!SPEC.isLoaded()) {
+            return 1.5D;
+        }
+        return BEAST_GRADE_UP_SCALE.get();
+    }
+
+    /**
+     * @return the battle-power stat share each growth point adds
+     */
+    public static double beastStatPerGrowth() {
+        if (!SPEC.isLoaded()) {
+            return 0.1D;
+        }
+        return BEAST_STAT_PER_GROWTH.get();
+    }
+
+    /**
+     * @return whether a spirit beast's kills bank growth
+     */
+    public static boolean beastPredatorEnabled() {
+        return !SPEC.isLoaded() || BEAST_PREDATOR_ENABLED.get();
+    }
+
+    /**
+     * @return the progress a kill at equal power banks
+     */
+    public static double beastPredatorGain() {
+        if (!SPEC.isLoaded()) {
+            return 0.15D;
+        }
+        return BEAST_PREDATOR_GAIN.get();
+    }
+
+    /**
+     * @return the share of the base a far-weaker victim still pays
+     */
+    public static double beastPredatorWeakFloor() {
+        if (!SPEC.isLoaded()) {
+            return 0.1D;
+        }
+        return BEAST_PREDATOR_FLOOR.get();
+    }
+
+    /**
+     * @return the highest victim-power share a kill may count
+     */
+    public static double beastPredatorMaxRatio() {
+        if (!SPEC.isLoaded()) {
+            return 3.0D;
+        }
+        return BEAST_PREDATOR_MAX_RATIO.get();
+    }
+
+    /**
+     * @return whether a spirit beast's death rolls for a core drop
+     */
+    public static boolean beastCoreDrops() {
+        return !SPEC.isLoaded() || BEAST_CORE_DROPS.get();
+    }
+
+    /**
+     * The per-class drop chances, mortal first through divine last; a
+     * malformed row falls back to the shipped list rather than dropping
+     * nothing (or everything) by accident.
+     *
+     * @return the configured chances, never null
+     */
+    public static List<Double> beastCoreDropChances() {
+        if (!SPEC.isLoaded()) {
+            return DEFAULT_CORE_DROP_CHANCES;
+        }
+        List<? extends Double> chances = BEAST_CORE_CHANCES.get();
+        return chances == null || chances.size() != DEFAULT_CORE_DROP_CHANCES.size()
+                ? DEFAULT_CORE_DROP_CHANCES : List.copyOf(chances);
+    }
+
+    /**
+     * @return the richness a core gains per in-game day of age
+     */
+    public static double beastCoreRichnessPerDay() {
+        if (!SPEC.isLoaded()) {
+            return 0.1D;
+        }
+        return BEAST_CORE_RICHNESS_PER_DAY.get();
+    }
+
+    /**
+     * @return the richness a core gains per full within-grade point
+     */
+    public static double beastCoreRichnessPerProgress() {
+        if (!SPEC.isLoaded()) {
+            return 0.25D;
+        }
+        return BEAST_CORE_RICHNESS_PER_PROGRESS.get();
+    }
+
+    /**
+     * @return the ceiling on the core richness multiplier
+     */
+    public static double beastCoreRichnessCap() {
+        if (!SPEC.isLoaded()) {
+            return 3.0D;
+        }
+        return BEAST_CORE_RICHNESS_CAP.get();
     }
 
     /**
