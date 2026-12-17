@@ -1,0 +1,158 @@
+//? if forge {
+package org.bitwisemadness.dragonminezcultivation.worldgen;
+
+import com.mojang.serialization.Codec;
+import java.util.List;
+import java.util.Optional;
+import java.util.Random;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
+import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
+import net.minecraftforge.registries.ForgeRegistries;
+import org.bitwisemadness.dragonminezcultivation.block.SpiritHerbBlockEntity;
+import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
+import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritSpawnMath;
+
+/**
+ * The spirit herb scatter (canon A51): once per chunk the local ley
+ * field's quantity and purity decide how many placement attempts run,
+ * each attempt plants one species' crop on the surface and stamps its
+ * block entity with a fresh roll. The ley read is position-only and the
+ * scatter rides the chunk's decoration random, so placement stays
+ * deterministic per chunk seed.
+ */
+public class SpiritHerbFeature extends Feature<NoneFeatureConfiguration> {
+
+    /** The species a wild scatter may pick: first mapping wins (crops). */
+    private static final List<SpiritSpecies.Entry> WILD_SPECIES =
+            SpiritSpecies.ALL.stream()
+                    .filter(entry -> SpiritSpecies
+                            .bySourceBlock(entry.sourceBlock())
+                            .map(found -> found == entry).orElse(false))
+                    .toList();
+
+    public SpiritHerbFeature(Codec<NoneFeatureConfiguration> codec) {
+        super(codec);
+    }
+
+    @Override
+    public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> context) {
+        WorldGenLevel level = context.level();
+        RandomSource random = context.random();
+        BlockPos origin = context.origin();
+        int chunkX = origin.getX() >> 4;
+        int chunkZ = origin.getZ() >> 4;
+        SpiritSpawnMath.Factors factors = factors(level, chunkX, chunkZ);
+        int attempts = SpiritSpawnMath.attempts(
+                CultivationConfig.leySpawnHerbAttemptsPerChunk(), factors,
+                random.nextDouble());
+        if (attempts <= 0 || WILD_SPECIES.isEmpty()) {
+            return false;
+        }
+        boolean placed = false;
+        for (int attempt = 0; attempt < attempts; attempt++) {
+            placed |= scatter(level, random, chunkX, chunkZ);
+        }
+        return placed;
+    }
+
+    /**
+     * The chunk's site factors: the ley read at the chunk centre's
+     * surface, or the configured fallback when ley is unreadable.
+     *
+     * @param level the level being generated
+     * @param chunkX the chunk's x index
+     * @param chunkZ the chunk's z index
+     * @return the factors this chunk's attempts scale by
+     */
+    private static SpiritSpawnMath.Factors factors(WorldGenLevel level,
+                                                   int chunkX, int chunkZ) {
+        int centreX = (chunkX << 4) + 8;
+        int centreZ = (chunkZ << 4) + 8;
+        int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING,
+                centreX, centreZ);
+        Optional<LeyInterop.SiteSample> site = LeyInterop.siteAt(
+                level.getLevel(), new BlockPos(centreX, surface, centreZ));
+        SpiritSpawnMath.Curves curves = new SpiritSpawnMath.Curves(
+                CultivationConfig.leySpawnQuantityExponent(),
+                CultivationConfig.leySpawnPurityScale());
+        double quantity = site.map(LeyInterop.SiteSample::quantity)
+                .orElse(0.0D);
+        double purity = site.map(LeyInterop.SiteSample::purity).orElse(0.0D);
+        return SpiritSpawnMath.factors(site.isPresent(), quantity, purity,
+                CultivationConfig.leySpawnStockFallback(), curves);
+    }
+
+    /**
+     * One placement attempt: a surface spot inside the chunk, soil
+     * prepared for the picked crop when the ground is tillable, then the
+     * crop placed and stamped. A spot the crop cannot survive is left
+     * untouched.
+     *
+     * @param level the level being generated
+     * @param random the chunk's decoration random
+     * @param chunkX the chunk's x index
+     * @param chunkZ the chunk's z index
+     * @return whether a stamped spirit herb landed
+     */
+    private static boolean scatter(WorldGenLevel level, RandomSource random,
+                                   int chunkX, int chunkZ) {
+        int x = (chunkX << 4) + random.nextInt(16);
+        int z = (chunkZ << 4) + random.nextInt(16);
+        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+        if (y <= level.getMinBuildHeight() || y >= level.getMaxBuildHeight()) {
+            return false;
+        }
+        BlockPos plant = new BlockPos(x, y, z);
+        if (!level.getBlockState(plant).isAir()) {
+            return false;
+        }
+        SpiritSpecies.Entry species = WILD_SPECIES
+                .get(random.nextInt(WILD_SPECIES.size()));
+        Block block = ForgeRegistries.BLOCKS.getValue(species.sourceBlock());
+        if (!(block instanceof CropBlock)) {
+            return false;
+        }
+        BlockPos soilPos = plant.below();
+        BlockState soil = level.getBlockState(soilPos);
+        BlockState originalSoil = soil;
+        BlockState crop = block.defaultBlockState();
+        boolean tilled = false;
+        if (!crop.canSurvive(level, plant) && soil.is(BlockTags.DIRT)) {
+            tilled = level.setBlock(soilPos,
+                    Blocks.FARMLAND.defaultBlockState(), 2);
+        }
+        if (!crop.canSurvive(level, plant)) {
+            if (tilled) {
+                level.setBlock(soilPos, originalSoil, 2);
+            }
+            return false;
+        }
+        level.setBlock(plant, crop, 2);
+        if (!level.getBlockState(plant).is(block)) {
+            return false;
+        }
+        // Worldgen chunks are proto chunks: the block entity materialises
+        // on this first read and the stamp lands before anything loads it.
+        BlockEntity entity = level.getBlockEntity(plant);
+        if (!(entity instanceof SpiritHerbBlockEntity herb)) {
+            return false;
+        }
+        herb.stamp(SpiritRoll.roll(null, null, new Random(random.nextLong())));
+        return true;
+    }
+}
+//?}

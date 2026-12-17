@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -21,6 +22,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.network.PacketDistributor;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
@@ -134,6 +136,17 @@ public final class LeyInterop {
                 new Vision(new double[0], new double[0]);
     }
 
+    /**
+     * One position's raw ley read for worldgen and spawn rolls (canon A51):
+     * the field's energy quantity and the purity derived from it - the
+     * same pair the meditation terms read, without a sitter.
+     *
+     * @param quantity the local field strength (0 off-line, 1 at a nexus)
+     * @param purity the gathered share of that strength in [0,1]
+     */
+    public record SiteSample(double quantity, double purity) {
+    }
+
     /** One player's ki-sense vision session (server thread only). */
     private static final class VisionSession {
 
@@ -222,6 +235,14 @@ public final class LeyInterop {
 
     /** The cycle's unsettled draw (null when nothing was drawn). */
     private static Draw PENDING;
+
+    /**
+     * The per-level field samplers published at level load: worldgen
+     * workers read them directly, because Sky's context binding is
+     * server-thread only.
+     */
+    private static final Map<ServerLevel, LeyFieldSampler> SAMPLERS =
+            new ConcurrentHashMap<>();
 
     /** Ticks between geometry syncs for one vision session. */
     private static final int VISION_SYNC_TICKS = 40;
@@ -430,6 +451,91 @@ public final class LeyInterop {
             return 0.0D;
         }
         return reading(player).field();
+    }
+
+    // --- worldgen / spawn site reads --------------------------------
+
+    /**
+     * Publishes the level's field sampler at load (server thread - the
+     * seam Sky's own worldgen guidance prescribes): worldgen workers
+     * then sample it directly and never bind a context themselves. The
+     * capture is skipped while the feature is off, so a disabled ley
+     * never touches Sky's API.
+     *
+     * @param event the level load
+     */
+    public static void onLevelLoad(LevelEvent.Load event) {
+        if (!(event.getLevel() instanceof ServerLevel level)
+                || !siteReady()) {
+            return;
+        }
+        try {
+            SAMPLERS.put(level, LeyLinesApi.forLevel(level).field());
+        } catch (RuntimeException failure) {
+            DragonMineZCultivation.LOGGER.warn(
+                    "Sky's field sampler could not be published for {};"
+                            + " spirit worldgen and spawns read neutral",
+                    level.dimension().location(), failure);
+        }
+    }
+
+    /**
+     * Drops an unloading level's published sampler with it, so a world
+     * reload never serves a stale field to the next session's worldgen.
+     *
+     * @param event the level unload
+     */
+    public static void onLevelUnload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            SAMPLERS.remove(level);
+        }
+    }
+
+    /**
+     * The ley read every worldgen and spawn roll goes through (canon
+     * A51): empty when the feature or the mod says no, so the caller
+     * resolves the configured fallback; a level published at load reads
+     * from the worker-safe sampler, an unpublished one is bound here
+     * only on the server thread (Sky rejects any other thread).
+     *
+     * @param level the level the roll happens in
+     * @param pos the spot being read
+     * @return the site's quantity and purity, empty when unreadable
+     */
+    public static Optional<SiteSample> siteAt(ServerLevel level, BlockPos pos) {
+        if (level == null || pos == null || !siteReady()) {
+            return Optional.empty();
+        }
+        LeyFieldSampler sampler = SAMPLERS.get(level);
+        if (sampler == null) {
+            if (!level.getServer().isSameThread()) {
+                return Optional.empty();
+            }
+            try {
+                sampler = LeyLinesApi.forLevel(level).field();
+            } catch (RuntimeException failure) {
+                DragonMineZCultivation.LOGGER.warn(
+                        "Sky's ley field could not be read at ({}, {}, {})",
+                        pos.getX(), pos.getY(), pos.getZ(), failure);
+                return Optional.empty();
+            }
+        }
+        LeySample sample = sampler.sample(pos.getX(), pos.getY(), pos.getZ());
+        double quantity = sample.naturalStrength();
+        return Optional.of(new SiteSample(quantity,
+                LeyMath.purity(quantity, sample.nexusStrength())));
+    }
+
+    /**
+     * The feature and mod gate the site reads share: without the mod no
+     * {@code zone.moddev...} class is ever touched, and with the feature
+     * off no field is ever read.
+     *
+     * @return whether the ley layer may read the field for a position
+     */
+    private static boolean siteReady() {
+        return CultivationConfig.leyEnabled()
+                && LoaderAccess.isLoaded(LEY_MOD_ID);
     }
 
     /**

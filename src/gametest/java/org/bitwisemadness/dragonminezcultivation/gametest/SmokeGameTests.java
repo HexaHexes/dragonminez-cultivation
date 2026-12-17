@@ -160,6 +160,7 @@ import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
 import org.bitwisemadness.dragonminezcultivation.registry.BlockEntities;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritBeast;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritSpawnMath;
 import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
 import org.bitwisemadness.dragonminezcultivation.client.color.AlchemyTintHelper;
 import org.bitwisemadness.dragonminezcultivation.client.color.BeastCoreTintHelper;
@@ -2194,6 +2195,184 @@ public final class SmokeGameTests {
                     + expected + ")");
         }
         helper.succeed();
+    }
+
+    /**
+     * The A51 spawn curves graded with mock ley readings: quantity gates
+     * the site to zero, purity enriches on top, and the base rates come
+     * back out scaled by both - the exact functions the herb feature and
+     * the spawn hook call.
+     */
+    @GameTest(template = "empty")
+    public static void ley_spawn_scales_with_mock_site(GameTestHelper helper) {
+        SpiritSpawnMath.Curves curves =
+                new SpiritSpawnMath.Curves(1.0D, 0.5D);
+        SpiritSpawnMath.Factors dead = SpiritSpawnMath.factors(
+                true, 0.0D, 0.8D, false, curves);
+        if (SpiritSpawnMath.attempts(4.0D, dead, 0.99D) != 0
+                || SpiritSpawnMath.beastChance(1.0D, dead) != 0.0D) {
+            throw new IllegalStateException("an off-line site must spawn"
+                    + " nothing at any base rate");
+        }
+        SpiritSpawnMath.Factors full = SpiritSpawnMath.factors(
+                true, 1.0D, 1.0D, false, curves);
+        int attempts = SpiritSpawnMath.attempts(2.0D, full, 0.5D);
+        double chance = SpiritSpawnMath.beastChance(0.02D, full);
+        if (attempts != 3 || Math.abs(chance - 0.03D) > 1.0E-12D) {
+            throw new IllegalStateException("the full site must run base x"
+                    + " 1.5 (attempts " + attempts + ", chance " + chance
+                    + ")");
+        }
+        SpiritSpawnMath.Factors half = SpiritSpawnMath.factors(
+                true, 0.5D, 0.0D, false, curves);
+        if (SpiritSpawnMath.attempts(4.0D, half, 0.9D) != 2
+                || Math.abs(SpiritSpawnMath.beastChance(0.02D, half)
+                        - 0.01D) > 1.0E-12D) {
+            throw new IllegalStateException("half field must halve both"
+                    + " rates at zero purity");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The ley-off fallback through the real read: with ley.enabled down
+     * {@code siteAt} answers empty without touching Sky's API, the
+     * default knob resolves that to no spirit spawns, and the stock
+     * knob restores the un-scaled base rates.
+     */
+    @GameTest(template = "empty")
+    public static void ley_spawn_off_reads_neutral(GameTestHelper helper) {
+        ForgeConfigSpec.BooleanValue enabled = spawnBooleanKnob("LEY_ENABLED");
+        ForgeConfigSpec.BooleanValue fallback =
+                spawnBooleanKnob("LEY_SPAWN_STOCK_FALLBACK");
+        boolean wasEnabled = enabled.get();
+        boolean wasFallback = fallback.get();
+        try {
+            enabled.set(false);
+            if (CultivationConfig.leyEnabled()) {
+                throw new IllegalStateException("the ley switch must take");
+            }
+            Optional<LeyInterop.SiteSample> site = LeyInterop.siteAt(
+                    helper.getLevel(),
+                    helper.absolutePos(new BlockPos(0, 1, 0)));
+            if (site.isPresent()) {
+                throw new IllegalStateException("ley.enabled=false must"
+                        + " make the spawn read empty");
+            }
+            SpiritSpawnMath.Curves curves = new SpiritSpawnMath.Curves(
+                    CultivationConfig.leySpawnQuantityExponent(),
+                    CultivationConfig.leySpawnPurityScale());
+            SpiritSpawnMath.Factors neutral = SpiritSpawnMath.factors(
+                    false, 0.0D, 0.0D, CultivationConfig
+                            .leySpawnStockFallback(), curves);
+            if (SpiritSpawnMath.attempts(4.0D, neutral, 0.9D) != 0
+                    || SpiritSpawnMath.beastChance(1.0D, neutral) != 0.0D) {
+                throw new IllegalStateException("ley off with the default"
+                        + " fallback must spawn nothing");
+            }
+            fallback.set(true);
+            SpiritSpawnMath.Factors stock = SpiritSpawnMath.factors(
+                    false, 0.0D, 0.0D, CultivationConfig
+                            .leySpawnStockFallback(), curves);
+            if (SpiritSpawnMath.attempts(3.0D, stock, 0.9D) != 3
+                    || Math.abs(SpiritSpawnMath.beastChance(0.02D, stock)
+                            - 0.02D) > 1.0E-12D) {
+                throw new IllegalStateException("the stock fallback knob"
+                        + " must restore the base rates exactly");
+            }
+        } finally {
+            enabled.set(wasEnabled);
+            fallback.set(wasFallback);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The shipped knob defaults and one live drive: the getters answer
+     * the documented defaults and a set value flows straight into the
+     * rates (set through the spec, restored in finally).
+     */
+    @GameTest(template = "empty")
+    public static void ley_spawn_knobs_drive_the_rates(GameTestHelper helper) {
+        double baseAttempts = CultivationConfig.leySpawnHerbAttemptsPerChunk();
+        double baseChance = CultivationConfig.leySpawnBeastChance();
+        double exponent = CultivationConfig.leySpawnQuantityExponent();
+        double purityScale = CultivationConfig.leySpawnPurityScale();
+        if (Math.abs(baseAttempts - 1.0D) > 1.0E-12D
+                || Math.abs(baseChance - 0.01D) > 1.0E-12D
+                || Math.abs(exponent - 1.0D) > 1.0E-12D
+                || Math.abs(purityScale - 0.5D) > 1.0E-12D
+                || CultivationConfig.leySpawnStockFallback()) {
+            throw new IllegalStateException("the ley.spawns defaults must"
+                    + " ship as documented");
+        }
+        ForgeConfigSpec.DoubleValue chance =
+                spawnDoubleKnob("LEY_SPAWN_BEAST_CHANCE");
+        ForgeConfigSpec.DoubleValue attempts =
+                spawnDoubleKnob("LEY_SPAWN_HERB_ATTEMPTS");
+        double wasChance = chance.get();
+        double wasAttempts = attempts.get();
+        try {
+            chance.set(0.5D);
+            attempts.set(8.0D);
+            if (Math.abs(CultivationConfig.leySpawnBeastChance()
+                    - 0.5D) > 1.0E-12D
+                    || Math.abs(CultivationConfig
+                            .leySpawnHerbAttemptsPerChunk()
+                            - 8.0D) > 1.0E-12D) {
+                throw new IllegalStateException("the set knob values must"
+                        + " drive the getters");
+            }
+            SpiritSpawnMath.Factors full = SpiritSpawnMath.factors(
+                    true, 1.0D, 0.0D, false,
+                    new SpiritSpawnMath.Curves(1.0D, 0.0D));
+            double driven = SpiritSpawnMath.beastChance(
+                    CultivationConfig.leySpawnBeastChance(), full);
+            if (Math.abs(driven - 0.5D) > 1.0E-12D) {
+                throw new IllegalStateException("the beast chance knob"
+                        + " must reach the roll (got " + driven + ")");
+            }
+        } finally {
+            chance.set(wasChance);
+            attempts.set(wasAttempts);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * One private config knob by its field name.
+     *
+     * @param name the CultivationConfig field to read
+     * @return the live spec value
+     */
+    private static ForgeConfigSpec.BooleanValue spawnBooleanKnob(
+            String name) {
+        try {
+            Field field = CultivationConfig.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return (ForgeConfigSpec.BooleanValue) field.get(null);
+        } catch (ReflectiveOperationException broken) {
+            throw new IllegalStateException(
+                    "the " + name + " knob must stay reachable", broken);
+        }
+    }
+
+    /**
+     * One private config knob by its field name.
+     *
+     * @param name the CultivationConfig field to read
+     * @return the live spec value
+     */
+    private static ForgeConfigSpec.DoubleValue spawnDoubleKnob(
+            String name) {
+        try {
+            Field field = CultivationConfig.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return (ForgeConfigSpec.DoubleValue) field.get(null);
+        } catch (ReflectiveOperationException broken) {
+            throw new IllegalStateException(
+                    "the " + name + " knob must stay reachable", broken);
+        }
     }
 
     /**

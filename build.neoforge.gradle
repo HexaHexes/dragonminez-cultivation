@@ -42,6 +42,15 @@ sourceSets {
 // them); the folder appears once runData has produced it.
 sourceSets.main.resources.srcDir rootProject.file('src/generated/resources')
 
+// ...except the registry-bound worldgen rows, which stay forge-node only:
+// this node registers no content at all (its constructor only logs), so the
+// feature key would dangle and fail the datapack's registry load. CI's jar
+// assertion unions the jars precisely so generated content can be
+// loader-specific; the forge jar still ships every row.
+sourceSets.main.resources.exclude(
+        'data/dragonminez_cultivation/worldgen/**',
+        'data/dragonminez_cultivation/forge/**')
+
 neoForge {
     version = property('neo_version')
 

@@ -1,0 +1,6 @@
+{
+  "type": "forge:add_features",
+  "biomes": "#minecraft:is_overworld",
+  "features": "dragonminez_cultivation:spirit_herbs",
+  "step": "vegetal_decoration"
+}
