@@ -1214,58 +1214,68 @@ public final class SmokeGameTests {
      * stamped through Sparking's own NBT keys with the cooldown's
      * last-touch kept fresh, and the stop must land inside the cycle:
      * the sit survives 99 END phases (no interruption) and is gone once
-     * the 100-tick cycle has run.
+     * the 100-tick cycle has run. Grades the stock behaviour with A74.3's
+     * knob explicitly OFF (its owner default is ON).
      */
     @GameTest(template = "empty")
     public static void meditation_session_timeout_ends_sit(GameTestHelper helper) {
-        // Same grounded fake player as the payout test: Sparking refuses
-        // airborne starts and the interruption rules expect the floor.
-        helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
-        ServerPlayer player = new FakePlayer(helper.getLevel(),
-                new GameProfile(UUID.randomUUID(), "session-timeout-test"));
-        BlockPos feet = helper.absolutePos(new BlockPos(0, 1, 0));
-        player.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
-        player.move(MoverType.SELF, new Vec3(0.0D, -0.5D, 0.0D));
+        // A74.3 ships the knob on - pin it off for this run so Sparking's
+        // stock budget behaviour is what gets graded.
+        ForgeConfigSpec.BooleanValue knob = noTimeLimits();
+        boolean was = knob.get();
+        knob.set(false);
+        try {
+            // Same grounded fake player as the payout test: Sparking refuses
+            // airborne starts and the interruption rules expect the floor.
+            helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
+            ServerPlayer player = new FakePlayer(helper.getLevel(),
+                    new GameProfile(UUID.randomUUID(), "session-timeout-test"));
+            BlockPos feet = helper.absolutePos(new BlockPos(0, 1, 0));
+            player.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+            player.move(MoverType.SELF, new Vec3(0.0D, -0.5D, 0.0D));
 
-        CommandDispatcher<CommandSourceStack> dispatcher =
-                helper.getLevel().getServer().getCommands().getDispatcher();
-        dispatchMeditate(dispatcher, player);
-        if (!Meditation.meditating(player.getUUID())) {
-            throw new IllegalStateException("the sit did not start (Sparking refused)");
-        }
+            CommandDispatcher<CommandSourceStack> dispatcher =
+                    helper.getLevel().getServer().getCommands().getDispatcher();
+            dispatchMeditate(dispatcher, player);
+            if (!Meditation.meditating(player.getUUID())) {
+                throw new IllegalStateException("the sit did not start (Sparking refused)");
+            }
 
-        // Sparking's budget keys (tag/heute/sitzung/zuletzt): session at
-        // int max exhausts any configured limit, today stays 0 so the day
-        // budget is untouched, last = now stops the cooldown resetting it.
-        long now = helper.getLevel().getGameTime();
-        CompoundTag root = player.getPersistentData()
-                .getCompound(MeditationRules.ROOT);
-        root.putInt("heute", 0);
-        root.putInt("sitzung", Integer.MAX_VALUE);
-        root.putLong("zuletzt", now);
-        root.putLong("tag", Math.floorDiv(now, 24000L));
-        player.getPersistentData().put(MeditationRules.ROOT, root);
+            // Sparking's budget keys (tag/heute/sitzung/zuletzt): session at
+            // int max exhausts any configured limit, today stays 0 so the day
+            // budget is untouched, last = now stops the cooldown resetting it.
+            long now = helper.getLevel().getGameTime();
+            CompoundTag root = player.getPersistentData()
+                    .getCompound(MeditationRules.ROOT);
+            root.putInt("heute", 0);
+            root.putInt("sitzung", Integer.MAX_VALUE);
+            root.putLong("zuletzt", now);
+            root.putLong("tag", Math.floorDiv(now, 24000L));
+            player.getPersistentData().put(MeditationRules.ROOT, root);
 
-        // The mock player is never world-ticked: drive Sparking's loop.
-        TickEvent.PlayerTickEvent endPhase = new TickEvent.PlayerTickEvent(
-                TickEvent.Phase.END, player);
-        for (int i = 0; i < 99; i++) {
-            Meditation.tick(endPhase);
+            // The mock player is never world-ticked: drive Sparking's loop.
+            TickEvent.PlayerTickEvent endPhase = new TickEvent.PlayerTickEvent(
+                    TickEvent.Phase.END, player);
+            for (int i = 0; i < 99; i++) {
+                Meditation.tick(endPhase);
+            }
+            if (!Meditation.meditating(player.getUUID())) {
+                throw new IllegalStateException("the interruption rules fired before"
+                        + " the session budget could run out");
+            }
+            // The 100th phase runs cycle(): the exhausted budget must end the
+            // sit through the limit.session redirect.
+            for (int i = 0; i < 6; i++) {
+                Meditation.tick(endPhase);
+            }
+            if (Meditation.meditating(player.getUUID())) {
+                throw new IllegalStateException("the sit must end when its session"
+                        + " time runs out");
+            }
+            helper.succeed();
+        } finally {
+            knob.set(was);
         }
-        if (!Meditation.meditating(player.getUUID())) {
-            throw new IllegalStateException("the interruption rules fired before"
-                    + " the session budget could run out");
-        }
-        // The 100th phase runs cycle(): the exhausted budget must end the
-        // sit through the limit.session redirect.
-        for (int i = 0; i < 6; i++) {
-            Meditation.tick(endPhase);
-        }
-        if (Meditation.meditating(player.getUUID())) {
-            throw new IllegalStateException("the sit must end when its session"
-                    + " time runs out");
-        }
-        helper.succeed();
     }
 
     /**
@@ -1500,6 +1510,26 @@ public final class SmokeGameTests {
     @GameTest(template = "empty")
     public static void meditation_auto_end_clears_outline_state(
             GameTestHelper helper) {
+        // A74.3 ships the knob on - leg (b) grades Sparking's stock
+        // budget end (cycle() stopping on limit.session), so pin the
+        // knob off for this run and restore whatever it held.
+        ForgeConfigSpec.BooleanValue knob = noTimeLimits();
+        boolean was = knob.get();
+        knob.set(false);
+        try {
+            autoEndOutlineState(helper);
+        } finally {
+            knob.set(was);
+        }
+    }
+
+    /**
+     * The three auto-end legs themselves, run with A74.3's knob off so
+     * the session budget can actually run out in leg (b).
+     *
+     * @param helper the test harness
+     */
+    private static void autoEndOutlineState(GameTestHelper helper) {
         helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
         ServerPlayer player = new FakePlayer(helper.getLevel(),
                 new GameProfile(UUID.randomUUID(), "outline-auto-end"));
@@ -1592,7 +1622,8 @@ public final class SmokeGameTests {
      * section still reads the A33 {@code +<gain> <name>}), and the
      * status line states there is no clock. Off, the stock summary
      * keeps the tail - and {@code meditation_session_timeout_ends_sit}
-     * pins that stock default ending the sit on its own.
+     * pins the stock behaviour ending the sit (it grades the OFF state
+     * explicitly, since A74.3's owner default is now ON).
      *
      * @param helper the test harness
      */
@@ -1625,9 +1656,9 @@ public final class SmokeGameTests {
 
         ForgeConfigSpec.BooleanValue knob = noTimeLimits();
         boolean was = knob.get();
-        if (!was && CultivationConfig.meditationNoTimeLimits()) {
-            throw new IllegalStateException("the knob must ship off (stock"
-                    + " behaviour) so the timeout test can grade the default");
+        if (!CultivationConfig.meditationNoTimeLimits()) {
+            throw new IllegalStateException("the knob must ship on (A74.3's"
+                    + " owner default) so sits run without time limits");
         }
         helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
         ServerPlayer player = new FakePlayer(helper.getLevel(),

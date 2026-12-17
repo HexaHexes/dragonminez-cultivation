@@ -329,15 +329,15 @@ public final class CultivationConfig {
                         "factor() shape, our number).")
                 .defineInRange("topFactor", 2.0D, 1.0D, 100.0D);
         MEDITATION_NO_TIME_LIMITS = builder
-                .comment("A74.3 (owner ruling): true drops every meditation",
-                        "time limit - the session budget and the daily budget",
-                        "both read as unlimited, so a sit never stops paying",
-                        "and never ends on a clock - and it strips every",
-                        "player-facing time-left sentence (the end-of-sit",
-                        "summary's Today/session segment, the limit lines and",
-                        "the status line). false keeps Sparking's stock",
-                        "budgets and stock wording.")
-                .define("noTimeLimits", false);
+                .comment("A74.3 (owner ruling, default true): drops every",
+                        "meditation time limit - the session budget and the",
+                        "daily budget both read as unlimited, so a sit never",
+                        "stops paying and never ends on a clock - and it",
+                        "strips every player-facing time-left sentence (the",
+                        "end-of-sit summary's Today/session segment, the",
+                        "limit lines and the status line). false restores",
+                        "Sparking's stock budgets and stock wording.")
+                .define("noTimeLimits", true);
         builder.pop();
 
         builder.comment("Meditation site factor (cultivation#1 M2): the sit's",
