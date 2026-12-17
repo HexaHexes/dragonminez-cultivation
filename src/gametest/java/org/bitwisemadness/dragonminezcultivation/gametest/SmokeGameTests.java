@@ -62,6 +62,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.BundleItem;
 import net.minecraft.world.item.CreativeModeTab;
@@ -72,6 +73,7 @@ import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
@@ -124,6 +126,7 @@ import com.electronwill.nightconfig.toml.TomlFormat;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -140,7 +143,9 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.levelgen.PositionalRandomFactory;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.AABB;
@@ -4231,6 +4236,214 @@ public final class SmokeGameTests {
                     + " got " + bareStamp);
         }
         helper.succeed();
+    }
+
+    /**
+     * Canon A54: a stamped spirit herb's age advance waits for its
+     * realm-and-grade interval while unstamped crops keep stock growth
+     * (A54.1, driven through the real random-tick path with a
+     * roll-always-hits source), a player-planted spirit crop starts at
+     * realm 1 / grade 1 (A54.2, through the real item-use -> place-event
+     * path), and ley accrual walks the joint ladder to its cap without
+     * ever banking on the first tick or falling back down.
+     */
+    @GameTest(template = "empty")
+    public static void spirit_herb_maturity_slice(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Block block = ForgeRegistries.BLOCKS.getValue(
+                new ResourceLocation("dragonminez", "zenkai_lotus_crop"));
+        if (!(block instanceof CropBlock crop)) {
+            throw new IllegalStateException("DMZ's zenkai_lotus_crop must be a crop");
+        }
+        CommandDispatcher<CommandSourceStack> dispatcher =
+                level.getServer().getCommands().getDispatcher();
+        CommandSourceStack source = spiritSource(
+                spiritPlayer(helper, "herb-maturity"), helper);
+
+        // Three crops on farmland, two blocks apart so no neighbour's
+        // survival check uproots a sibling, with a glowstone holding the
+        // light level the stock random tick demands whatever the sky does.
+        helper.setBlock(new BlockPos(20, 0, 0), Blocks.FARMLAND);
+        helper.setBlock(new BlockPos(22, 0, 0), Blocks.FARMLAND);
+        helper.setBlock(new BlockPos(24, 0, 0), Blocks.FARMLAND);
+        helper.setBlock(new BlockPos(22, 1, 1), Blocks.GLOWSTONE);
+
+        // The control: an unstamped crop keeps stock growth.
+        BlockPos plainRel = new BlockPos(20, 1, 0);
+        helper.setBlock(plainRel, crop.defaultBlockState());
+        BlockPos plain = helper.absolutePos(plainRel);
+
+        // The floor herb: realm 1 / grade 1 costs one attempt per age step.
+        BlockPos floorRel = new BlockPos(22, 1, 0);
+        runCommand(dispatcher, source, "cultivation herb place zenkai_lotus 1 mortal "
+                + coords(helper.absolutePos(floorRel)));
+        helper.assertBlockPresent(crop, floorRel);
+        BlockPos floor = helper.absolutePos(floorRel);
+
+        // The high herb: realm 9 / grade 9 costs fifteen attempts under
+        // the shipped knobs (1 x (1 + 0.5 x 8) x (1 + 0.25 x 8) = 15).
+        BlockPos highRel = new BlockPos(24, 1, 0);
+        runCommand(dispatcher, source, "cultivation herb place zenkai_lotus 9 demon "
+                + coords(helper.absolutePos(highRel)));
+        helper.assertBlockPresent(crop, highRel);
+        BlockPos high = helper.absolutePos(highRel);
+
+        RandomSource alwaysHits = new AlwaysZeroRandom();
+
+        // A54.1: the high herb swallows its first fourteen attempts...
+        for (int attempt = 1; attempt <= 14; attempt++) {
+            level.getBlockState(high).randomTick(level, high, alwaysHits);
+            if (crop.getAge(level.getBlockState(high)) != 0) {
+                throw new IllegalStateException("the realm-9 / grade-9 herb must swallow"
+                        + " its first fourteen attempts, advanced at attempt " + attempt);
+            }
+        }
+        // ...and matures on the fifteenth.
+        level.getBlockState(high).randomTick(level, high, alwaysHits);
+        if (crop.getAge(level.getBlockState(high)) != 1) {
+            throw new IllegalStateException("the fifteenth attempt must mature the high herb");
+        }
+
+        // The floor herb and the unstamped control both mature on attempt one.
+        level.getBlockState(floor).randomTick(level, floor, alwaysHits);
+        if (crop.getAge(level.getBlockState(floor)) != 1) {
+            throw new IllegalStateException("the realm-1 / grade-1 herb must mature at the"
+                    + " stock speed");
+        }
+        level.getBlockState(plain).randomTick(level, plain, alwaysHits);
+        if (crop.getAge(level.getBlockState(plain)) != 1) {
+            throw new IllegalStateException("an unstamped crop must keep stock growth");
+        }
+
+        // A54.2's accrual: dead readings bank nothing, one whole step
+        // fills one grade inside the realm, halves bank toward the next.
+        BlockEntity stored = level.getBlockEntity(floor);
+        if (!(stored instanceof SpiritHerbBlockEntity herb)) {
+            throw new IllegalStateException("the floor herb must carry its block entity");
+        }
+        if (herb.accrue(0.0D) != 0 || herb.roll().grade() != 1) {
+            throw new IllegalStateException("a dead ley read must bank nothing");
+        }
+        if (herb.accrue(1.0D) != 1 || herb.roll().grade() != 2
+                || herb.roll().realmStage() != 1) {
+            throw new IllegalStateException("one whole step must fill one grade inside the"
+                    + " realm, got " + herb.roll());
+        }
+        if (herb.accrue(0.5D) != 0
+                || Float.compare(herb.accrualProgress(), 0.5F) != 0) {
+            throw new IllegalStateException("a fractional step must bank toward the next"
+                    + " rung, got progress " + herb.accrualProgress());
+        }
+        if (herb.accrue(0.5D) != 1 || herb.roll().grade() != 3) {
+            throw new IllegalStateException("the banked halves must land the next grade");
+        }
+
+        // The cadence: the ticker stops at its interval, so the first
+        // call never reads the field and never banks.
+        herb.serverTick(level, floor, level.getBlockState(floor));
+        if (Float.compare(herb.accrualProgress(), 0.0F) != 0) {
+            throw new IllegalStateException("the first ticker call must stop at the cadence");
+        }
+
+        // The cap: one absurd bank walks the whole ladder and stops there.
+        int realmCap = RealmLadderManager.INSTANCE.ladder(Track.ENERGY)
+                .map(ladder -> ladder.tiers().size()).orElse(12);
+        herb.accrue(100000.0D);
+        if (herb.roll().realmStage() != realmCap
+                || herb.roll().grade() != SpiritRoll.MAX_GRADE
+                || Float.compare(herb.accrualProgress(), 0.0F) != 0) {
+            throw new IllegalStateException("the bank must stop at the ladder cap, got "
+                    + herb.roll() + " progress " + herb.accrualProgress());
+        }
+
+        // A54.2's plant stamp: a player planting a spirit seed starts at
+        // realm 1 / grade 1 - the real item-use path, snapshots,
+        // EntityPlaceEvent and all.
+        BlockPos soilRel = new BlockPos(26, 0, 0);
+        helper.setBlock(soilRel, Blocks.FARMLAND);
+        Item seed = ForgeRegistries.ITEMS.getValue(
+                new ResourceLocation("dragonminez", "senzu_bean_seeds_blue"));
+        Block senzu = ForgeRegistries.BLOCKS.getValue(
+                new ResourceLocation("dragonminez", "senzu_blue_crop"));
+        if (seed == null || senzu == null) {
+            throw new IllegalStateException("DMZ's senzu beans and seeds must be registered");
+        }
+        BlockPos soil = helper.absolutePos(soilRel);
+        BlockPos plantedRel = new BlockPos(26, 1, 0);
+        BlockPos planted = helper.absolutePos(plantedRel);
+        FakePlayer planter = spiritPlayer(helper, "herb-planter");
+        planter.setPos(soil.getX() + 0.5D, soil.getY(), soil.getZ() + 0.5D);
+        ItemStack seedStack = new ItemStack(seed);
+        BlockHitResult hit = new BlockHitResult(
+                Vec3.atBottomCenterOf(soil), Direction.UP, soil, false);
+        seedStack.useOn(new UseOnContext(
+                level, planter, InteractionHand.MAIN_HAND, seedStack, hit));
+        helper.assertBlockPresent(senzu, plantedRel);
+        BlockEntity plantedEntity = level.getBlockEntity(planted);
+        if (!(plantedEntity instanceof SpiritHerbBlockEntity plantedHerb)
+                || !plantedHerb.isStamped()
+                || plantedHerb.roll().realmStage() != 1
+                || plantedHerb.roll().grade() != 1) {
+            throw new IllegalStateException("a player-planted spirit crop must start at"
+                    + " realm 1 / grade 1, got " + plantedEntity);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A random source that always rolls zero, so every stock growth chance
+     * hits and the throttle's own accounting is what delays a maturing
+     * herb. Never forked by the paths under test.
+     */
+    private static final class AlwaysZeroRandom implements RandomSource {
+        @Override
+        public RandomSource fork() {
+            return this;
+        }
+
+        @Override
+        public PositionalRandomFactory forkPositional() {
+            throw new UnsupportedOperationException("the tests never fork the source");
+        }
+
+        @Override
+        public void setSeed(long seed) {
+        }
+
+        @Override
+        public int nextInt() {
+            return 0;
+        }
+
+        @Override
+        public int nextInt(int bound) {
+            return 0;
+        }
+
+        @Override
+        public long nextLong() {
+            return 0L;
+        }
+
+        @Override
+        public boolean nextBoolean() {
+            return false;
+        }
+
+        @Override
+        public float nextFloat() {
+            return 0.0F;
+        }
+
+        @Override
+        public double nextDouble() {
+            return 0.0D;
+        }
+
+        @Override
+        public double nextGaussian() {
+            return 0.0D;
+        }
     }
 
     /**

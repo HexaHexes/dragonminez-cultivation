@@ -38,6 +38,7 @@ import org.bitwisemadness.dragonminezcultivation.registry.Effects;
 import org.bitwisemadness.dragonminezcultivation.registry.Features;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritEligibilityReload;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritHerbEvents;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritSpawnEvents;
 import org.bitwisemadness.dragonminezcultivation.teaching.TeachingReload;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderReload;
@@ -144,6 +145,9 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onLevelLoad);
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onLevelUnload);
         MinecraftForge.EVENT_BUS.addListener(SpiritSpawnEvents::onFinalizeSpawn);
+        // Canon A54: the herb growth throttle and the plant-at-floor stamp.
+        MinecraftForge.EVENT_BUS.addListener(SpiritHerbEvents::onCropGrowPre);
+        MinecraftForge.EVENT_BUS.addListener(SpiritHerbEvents::onBlockPlace);
         MinecraftForge.EVENT_BUS.addListener(RealmLadderReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(AlchemyReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(ProgressionReload::onAddReloadListener);

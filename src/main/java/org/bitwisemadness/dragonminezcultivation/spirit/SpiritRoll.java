@@ -88,6 +88,23 @@ public final class SpiritRoll {
     }
 
     /**
+     * Re-derives a carrier's roll at a NEW realm and grade (canon A54.2's
+     * ley accrual): the same placeholder energy derivations as the
+     * initial roll, except the realm no longer mirrors the grade - a
+     * stepping herb carries its own realm axis from here on.
+     *
+     * @param realmStage the energy-ladder realm the step landed on, 1-based
+     * @param grade the grade the step landed on, 1-9
+     * @param bloodlineClass the class the carrier already carries
+     * @return the re-derived roll
+     */
+    public static Roll deriveAt(int realmStage, int grade, String bloodlineClass) {
+        return new Roll(grade, bloodlineClass, realmStage,
+                AMOUNT_PER_GRADE * grade,
+                0.2F * (BLOODLINE_CLASSES.indexOf(bloodlineClass) + 1));
+    }
+
+    /**
      * One resolved roll: the five stamps every spirit carrier shares.
      *
      * @param grade the beast grade, 1-9
