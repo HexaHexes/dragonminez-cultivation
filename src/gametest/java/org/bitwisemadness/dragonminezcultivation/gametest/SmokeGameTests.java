@@ -53,6 +53,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
@@ -74,6 +75,7 @@ import org.bitwisemadness.dragonminezcultivation.pills.PillBoosts;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.registry.Effects;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
@@ -2351,16 +2353,44 @@ public final class SmokeGameTests {
     }
 
     /**
-     * Swallowing a pill (canon A11): exactly one pill leaves the
+     * Swallowing a pill (canon A11, A30): exactly one pill leaves the
      * stack, the taker gains a boost of THAT pill's path - body, ki
-     * and spirit pills each land their own path - and the use is
-     * refused only when the pills config is off.
+     * and spirit pills each land their own path - the path's mob
+     * effect carries the dose duration as its HUD timer, and the use
+     * is refused only when the pills config is off.
      */
     @GameTest(template = "empty")
     public static void pill_consume_grants_matching_boost(GameTestHelper helper) {
         assertConsume(helper, Items.PILL_BODY.get(), Track.PHYSICAL);
         assertConsume(helper, Items.PILL_KI.get(), Track.ENERGY);
         assertConsume(helper, Items.PILL_SPIRIT.get(), Track.SPIRITUAL);
+        // A second pill replaces both the boost and the HUD line: the
+        // superseded path's effect must not linger (canon A30).
+        Player switcher = helper.makeMockPlayer();
+        CultivationData switchData = switcher
+                .getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "CultivationData missing"));
+        ItemStack bodyPill = new ItemStack(Items.PILL_BODY.get());
+        switcher.setItemInHand(InteractionHand.MAIN_HAND, bodyPill);
+        bodyPill.getItem().use(helper.getLevel(), switcher,
+                InteractionHand.MAIN_HAND);
+        ItemStack kiPill = new ItemStack(Items.PILL_KI.get());
+        switcher.setItemInHand(InteractionHand.MAIN_HAND, kiPill);
+        kiPill.getItem().use(helper.getLevel(), switcher,
+                InteractionHand.MAIN_HAND);
+        if (switcher.getEffect(Effects.PILL_BODY.get()) != null
+                || switcher.getEffect(Effects.PILL_KI.get()) == null) {
+            throw new IllegalStateException("the ki pill must replace the body"
+                    + " pill's HUD line");
+        }
+        CultivationData.PillBoost switched = switchData.pillBoost(
+                helper.getLevel().getGameTime());
+        if (switched == null || switched.path() != Track.ENERGY) {
+            throw new IllegalStateException("the ki pill must replace the boost,"
+                    + " got " + switched);
+        }
         helper.succeed();
     }
 
@@ -2490,8 +2520,9 @@ public final class SmokeGameTests {
     }
 
     /**
-     * One swallow: the pill applies its path boost, eats exactly one
-     * item off the stack, and the result is never a pass-through.
+     * One swallow: the pill applies its path boost and that path's
+     * mob effect for the dose's duration, eats exactly one item off
+     * the stack, and the result is never a pass-through.
      *
      * @param helper the running test
      * @param pill the pill item to swallow
@@ -2508,6 +2539,7 @@ public final class SmokeGameTests {
         }
         ItemStack held = new ItemStack(pill);
         held.setCount(3);
+        PillBoosts.Dose dose = PillBoosts.dose(held);
         player.setItemInHand(InteractionHand.MAIN_HAND, held);
         InteractionResultHolder<ItemStack> result = held.getItem().use(
                 helper.getLevel(), player, InteractionHand.MAIN_HAND);
@@ -2530,6 +2562,22 @@ public final class SmokeGameTests {
                 || boost.expiresAt() <= helper.getLevel().getGameTime()) {
             throw new IllegalStateException("the boost must carry a live dose, got "
                     + boost);
+        }
+        // Canon A30: the mob effect is the player-facing line - its
+        // identity carries the path and its duration mirrors the dose.
+        MobEffectInstance effect = player.getEffect(
+                Effects.pillFor(expected).get());
+        if (effect == null || effect.getAmplifier() != 0
+                || effect.getDuration() != dose.durationTicks()) {
+            throw new IllegalStateException("the pill must apply its path effect"
+                    + " for the dose duration, got " + effect);
+        }
+        for (Track other : Track.values()) {
+            if (other != expected && player.getEffect(
+                    Effects.pillFor(other).get()) != null) {
+                throw new IllegalStateException("only the swallowed path's"
+                        + " effect may be active, " + other + " leaked");
+            }
         }
     }
 

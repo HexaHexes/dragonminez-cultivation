@@ -704,7 +704,10 @@ public final class CultivationData {
      * attributes, DMZ clones only StatsData), so the ki Purity
      * divisor is rebuilt from the ledger - remove first, then re-add,
      * which keeps the rebuild idempotent across death and dimension
-     * changes alike.
+     * changes alike. The pill boost does NOT survive death: vanilla
+     * clears mob effects on respawn (ServerPlayer.copyFrom carries
+     * none), so the internal state dies with the HUD line (canon A30)
+     * instead of paying out invisibly.
      *
      * @param event the clone event
      */
@@ -715,6 +718,9 @@ public final class CultivationData {
                 .resolve().orElse(null);
         if (original != null && revived != null) {
             revived.copyFrom(original);
+            if (event.isWasDeath()) {
+                revived.clearPillBoost();
+            }
         }
         if (revived != null) {
             restoreKiPurity(event.getEntity(), revived);
