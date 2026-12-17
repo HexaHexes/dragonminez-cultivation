@@ -20,7 +20,13 @@ public enum PouchCategory {
     HERB,
     /** Beast cores (Materials Pouch, canon A2). */
     CORE,
-    /** Apotheosis rarity materials (Materials Pouch, canon A2). */
+    /** Liquid Essence (Materials Pouch, canons A62/A64). */
+    LIQUID_ESSENCE,
+    /** Spirit ore (Materials Pouch, canons A63/A64). */
+    SPIRIT_ORE,
+    /** Spirit ingots (Materials Pouch, canons A63/A64). */
+    SPIRIT_INGOT,
+    /** Apotheosis rarity materials (Gem Pouch, canon A64 - moved from the Materials Pouch). */
     RARITY_MATERIAL,
     /** Apotheosis gems (Gem Pouch, canon A9.1). */
     GEM;

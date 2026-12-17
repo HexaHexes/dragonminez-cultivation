@@ -10,8 +10,6 @@
     { "id": "dragonminez:oozaru_root_crop", "required": false },
     { "id": "dragonminez:senzu_blue_crop", "required": false },
     { "id": "dragonminez:senzu_red_crop", "required": false },
-    { "id": "dragonminez:senzu_yellow_crop", "required": false },
-    { "id": "brewincompatdelight:red_grape_crop", "required": false },
-    { "id": "brewincompatdelight:white_grape_crop", "required": false }
+    { "id": "dragonminez:senzu_yellow_crop", "required": false }
   ]
 }
