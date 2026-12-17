@@ -18,16 +18,19 @@ import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderTables;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
 
 /**
- * The creative-tab variant matrices (canons A11, A12, A22, A23): every
- * mapped item expands across the unified ladder - 12 realms x grades
- * 1-9, of which the creative tab keeps only each realm's floor and
- * ceiling grade (A22) - stamped the way the owner ruled: pills and oils
- * at purity 1.0, pouches in both infusion currencies, spirit carriers
- * across their grade band at top presentation.
+ * The creative-tab variant matrices (canons A11, A12, A54, A55): every
+ * mapped item expands across the unified ladder - 12 realms x ALL nine
+ * grades (A55 supersedes A22's floor/ceiling kept-grade filter) -
+ * stamped the way the owner ruled: pills and oils at purity 1.0,
+ * pouches in both infusion currencies, spirit carriers at top
+ * presentation. The herb half serves the Spirit Herbs tab (A55): our
+ * spirit items plus every crop the modpack ships as grab-only stamped
+ * rows (A54.3), with the seed species' rows left PLAIN (A54.4).
  *
  * <p>The realm axis reads the loaded realm ladder first (server truth)
  * and falls back to the shipped ladder tables - the datagen source of
@@ -40,8 +43,6 @@ public final class TabMatrix {
     /** The unified grade band (canon A23/A23.1): every family stamps 1-9. */
     public static final int GRADE_MIN = 1;
     public static final int GRADE_MAX = 9;
-    /** A22: the creative matrices keep only each realm's floor and ceiling grade. */
-    public static final List<Integer> KEPT_GRADES = List.of(GRADE_MIN, GRADE_MAX);
     /** The top bloodline class matrix rows carry (issue #2's class list). */
     public static final String TOP_BLOODLINE_CLASS = "divine";
 
@@ -57,7 +58,7 @@ public final class TabMatrix {
 
     /**
      * Appends one pill's or oil's rows (canon A11): its ladder x the
-     * unified band's kept grades, each stamped with rank, realm and
+     * full grade band (A55), each stamped with rank, realm and
      * purity 1.0.
      *
      * @param item the pill or oil
@@ -73,8 +74,8 @@ public final class TabMatrix {
 
     /**
      * Appends one beast core's or spirit herb's rows (canon A12's
-     * materials half): the energy ladder x the 1-9 grade band with issue
-     * #2's stamps at top presentation.
+     * materials half): the energy ladder x the full grade band (A55)
+     * with issue #2's stamps at top presentation.
      *
      * @param item the beast core or spirit herb
      * @param species the source plant for herb items, null when the item carries none
@@ -86,7 +87,7 @@ public final class TabMatrix {
 
     /**
      * Appends one pouch's rows (canon A12): the Spirit ladder x the
-     * unified band's kept grades in both infusion currencies; every
+     * full grade band (A55) in both infusion currencies; every
      * category the pouch holds stamps its realm+grade-derived cap
      * (canon A46.2) so the tab shows progression, not the config
      * fallback.
@@ -99,9 +100,9 @@ public final class TabMatrix {
     }
 
     /**
-     * Every pill's rows, fresh (canons A11 + A41 + A53): the ONE pill
-     * item expands across all three path ladders - realm x the unified
-     * band's kept grades - each stamped with rank, realm, purity 1.0
+     * Every pill's rows, fresh (canons A11 + A41 + A53 + A55): the ONE
+     * pill item expands across all three path ladders - realm x the
+     * full grade band - each stamped with rank, realm, purity 1.0
      * and BOTH axis keys: {@code pill_path} (texture, tint, name,
      * effects) and {@code pill_type} = meditation (semantic family
      * data, A53.1 - outside the model chain).
@@ -143,28 +144,57 @@ public final class TabMatrix {
     }
 
     /**
-     * Every beast core's and spirit herb's rows, fresh (canon A12): the
-     * energy ladder x the unified band's kept grades - and the beast
-     * core additionally across every bloodline class, so the creative
-     * tab shows all five art variants through the model predicate.
+     * Every beast core's rows, fresh (canons A12 + A55): the energy
+     * ladder x the full grade band - and the bloodline axis, five
+     * class variants per cell, so the tab shows all five art variants
+     * through the model predicate.
      *
-     * @return the material matrix
+     * @return the beast core matrix
      */
-    public static List<ItemStack> materials() {
+    public static List<ItemStack> cores() {
         List<ItemStack> rows = new ArrayList<>();
-        for (Item item : ourItems(path -> path.equals(BEAST_CORE_PATH)
-                || path.startsWith(SPIRIT_PATH_PREFIX))) {
-            ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
-            if (id != null) {
-                rows.addAll(materialRows(item, speciesOf(id.getPath())));
-            }
+        for (Item item : ourItems(path -> path.equals(BEAST_CORE_PATH))) {
+            rows.addAll(materialRows(item, null));
         }
         return rows;
     }
 
     /**
+     * Every spirit herb's rows, fresh (canons A12 + A54.4 + A55): the
+     * energy ladder x the full grade band with issue #2's stamps -
+     * except the seed species, whose row stays PLAIN: one row, no
+     * realm, no grade (canon A54.4).
+     *
+     * @return the spirit herb matrix
+     */
+    public static List<ItemStack> herbs() {
+        List<ItemStack> rows = new ArrayList<>();
+        for (Item item : ourItems(path -> path.startsWith(SPIRIT_PATH_PREFIX))) {
+            ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+            if (id == null) {
+                continue;
+            }
+            String species = speciesOf(id.getPath());
+            rows.addAll(isSeedSpecies(species)
+                    ? List.of(new ItemStack(item))
+                    : materialRows(item, species));
+        }
+        return rows;
+    }
+
+    /**
+     * @param species the species id off a {@code spirit_} path
+     * @return whether the species is an item-only seed (A54.4)
+     */
+    private static boolean isSeedSpecies(String species) {
+        return species != null && SpiritSpecies.byId(species)
+                .map(SpiritSpecies.Entry::seed)
+                .orElse(false);
+    }
+
+    /**
      * Every pouch's rows, fresh (canon A12): the Spirit ladder x the
-     * unified band's kept grades in both infusion currencies.
+     * full grade band (A55) in both infusion currencies.
      *
      * @return the pouch matrix
      */
@@ -172,6 +202,76 @@ public final class TabMatrix {
         List<ItemStack> rows = new ArrayList<>();
         for (Item item : ourItems(path -> path.startsWith("pouch_"))) {
             rows.addAll(pouchRows(item));
+        }
+        return rows;
+    }
+
+    /**
+     * A54.3: every crop item the modpack ships, as herb-style stamped
+     * rows - grab-only, since none of them has a spirit species (no
+     * conversion, no {@code source_species} stamp). Ids absent from the
+     * runtime - a pack mod not installed here - are skipped, so a tab
+     * only shows what this pack can actually hand over. Fresh survey
+     * (A51's crop audit, re-derived from the pack): vanilla five, DMZ's
+     * eleven StatCropBlock harvests, FarmersDelight four, hemp from IE
+     * AND nirvana, both CocktailsDelight grapes, Dungeons Delight's
+     * rotbulb = 25 crops.
+     */
+    public static final List<String> PACK_CROPS = List.of(
+            "minecraft:wheat", "minecraft:carrot", "minecraft:potato",
+            "minecraft:beetroot", "minecraft:torchflower",
+            "dragonminez:zenkai_lotus", "dragonminez:aura_lily",
+            "dragonminez:hermit_fern", "dragonminez:kaioshin_fruit",
+            "dragonminez:katchin_sprout", "dragonminez:meteor_flower",
+            "dragonminez:namek_moss", "dragonminez:oozaru_root",
+            "dragonminez:senzu_bean_blue", "dragonminez:senzu_bean_red",
+            "dragonminez:senzu_bean_yellow",
+            "farmersdelight:cabbage", "farmersdelight:onion",
+            "farmersdelight:tomato", "farmersdelight:rice",
+            "immersiveengineering:hemp", "nirvana:hemp",
+            "brewincompatdelight:red_grapes",
+            "brewincompatdelight:white_grapes",
+            "dungeonsdelight:rotbulb");
+
+    /**
+     * The pack-crop rows whose items resolve in this runtime (A54.3),
+     * for the Spirit Herbs tab's tail.
+     *
+     * @return every resolved pack crop's stamped rows
+     */
+    public static List<ItemStack> packCropRows() {
+        List<ItemStack> rows = new ArrayList<>();
+        for (String id : PACK_CROPS) {
+            ResourceLocation key = new ResourceLocation(id);
+            if (!ForgeRegistries.ITEMS.containsKey(key)) {
+                continue;
+            }
+            Item item = ForgeRegistries.ITEMS.getValue(key);
+            if (item != null) {
+                rows.addAll(packCropRows(item));
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * Appends the pack-crop rows to the tab sink (A54.3): the Spirit
+     * Herbs tab's tail runs outside the namespace scan.
+     *
+     * @param output the tab sink
+     */
+    public static void appendPackCrops(CreativeModeTab.Output output) {
+        packCropRows().forEach(output::accept);
+    }
+
+    /** Herb-shaped rows for one pack crop: full stamps, minus the species key. */
+    private static List<ItemStack> packCropRows(Item item) {
+        List<ItemStack> rows = new ArrayList<>();
+        int realms = realmCount(Track.ENERGY);
+        for (int realm = 1; realm <= realms; realm++) {
+            for (int grade = GRADE_MIN; grade <= GRADE_MAX; grade++) {
+                rows.add(materialRow(item, realm, grade, TOP_BLOODLINE_CLASS, null));
+            }
         }
         return rows;
     }
@@ -215,7 +315,7 @@ public final class TabMatrix {
         }
         int realms = realmCount(track);
         for (int realm = 1; realm <= realms; realm++) {
-            for (int grade : KEPT_GRADES) {
+            for (int grade = GRADE_MIN; grade <= GRADE_MAX; grade++) {
                 ItemStack stack = new ItemStack(item);
                 CompoundTag tag = stack.getOrCreateTag();
                 tag.putInt(PouchTags.SPIRIT_RANK, grade);
@@ -231,7 +331,7 @@ public final class TabMatrix {
         List<ItemStack> rows = new ArrayList<>();
         int realms = realmCount(Track.ENERGY);
         for (int realm = 1; realm <= realms; realm++) {
-            for (int grade : KEPT_GRADES) {
+            for (int grade = GRADE_MIN; grade <= GRADE_MAX; grade++) {
                 if (species == null) {
                     // The beast core carries the bloodline axis: five class
                     // variants per realm x grade, for the model predicate.
@@ -266,7 +366,7 @@ public final class TabMatrix {
         List<ItemStack> rows = new ArrayList<>();
         int realms = realmCount(Track.SPIRITUAL);
         for (int realm = 1; realm <= realms; realm++) {
-            for (int grade : KEPT_GRADES) {
+            for (int grade = GRADE_MIN; grade <= GRADE_MAX; grade++) {
                 rows.add(pouchRow(item, realm, grade, PouchTags.INFUSION_KI));
                 rows.add(pouchRow(item, realm, grade, PouchTags.INFUSION_DEMONIC));
             }

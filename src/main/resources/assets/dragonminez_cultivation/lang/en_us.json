@@ -98,9 +98,11 @@
   "item.dragonminez_cultivation.pouch_materials": "Materials Pouch",
   "item.dragonminez_cultivation.pouch_gem": "Gem Pouch",
   "item.dragonminez_cultivation.spatial_backpack": "Spatial Storage Backpack",
-  "itemGroup.dragonminez_cultivation.cultivation": "Cultivation",
-  "itemGroup.dragonminez_cultivation.materials": "Materials",
+  "itemGroup.dragonminez_cultivation.beast_cores": "Beast Cores",
+  "itemGroup.dragonminez_cultivation.spirit_herbs": "Spirit Herbs",
   "itemGroup.dragonminez_cultivation.pills": "Pills",
+  "itemGroup.dragonminez_cultivation.oils": "Oils",
+  "itemGroup.dragonminez_cultivation.pouches": "Pouches",
 
   "item.dragonminez_cultivation.beast_core": "Beast Core",
   "item.dragonminez_cultivation.spirit_zenkai_lotus": "Zenkai Lotus",
