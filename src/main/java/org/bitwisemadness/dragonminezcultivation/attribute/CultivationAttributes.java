@@ -77,6 +77,17 @@ public final class CultivationAttributes {
             register("spirit_realm", 0.0D, 0.0D, 12.0D);
 
     /**
+     * Spirit-beast cultivation grade (canon A52.1): 0 = not a promoted
+     * beast, 1-9 = the grade the aura's brightness ramp reads. The
+     * twin of {@link #SPIRIT_REALM} on the same sync channel - A52's
+     * ring was realm-hued and BP-scaled only, and the ruling wants the
+     * literal "aura brightens with grade" ramp, which needs the grade
+     * to reach the tracking client.
+     */
+    public static final RegistryObject<Attribute> SPIRIT_GRADE =
+            register("spirit_grade", 0.0D, 0.0D, 9.0D);
+
+    /**
      * The divisor's span: 1.0 is neutral, 10.0 is the ceiling, so the
      * stat scale walks this many units from 0 points to the anchor.
      */
@@ -179,6 +190,9 @@ public final class CultivationAttributes {
         for (EntityType<? extends LivingEntity> type : event.getTypes()) {
             if (type != EntityType.PLAYER) {
                 event.add(type, SPIRIT_REALM.get());
+                // A52.1: the grade rides the same non-player slot, so
+                // the brightness ramp reads the same flush.
+                event.add(type, SPIRIT_GRADE.get());
             }
         }
     }

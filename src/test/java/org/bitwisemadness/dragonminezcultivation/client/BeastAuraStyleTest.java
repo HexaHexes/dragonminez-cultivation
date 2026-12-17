@@ -1,14 +1,17 @@
 package org.bitwisemadness.dragonminezcultivation.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.bitwisemadness.dragonminezcultivation.client.color.RealmTints;
 import org.junit.jupiter.api.Test;
 
 /**
  * Canon A52's inner-aura numbers: the ring radius reproduces DMZ's
  * own aura-scale formula at the shares that keep it inside the
  * innermost drawn layer, and the colour is the beast's realm on the
- * energy ladder (clamped like RealmTints clamps it).
+ * energy ladder (clamped like RealmTints clamps it), brightened by
+ * its grade (A52.1).
  */
 class BeastAuraStyleTest {
 
@@ -61,5 +64,35 @@ class BeastAuraStyleTest {
         // Realm 0 clamps to the first colour, overflow to the twelfth.
         assertEquals(0x3E6FA3, BeastAuraStyle.ringColor(0));
         assertEquals(0x73E7FA, BeastAuraStyle.ringColor(99));
+    }
+
+    @Test
+    void ringColorBrightensWithGrade() {
+        int plain = BeastAuraStyle.ringColor(4);
+        // Grade 9 is full brightness: exactly the plain realm colour.
+        assertEquals(plain, BeastAuraStyle.ringColor(4, 9));
+        // Grade 1 is A35's 75% floor; an unstamped grade stays plain.
+        assertEquals(RealmTints.applyGradeIntensity(plain, 1),
+                BeastAuraStyle.ringColor(4, 1));
+        assertEquals(plain, BeastAuraStyle.ringColor(4, 0));
+        assertEquals(plain, BeastAuraStyle.ringColor(4, -3));
+
+        // The ramp climbs with the grade and never overshoots full.
+        int previous = -1;
+        for (int grade = 1; grade <= 9; grade++) {
+            int colour = BeastAuraStyle.ringColor(4, grade);
+            int brightness = (colour >> 16 & 0xFF) + (colour >> 8 & 0xFF)
+                    + (colour & 0xFF);
+            assertTrue(brightness >= previous,
+                    "grade " + grade + " must not dim the ring");
+            previous = brightness;
+        }
+        int dim = (BeastAuraStyle.ringColor(4, 1) >> 16 & 0xFF)
+                + (BeastAuraStyle.ringColor(4, 1) >> 8 & 0xFF)
+                + (BeastAuraStyle.ringColor(4, 1) & 0xFF);
+        int bright = (plain >> 16 & 0xFF) + (plain >> 8 & 0xFF)
+                + (plain & 0xFF);
+        assertTrue(dim < bright, "grade 1 must read visibly dimmer"
+                + " than grade 9");
     }
 }

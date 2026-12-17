@@ -8,9 +8,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -25,14 +27,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * system Super Saiyan God's god ki outline runs on - so the look is
  * theirs by construction.
  *
- * <p>Colour follows the meditation stage (five config-tunable pairs,
- * the top pair SSG's own gold/red) and the intensity ramps from a
- * barely-there rim at Calm to SSG's outline numbers
- * (thickness 2.5, fire 1.0, glow 0.6, gradient) at Transcendent -
- * the level-to-intensity mapping retunes from {@code [aura]} config.
- * The stage arrives on the synced capability (the popup's head line
- * records it server-side); the outline therefore covers the local
- * player's own sit, fading when {@code stop} clears the stage.</p>
+ * <p>Colour (canon A32) is the sitter's REALM colour - the energy
+ * path's six-bucket palette, since this is the ki outline (A34's
+ * per-path split) - and it breathes smoothly between that pole and
+ * the meditation stage's own pair (five config-tunable pairs, the top
+ * pair SSG's own gold/red); the intensity ramps from a barely-there
+ * rim at Calm to SSG's outline numbers (thickness 2.5, fire 1.0, glow
+ * 0.6, gradient) at Transcendent - the level-to-intensity mapping
+ * retunes from {@code [aura]} config, and the fade eases in over
+ * {@code auraFadeSeconds} instead of popping. The stage arrives on
+ * the synced capability (the popup's head line records it
+ * server-side); the outline therefore covers the local player's own
+ * sit, fading when {@code stop} clears the stage.</p>
  *
  * <p>DMZ's state holders ({@code ShaderUniformState},
  * {@code TrackedShaderState}) are package-private, so the state is
@@ -42,6 +48,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets = "com.dragonminez.client.render.shader.TransformationPostShaderManager",
         remap = false)
 public final class MeditationOutlineMixin {
+
+    /**
+     * The energy path's realm colours (canon A32/A34): the A26
+     * six-bucket ladder, two realms per colour over the 12-realm
+     * ladder - the outline is the ki outline, so it wears the middle
+     * dantian's family. FLAG (dedupe): M1's shared per-path
+     * {@code RealmTints.getRealmColor(path, realm)} owns this palette
+     * when it lands; the PHYSICAL and SPIRITUAL families arrive there.
+     */
+    private static final int[] REALM_COLORS = {
+        0x9E9E9E, // Realm 0 - Mortal / Crude
+        0x78C257, // Realm 1 - Low Spirit
+        0x4FA3D1, // Realm 2 - Mid Spirit
+        0x9B6BCE, // Realm 3 - High Spirit
+        0xE0A938, // Realm 4 - Earth / Core
+        0xF26D4B  // Realm 5 - Heaven / Immortal
+    };
 
     @Shadow
     @Final
@@ -105,7 +128,12 @@ public final class MeditationOutlineMixin {
             if (cultivation$lastStage == -2) {
                 cultivation$lastStage = stage;
                 cultivation$lastOnStage = Math.max(stage, 0);
-                cultivation$fadeStartMs = now;
+                // Prime the clock: a client that joins a world without
+                // ever sitting must start already faded out, or the
+                // fade-out branch shows a rim for one fade window.
+                cultivation$fadeStartMs = stage >= 0 ? now
+                        : now - (long) (CultivationConfig
+                                .auraFadeSeconds() * 1000.0D) - 1L;
             }
             boolean wasOn = cultivation$lastStage >= 0;
             boolean isOn = stage >= 0;
@@ -128,12 +156,16 @@ public final class MeditationOutlineMixin {
             float fade;
             if (fadeMs <= 0.0F) {
                 fade = isOn ? 1.0F : 0.0F;
-            } else if (isOn) {
-                fade = Math.min(1.0F, elapsed / fadeMs);
             } else {
-                fade = 1.0F - Math.min(1.0F, elapsed / fadeMs);
+                float progress = cultivation$eased(elapsed / fadeMs);
+                fade = isOn ? progress : 1.0F - progress;
             }
             if (!isOn && fade <= 0.0F) {
+                // A74.1: the fade is over - drop this mixin's own mask
+                // and uniform, so no stale outline state outlives the
+                // sit (the base pass re-fills both next tick).
+                TRACKED_PLAYERS.remove(mc.player.getUUID());
+                ACTIVE_MASK_PLAYERS.remove(mc.player.getUUID());
                 return;
             }
             int renderStage = isOn ? stage : cultivation$lastOnStage;
@@ -144,8 +176,14 @@ public final class MeditationOutlineMixin {
                     (float) CultivationConfig.auraMaxThickness() * k;
             float fire = (float) CultivationConfig.auraMaxFire() * k;
             float glow = (float) CultivationConfig.auraMaxGlow() * k;
-            int primary = CultivationConfig.auraStagePrimary(renderStage);
-            int secondary = CultivationConfig.auraStageSecondary(renderStage);
+            // A32: the outline wears the sitter's realm colour and
+            // breathes between it and the stage's own colour pair.
+            int realm = cultivation$realmColor(data.tier(Track.ENERGY));
+            float breath = cultivation$breath(now);
+            int primary = cultivation$mix(realm,
+                    CultivationConfig.auraStagePrimary(renderStage), breath);
+            int secondary = cultivation$mix(realm,
+                    CultivationConfig.auraStageSecondary(renderStage), breath);
             Object uniforms = cultivation$uniforms(
                     (primary >> 16 & 0xFF) / 255.0F,
                     (primary >> 8 & 0xFF) / 255.0F,
@@ -177,6 +215,69 @@ public final class MeditationOutlineMixin {
                         "Meditation outline skipped: {}", throwable.toString());
             }
         }
+    }
+
+    /**
+     * The energy path's realm colour for one tier: the six-bucket
+     * ladder (A26), two realms of the 12-realm ladder per colour, on
+     * the zero-based tier index the capability carries.
+     *
+     * @param tier the sitter's zero-based energy tier (realm index)
+     * @return that tier's realm colour
+     */
+    private static int cultivation$realmColor(int tier) {
+        int index = tier * REALM_COLORS.length / 12;
+        return REALM_COLORS[Mth.clamp(index, 0, REALM_COLORS.length - 1)];
+    }
+
+    /**
+     * The colour breath (canon A32): a smooth cosine cycle between the
+     * realm pole and the stage pole, restarting at the realm colour
+     * whenever a sit begins or ends - a slow pulse, never a blink.
+     *
+     * @param now epoch millis
+     * @return 0 at the realm colour, 1 at the stage colour, midway
+     *         between
+     */
+    private static float cultivation$breath(long now) {
+        double periodMs = CultivationConfig.auraOscillateSeconds() * 1000.0D;
+        if (periodMs <= 0.0D) {
+            return 0.0F;
+        }
+        double sinceStart = Math.max(0.0D,
+                (double) (now - cultivation$fadeStartMs));
+        double phase = (sinceStart % periodMs) / periodMs;
+        return (float) (0.5D - 0.5D * Math.cos(phase * 2.0D * Math.PI));
+    }
+
+    /**
+     * Blends the realm colour towards the stage colour.
+     *
+     * @param from the realm colour (the breath's pole)
+     * @param to the stage colour (the other pole)
+     * @param t 0..1 blend factor
+     * @return the blended colour
+     */
+    private static int cultivation$mix(int from, int to, float t) {
+        float blend = Math.max(0.0F, Math.min(1.0F, t));
+        int r = (int) Mth.lerp(blend, (from >> 16) & 0xFF,
+                (to >> 16) & 0xFF);
+        int g = (int) Mth.lerp(blend, (from >> 8) & 0xFF,
+                (to >> 8) & 0xFF);
+        int b = (int) Mth.lerp(blend, from & 0xFF, to & 0xFF);
+        return (r << 16) | (g << 8) | b;
+    }
+
+    /**
+     * Smoothstep easing for the fade: slow at both ends, so the rim
+     * creeps in and bleeds off instead of moving at a constant rate.
+     *
+     * @param x 0..1 linear progress
+     * @return the eased 0..1 progress
+     */
+    private static float cultivation$eased(float x) {
+        float t = Math.max(0.0F, Math.min(1.0F, x));
+        return t * t * (3.0F - 2.0F * t);
     }
 
     /**

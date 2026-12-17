@@ -209,7 +209,8 @@ public final class SpiritBeastGrowth {
     /**
      * The grade-up stamp: the roll re-derives at the new grade (stage,
      * energy amount and density follow it), the syncable realm attribute
-     * takes the stage for the client aura, and growth leaves a cue.
+     * takes the stage for the client aura and the grade attribute takes
+     * the new grade for its brightness (A52.1), and growth leaves a cue.
      *
      * @param mob the promoted beast
      * @param data its growth data, already carrying the new grade
@@ -228,6 +229,11 @@ public final class SpiritBeastGrowth {
                 CultivationAttributes.SPIRIT_REALM.get());
         if (realm != null) {
             realm.setBaseValue(roll.realmStage());
+        }
+        AttributeInstance gradeAttribute = mob.getAttribute(
+                CultivationAttributes.SPIRIT_GRADE.get());
+        if (gradeAttribute != null) {
+            gradeAttribute.setBaseValue(grade);
         }
         cue(mob);
     }

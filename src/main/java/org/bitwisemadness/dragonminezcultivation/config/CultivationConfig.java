@@ -62,6 +62,7 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue SKILL_XP_PER_USE;
     private static final ForgeConfigSpec.DoubleValue MEDITATION_BASE_YIELD;
     private static final ForgeConfigSpec.DoubleValue MEDITATION_TOP_FACTOR;
+    private static final ForgeConfigSpec.BooleanValue MEDITATION_NO_TIME_LIMITS;
     private static final ForgeConfigSpec.BooleanValue FENGSHUI_ENABLED;
     private static final ForgeConfigSpec.IntValue FENGSHUI_RADIUS;
     private static final ForgeConfigSpec.IntValue
@@ -120,6 +121,7 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue AURA_MAX_FIRE;
     private static final ForgeConfigSpec.DoubleValue AURA_MAX_GLOW;
     private static final ForgeConfigSpec.DoubleValue AURA_FADE_SECONDS;
+    private static final ForgeConfigSpec.DoubleValue AURA_OSCILLATE_SECONDS;
     private static final ForgeConfigSpec.ConfigValue<String>
             SPIRIT_VARIANTS_DEFAULT_SPECIES;
     private static final ForgeConfigSpec.IntValue HERB_HIGH_GRADE_THRESHOLD;
@@ -326,6 +328,16 @@ public final class CultivationConfig {
                         "factor climbs linearly from 1.0 at Calm (Sparking's",
                         "factor() shape, our number).")
                 .defineInRange("topFactor", 2.0D, 1.0D, 100.0D);
+        MEDITATION_NO_TIME_LIMITS = builder
+                .comment("A74.3 (owner ruling): true drops every meditation",
+                        "time limit - the session budget and the daily budget",
+                        "both read as unlimited, so a sit never stops paying",
+                        "and never ends on a clock - and it strips every",
+                        "player-facing time-left sentence (the end-of-sit",
+                        "summary's Today/session segment, the limit lines and",
+                        "the status line). false keeps Sparking's stock",
+                        "budgets and stock wording.")
+                .define("noTimeLimits", false);
         builder.pop();
 
         builder.comment("Meditation site factor (cultivation#1 M2): the sit's",
@@ -577,7 +589,8 @@ public final class CultivationConfig {
         builder.pop();
 
         builder.comment("Meditation aura (owner ruling): the ki outline around",
-                "the sit - its colour follows the meditation stage, its",
+                "the sit - its colour is the sitter's realm colour,",
+                "breathing towards the meditation stage's own pair, and its",
                 "intensity ramps from a barely-there rim at Calm to Super",
                 "Saiyan God's god-ki outline at Transcendent (the max values",
                 "default to SSG's own outlineShader numbers).").push("aura");
@@ -611,8 +624,15 @@ public final class CultivationConfig {
                 .defineInRange("maxGlow", 0.6D, 0.0D, 1.0D);
         AURA_FADE_SECONDS = builder
                 .comment("Seconds the outline takes to fade in when a sit",
-                        "begins and to fade out when it ends.")
-                .defineInRange("fadeSeconds", 3.0D, 0.0D, 60.0D);
+                        "begins and to fade out when it ends (the fade eases",
+                        "in, so the rim creeps up rather than popping).")
+                .defineInRange("fadeSeconds", 5.0D, 0.0D, 60.0D);
+        AURA_OSCILLATE_SECONDS = builder
+                .comment("Seconds one full colour breath takes: the outline",
+                        "oscillates smoothly between the sitter's realm",
+                        "colour and the meditation stage's colour (0 pins",
+                        "the realm colour).")
+                .defineInRange("oscillateSeconds", 4.0D, 0.1D, 60.0D);
         builder.pop();
 
         builder.comment("Spirit variants (issue #2): what the beast spawn",
@@ -1141,6 +1161,21 @@ public final class CultivationConfig {
             return 2.0D;
         }
         return MEDITATION_TOP_FACTOR.get();
+    }
+
+    /**
+     * Canon A74.3: the no-time-limits knob - on, the session and daily
+     * budgets read as unlimited and every time-left sentence is dropped
+     * from the player-facing text; off, Sparking's stock budgets and
+     * stock wording stand.
+     *
+     * <p>FLAG (owner): ships {@code false} (stock behaviour), flip it
+     * to {@code true} for the pack's default.</p>
+     *
+     * @return whether meditation runs without time limits
+     */
+    public static boolean meditationNoTimeLimits() {
+        return SPEC.isLoaded() && MEDITATION_NO_TIME_LIMITS.get();
     }
 
     /**
@@ -1955,7 +1990,7 @@ public final class CultivationConfig {
      */
     public static double auraFadeSeconds() {
         if (!SPEC.isLoaded()) {
-            return 3.0D;
+            return 5.0D;
         }
         return AURA_FADE_SECONDS.get();
     }
@@ -2103,6 +2138,16 @@ public final class CultivationConfig {
      */
     public static int maxGemCapacity() {
         return maxCapacity(PouchCategory.GEM);
+    }
+
+    /**
+     * @return the seconds of one realm-colour to stage-colour breath
+     */
+    public static double auraOscillateSeconds() {
+        if (!SPEC.isLoaded()) {
+            return 4.0D;
+        }
+        return AURA_OSCILLATE_SECONDS.get();
     }
 }
 //?}
