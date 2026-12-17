@@ -17,6 +17,7 @@ import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.datagen.AlchemyProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.FengShuiProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.ProgressionProvider;
+import org.bitwisemadness.dragonminezcultivation.datagen.RecipeRemovalProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RealmLadderProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.TrickleProvider;
 import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiReload;
@@ -95,6 +96,8 @@ public final class DragonMineZCultivation {
                 .addListener(TrickleProvider::onGatherData);
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(FengShuiProvider::onGatherData);
+        FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(RecipeRemovalProvider::onGatherData);
         MinecraftForge.EVENT_BUS.addGenericListener(
                 Entity.class, CultivationData::onAttachCapabilities);
         MinecraftForge.EVENT_BUS.addListener(CultivationData::onPlayerClone);

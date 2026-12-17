@@ -49,13 +49,14 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.BundleItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
@@ -2903,6 +2904,44 @@ public final class SmokeGameTests {
                 || clientCopy.isDirty()) {
             throw new IllegalStateException("the setter state must round-trip through"
                     + " the sync packet");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * M3a recipe removals (canon A4.3 + A3.2, A42/A42.1): the senzu bag
+     * and bean recipe ids are absent from the loaded RecipeManager
+     * because our {@code forge:false} override shadows DMZ's file -
+     * while DMZ's data is demonstrably present, proven by the kept seed
+     * recipes and the bean-consuming hermit_fern recipe still loading
+     * (selective removal, not a missing namespace).
+     */
+    @GameTest(template = "empty")
+    public static void senzu_recipes_removed(GameTestHelper helper) {
+        RecipeManager manager = helper.getLevel().getServer().getRecipeManager();
+        String[] removed = {
+            "senzu_bean_bag",
+            "senzu_bean_from_colors"
+        };
+        for (String id : removed) {
+            if (manager.byKey(new ResourceLocation("dragonminez", id)).isPresent()) {
+                throw new IllegalStateException("stock senzu recipe must be removed: " + id);
+            }
+        }
+        // Canon A42.1: the seed recipes stay loaded.
+        String[] kept = {
+            "senzu_bean_seeds_blue",
+            "senzu_bean_seeds_red",
+            "senzu_bean_seeds_yellow"
+        };
+        for (String id : kept) {
+            if (manager.byKey(new ResourceLocation("dragonminez", id)).isEmpty()) {
+                throw new IllegalStateException("senzu seed recipe must stay loaded: " + id);
+            }
+        }
+        if (manager.byKey(new ResourceLocation("dragonminez", "hermit_fern")).isEmpty()) {
+            throw new IllegalStateException("DMZ's bean-consuming recipes must stay loaded"
+                    + " (hermit_fern absent - is DMZ's datapack present at all?)");
         }
         helper.succeed();
     }
