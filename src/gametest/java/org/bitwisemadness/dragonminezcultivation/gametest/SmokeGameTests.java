@@ -2666,7 +2666,7 @@ public final class SmokeGameTests {
         int grades = TabMatrix.KEPT_GRADES.size();
 
         // A41/A53: the ONE pill item expands across all three paths -
-        // rows stamp pill_path (tint/name) and pill_type (texture).
+        // rows stamp pill_path (texture/tint/name) and pill_type data.
         List<ItemStack> pills = TabMatrix.pills();
         int expectedPills = (physical + energy + spiritual) * grades;
         // oil_ki -> energy, oil_demonic -> physical (A37.1).
@@ -2700,9 +2700,9 @@ public final class SmokeGameTests {
             throw new IllegalStateException("pill rows must stamp a kept grade, purity 1.0"
                     + " and the realm tier, got " + pillTag);
         }
-        // A41/A53: every row of the single pill item carries BOTH axis
-        // keys - pill_path feeds tint/name/effects, pill_type feeds the
-        // type model predicate (texture selection).
+        // A41/A53: every row of the single pill item carries BOTH keys -
+        // pill_path feeds predicate/tint/name/effects, pill_type is the
+        // semantic family data (A53.1, outside the model chain).
         for (ItemStack row : pills) {
             CompoundTag tag = row.getTag();
             if (tag == null || tag.getString(PillItem.TAG_PILL_PATH).isEmpty()
@@ -3837,9 +3837,9 @@ public final class SmokeGameTests {
             throw new IllegalStateException("pill names must compose from"
                     + " pill_path");
         }
-        // A53: the type axis feeds only the texture predicate - its
-        // ordinal resolves the four families (0-3) and defaults to
-        // meditation when unstamped; the path axis never answers it.
+        // A53/A53.1: the type axis is semantic family data, outside
+        // the model chain - its ordinal resolves the four families
+        // (0-3), defaults to meditation unstamped; path feeds texture.
         if (PillItem.typeOf(new ItemStack(Items.PILL.get())) != null
                 || PillItem.typeOrdinal(new ItemStack(Items.PILL.get())) != 0
                 || PillItem.typeOrdinal(
@@ -4269,8 +4269,8 @@ public final class SmokeGameTests {
     }
 
     /**
-     * One pill stamped with its family type (canon A53): the texture
-     * axis, independent of the path.
+     * One pill stamped with its family type (canons A53/A53.1): the
+     * semantic family data, independent of the path.
      *
      * @param type the {@code pill_type} value
      * @return a stamped pill stack

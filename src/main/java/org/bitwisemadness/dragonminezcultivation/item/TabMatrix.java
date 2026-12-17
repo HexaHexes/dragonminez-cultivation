@@ -102,9 +102,9 @@ public final class TabMatrix {
      * Every pill's rows, fresh (canons A11 + A41 + A53): the ONE pill
      * item expands across all three path ladders - realm x the unified
      * band's kept grades - each stamped with rank, realm, purity 1.0
-     * and BOTH axis keys: {@code pill_path} (color ladder, tint/name/
-     * effects) and {@code pill_type} = meditation (texture selection
-     * through the model predicate).
+     * and BOTH axis keys: {@code pill_path} (texture, tint, name,
+     * effects) and {@code pill_type} = meditation (semantic family
+     * data, A53.1 - outside the model chain).
      *
      * @return the pill matrix
      */

@@ -66,12 +66,13 @@ public final class Items {
                     DragonMineZCultivation.MOD_ID);
 
     /**
-     * The pill item (canons A41 + A53): ONE registry item on two
-     * independent axes - {@code pill_path} (body/ki/spirit) drives the
-     * tint, the effects, the display name and the consume, while
-     * {@code pill_type} (meditation/nourishment/senzu/temporary_buff)
-     * drives the {@code type} model predicate that picks the texture;
-     * blank row kept (A24), tint getPillTint.
+     * The pill item (canons A41 + A53.1): ONE registry item on two
+     * axes - {@code pill_path} (body/ki/spirit) drives the texture
+     * ({@code path} model predicate over the three original art
+     * sets), the tint, the effects, the display name and the consume,
+     * while {@code pill_type} (meditation/nourishment/senzu/
+     * temporary_buff) is semantic family data outside the model
+     * chain; blank row kept (A24), tint getPillTint.
      */
     public static final RegistryObject<Item> PILL =
             ITEMS.register("pill", () -> new PillItem());

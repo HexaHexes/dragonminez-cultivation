@@ -37,10 +37,12 @@ import org.bitwisemadness.dragonminezcultivation.registry.Effects;
  *
  * <p>The display name follows canon A25's core pattern: a stamped pill
  * prefixes its path ("Body Meditation Pill"), an unstamped stack keeps
- * the plain "Meditation Pill". The two axes split per canon A53: the
- * {@code pill_path} stamp drives the color ladder (tint, effects,
- * names) while the {@code pill_type} stamp drives texture selection
- * through {@code PillModelProperties}'s {@code type} predicate.</p>
+ * the plain "Meditation Pill". Canons A53/A53.1 split the axes: the
+ * {@code pill_path} stamp drives the texture (the model predicate),
+ * the color ladder (tint), the effects and the names, while the
+ * {@code pill_type} stamp is semantic family data (meditation /
+ * nourishment / senzu / temporary_buff) kept out of the model chain -
+ * the three families share the path-keyed art.</p>
  *
  * <p>With {@code pills.enabled = false} the use passes through untouched
  * and the pill is never consumed. The feedback is stock: an eating
@@ -58,10 +60,11 @@ public final class PillItem extends Item {
     public static final String PATH_SPIRIT = "spirit";
 
     /**
-     * The type stamp (canon A53): the pill FAMILY, which picks the
-     * texture while the path keeps picking the color ladder. Values
-     * flagged for the owner ({@code temporary_buff} spelled in full;
-     * the canon draft reads {@code temp_buff}).
+     * The type stamp (canon A53 + A53.1): the pill FAMILY as
+     * semantic data for names/effects - deliberately OUT of the
+     * model chain, since the families share the path-keyed art.
+     * Values flagged for the owner ({@code temporary_buff} spelled
+     * in full; the canon draft reads {@code temp_buff}).
      */
     public static final String TAG_PILL_TYPE = "pill_type";
     /** Meditation family stamp value - shares ONE art, tinted by path. */
@@ -97,9 +100,23 @@ public final class PillItem extends Item {
     }
 
     /**
+     * The model-predicate value for a pill stack (canons A41 + A53.1):
+     * 0 = body, 1 = ki, 2 = spirit, defaulting to 0 (body art) exactly
+     * like the beast core's missing-stamp default (A14) - the three
+     * pill families share this path-keyed art.
+     *
+     * @param stack the pill stack (may be null)
+     * @return the ordinal of the stamped path, 0 when unstamped
+     */
+    public static int pathOrdinal(ItemStack stack) {
+        Track path = pathOf(stack);
+        return path == null ? 0 : path.ordinal();
+    }
+
+    /**
      * The stamped pill family (canon A53): read from the stack's
-     * {@code pill_type} NBT. The path never answers this - type and
-     * path are the ruling's two independent axes.
+     * {@code pill_type} NBT. Semantic data only (A53.1) - the path,
+     * not the type, feeds the model predicate.
      *
      * @param stack the pill stack (may be null)
      * @return the stamped type, or null when missing/unknown (an
@@ -116,10 +133,10 @@ public final class PillItem extends Item {
     }
 
     /**
-     * The model-predicate value for a pill stack (canon A53): the
-     * {@code type} family ordinal - 0 = meditation, 1 = nourishment,
-     * 2 = senzu, 3 = temporary_buff - defaulting to 0 (meditation
-     * art) exactly like the beast core's missing-stamp default (A14).
+     * The family ordinal for a pill stack (canon A53): 0 =
+     * meditation, 1 = nourishment, 2 = senzu, 3 = temporary_buff,
+     * defaulting to 0 when unstamped. Kept as NBT data (A53.1) -
+     * out of the model chain; available for names/effects and tests.
      *
      * @param stack the pill stack (may be null)
      * @return the ordinal of the stamped type, 0 when unstamped
