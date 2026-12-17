@@ -37,6 +37,9 @@ import com.dragonminez.common.stats.character.BonusStats;
 import com.dragonminez.common.stats.character.BonusStats.StatBonus;
 import com.dragonminez.common.config.ConfigManager;
 import com.dragonminez.common.config.FormConfig;
+import com.dragonminez.common.config.TpSource;
+import com.dragonminez.common.init.MainEffects;
+import com.dragonminez.common.quest.rewards.AttributePointsReward;
 import com.dragonminez.common.stats.character.Resources;
 import org.bitwisemadness.dragonminezcultivation.attribute.PurityPurchase;
 import com.google.gson.JsonArray;
@@ -926,6 +929,145 @@ public final class SmokeGameTests {
     }
 
     /**
+     * Canon A40/A40.1: the character screen's line is the multiplier's
+     * one definition, and A40.1 moves what it shows off TP and onto the
+     * cultivation sit and the attribute-point grant. DMZ's own TP_GAIN
+     * effect is the lever (jar-verified: amplifier 3 doubles the figure
+     * through {@code getBonusFromAmplifier}), so this grades the reflow
+     * against the live figure instead of a hard-coded constant: TP
+     * answers raw while the figure is non-neutral, the quest grant
+     * lands scaled, and two otherwise identical sits pay in exactly the
+     * figure's ratio.
+     */
+    @GameTest(template = "empty")
+    public static void tp_multiplier_reflows(GameTestHelper helper) {
+        helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
+        ServerPlayer player = new FakePlayer(helper.getLevel(),
+                new GameProfile(UUID.randomUUID(), "multiplier-reflow-test"));
+        BlockPos feet = helper.absolutePos(new BlockPos(0, 1, 0));
+        player.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+        player.move(MoverType.SELF, new Vec3(0.0D, -0.5D, 0.0D));
+
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("StatsData missing"));
+        CommandDispatcher<CommandSourceStack> dispatcher =
+                helper.getLevel().getServer().getCommands().getDispatcher();
+
+        // Ley's pool is debited by every landed payout, so it would make
+        // the two sits differ for a reason A40.1 has nothing to do with;
+        // the feng-shui term needs no such care (it reads the spot).
+        ForgeConfigSpec.BooleanValue leyEnabled = CultivationConfig.SPEC.isLoaded()
+                ? cultivationLeyEnabled() : null;
+        boolean wasLey = leyEnabled != null && leyEnabled.get();
+        if (leyEnabled != null) {
+            leyEnabled.set(false);
+        }
+        try {
+            double figureBefore = stats.getTpSourceMultiplier(TpSource.KILL);
+            if (!(figureBefore > 0.0D)) {
+                throw new IllegalStateException("the figure must start positive ("
+                        + figureBefore + ")");
+            }
+            double first = sitOnce(helper, dispatcher, player);
+
+            // The lever: DMZ's own TP_GAIN effect, amplifier 3 = x2.
+            player.addEffect(new MobEffectInstance(MainEffects.TP_GAIN.get(),
+                    20 * 60 * 20, 3));
+            double figureAfter = stats.getTpSourceMultiplier(TpSource.KILL);
+            if (!(figureAfter > figureBefore)) {
+                throw new IllegalStateException("the TP_GAIN lever must move the"
+                        + " figure: " + figureBefore + " -> " + figureAfter);
+            }
+
+            // TP is raw: both funnels ignore a figure they used to fold in.
+            int storyTp = stats.calculateTPGain(100, TpSource.KILL);
+            if (storyTp != 100) {
+                throw new IllegalStateException("TP gain must stay"
+                        + " unmultiplied (100 became " + storyTp + ")");
+            }
+            int eventTp = stats.applyTpBoosts(TpSource.KILL, 100);
+            if (eventTp != 100) {
+                throw new IllegalStateException("event TP boosts must stay"
+                        + " unmultiplied (100 became " + eventTp + ")");
+            }
+
+            // The quest grant takes the figure: 10 points land scaled.
+            int pendingBefore = stats.getResources().getPendingAttributePoints();
+            new AttributePointsReward(10).giveReward(player);
+            int granted = stats.getResources().getPendingAttributePoints()
+                    - pendingBefore;
+            int raw = (int) Math.round(10 * figureBefore);
+            int scaled = (int) Math.round(10 * figureAfter);
+            if (granted != scaled) {
+                throw new IllegalStateException("attribute points must take the"
+                        + " figure: expected +" + scaled + ", got +" + granted);
+            }
+            if (scaled <= raw) {
+                throw new IllegalStateException("the lever must scale the grant"
+                        + " past its raw " + raw + " (figure " + figureAfter + ")");
+            }
+
+            // The sit scales by exactly that ratio, twice over.
+            double second = sitOnce(helper, dispatcher, player);
+            double expected = first * (figureAfter / figureBefore);
+            if (Math.abs(second - expected)
+                    > 1.0E-9D * Math.max(1.0D, expected)) {
+                throw new IllegalStateException("the sit yield must scale with"
+                        + " the figure: expected " + expected + ", got " + second);
+            }
+        } finally {
+            if (leyEnabled != null) {
+                leyEnabled.set(wasLey);
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * One full Sparking cycle (105 END phases) behind the payout
+     * redirect: the budget keys start the session exactly where a first
+     * sit starts, the loop is driven by hand because the mock player is
+     * never world-ticked, and the sit is stopped again so nothing
+     * outlives the call.
+     *
+     * @param helper the running test
+     * @param dispatcher the server's command dispatcher
+     * @param player the sitting player
+     * @return the yield that sit recorded
+     */
+    private static double sitOnce(GameTestHelper helper,
+                                  CommandDispatcher<CommandSourceStack> dispatcher,
+                                  ServerPlayer player) {
+        long now = helper.getLevel().getGameTime();
+        CompoundTag root = player.getPersistentData().getCompound(MeditationRules.ROOT);
+        root.putInt("heute", 0);
+        root.putInt("sitzung", 0);
+        root.putLong("zuletzt", now);
+        root.putLong("tag", Math.floorDiv(now, 24000L));
+        player.getPersistentData().put(MeditationRules.ROOT, root);
+
+        dispatchMeditate(dispatcher, player);
+        if (!Meditation.meditating(player.getUUID())) {
+            throw new IllegalStateException("the sit did not start (Sparking refused)");
+        }
+        TickEvent.PlayerTickEvent endPhase = new TickEvent.PlayerTickEvent(
+                TickEvent.Phase.END, player);
+        for (int i = 0; i < 105; i++) {
+            Meditation.tick(endPhase);
+        }
+        if (!Meditation.meditating(player.getUUID())) {
+            throw new IllegalStateException("the sit ended early (interruption fired)");
+        }
+        double paid = SitGain.of(player.getUUID());
+        dispatchMeditate(dispatcher, player);
+        if (paid <= 0.0D) {
+            throw new IllegalStateException("the sit must pay a yield (got " + paid + ")");
+        }
+        return paid;
+    }
+
+    /**
      * Session timeout (owner ruling: session time at 0 terminates): a
      * sit whose session budget is exhausted ends on the cycle that reads
      * it - the daily limit keeps announcing and continuing. The budget is
@@ -1255,6 +1397,24 @@ public final class SmokeGameTests {
         } catch (ReflectiveOperationException broken) {
             throw new IllegalStateException("the cultivation enable switch is not"
                     + " readable: " + broken);
+        }
+    }
+
+    /**
+     * Our config's ley master switch - the private {@code LEY_ENABLED}
+     * the site terms read, so the two-sit ratio test can hold the pool
+     * still while it compares.
+     *
+     * @return the live ley switch
+     */
+    private static ForgeConfigSpec.BooleanValue cultivationLeyEnabled() {
+        try {
+            Field field = CultivationConfig.class.getDeclaredField("LEY_ENABLED");
+            field.setAccessible(true);
+            return (ForgeConfigSpec.BooleanValue) field.get(null);
+        } catch (ReflectiveOperationException broken) {
+            throw new IllegalStateException("the ley switch is not readable: "
+                    + broken);
         }
     }
 
