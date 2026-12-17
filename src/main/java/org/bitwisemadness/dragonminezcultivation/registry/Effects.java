@@ -4,6 +4,8 @@ package org.bitwisemadness.dragonminezcultivation.registry;
 import java.util.function.Supplier;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -42,6 +44,10 @@ public final class Effects {
     /** Spirit Attunement (pill_spirit): the spiritual path quickens. */
     public static final RegistryObject<MobEffect> PILL_SPIRIT =
             EFFECTS.register("pill_spirit", pill(0x9B6BCE));
+
+    /** Herb Surge (issue #2): the low-grade spirit herb's temporary bite. */
+    public static final RegistryObject<MobEffect> HERB_SURGE =
+            EFFECTS.register("herb_surge", HerbMobEffect::new);
 
     private Effects() {
     }
@@ -87,6 +93,24 @@ public final class Effects {
     private static final class PillMobEffect extends MobEffect {
         private PillMobEffect(int color) {
             super(MobEffectCategory.BENEFICIAL, color);
+        }
+    }
+
+    /**
+     * The low-grade herb's combat/utility buff: attack damage and
+     * movement speed per amplifier level (amplifier carries grade and
+     * realm - the registry cannot vary modifiers per dose). The name
+     * strings must parse as UUIDs (vanilla builds the modifier from one).
+     */
+    private static final class HerbMobEffect extends MobEffect {
+        private HerbMobEffect() {
+            super(MobEffectCategory.BENEFICIAL, 0x7FD8A0);
+            this.addAttributeModifier(Attributes.ATTACK_DAMAGE,
+                    "3B0F1A2C-6D4E-4F58-9A17-2C8D5E6F7A81", 0.06D,
+                    AttributeModifier.Operation.MULTIPLY_TOTAL);
+            this.addAttributeModifier(Attributes.MOVEMENT_SPEED,
+                    "3B0F1A2C-6D4E-4F58-9A17-2C8D5E6F7A82", 0.03D,
+                    AttributeModifier.Operation.MULTIPLY_TOTAL);
         }
     }
 }

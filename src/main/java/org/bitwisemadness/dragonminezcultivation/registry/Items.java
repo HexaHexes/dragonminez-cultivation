@@ -12,6 +12,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -23,6 +24,7 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
 import org.bitwisemadness.dragonminezcultivation.item.PouchItem;
 import org.bitwisemadness.dragonminezcultivation.item.PouchKind;
+import org.bitwisemadness.dragonminezcultivation.item.SpiritHerbItem;
 import org.bitwisemadness.dragonminezcultivation.item.StampedItem;
 import org.bitwisemadness.dragonminezcultivation.item.TabMatrix;
 import org.bitwisemadness.dragonminezcultivation.pills.PillItem;
@@ -49,6 +51,10 @@ public final class Items {
 
     /** Stack size of every spirit material (issue #2). */
     public static final int STACK_SIZE = 16;
+
+    /** Eating a spirit herb: light fare - the grade-banded payout is the point. */
+    private static final FoodProperties HERB_FOOD = new FoodProperties.Builder()
+            .nutrition(2).saturationMod(0.3F).build();
 
     /** Item registration under the {@code dragonminez_cultivation} namespace. */
     public static final DeferredRegister<Item> ITEMS =
@@ -140,9 +146,24 @@ public final class Items {
         for (SpiritSpecies.Entry entry : SpiritSpecies.ALL) {
             SPIRIT.put(entry.id(),
                     ITEMS.register(SpiritSpecies.spiritPath(entry.id()),
-                            () -> new StampedItem(new Item.Properties()
-                                    .stacksTo(STACK_SIZE), Track.ENERGY)));
+                            () -> spirit(entry)));
         }
+    }
+
+    /**
+     * One spirit species' item: the crops are edible and run the
+     * grade-banded eat payout; the seed mirrors stay plain stamped.
+     *
+     * @param entry the species to register for
+     * @return the item
+     */
+    private static Item spirit(SpiritSpecies.Entry entry) {
+        Item.Properties properties = new Item.Properties().stacksTo(STACK_SIZE);
+        if (SpiritSpecies.crops().contains(entry)) {
+            properties.food(HERB_FOOD);
+            return new SpiritHerbItem(properties);
+        }
+        return new StampedItem(properties, Track.ENERGY);
     }
 
     /** The tab keys the A23 grouping chain reads (Cultivation | Materials | Pills). */

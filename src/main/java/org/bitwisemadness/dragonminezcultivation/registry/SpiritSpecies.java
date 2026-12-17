@@ -44,12 +44,18 @@ public final class SpiritSpecies {
             new LinkedHashMap<>();
     private static final Random RANDOM = new Random();
 
+    /** The wild-plantable species: first mapping per source block (crops). */
+    private static final List<Entry> CROPS;
+
     static {
         for (Entry entry : ALL) {
             // Seeds mirror their bean's crop, so the crop species is the one
             // a harvest reads back: the first mapping for a source wins.
             BY_SOURCE_BLOCK.putIfAbsent(entry.sourceBlock(), entry);
         }
+        CROPS = ALL.stream()
+                .filter(entry -> BY_SOURCE_BLOCK.get(entry.sourceBlock()) == entry)
+                .toList();
     }
 
     private SpiritSpecies() {
@@ -74,6 +80,18 @@ public final class SpiritSpecies {
      */
     public static Optional<Entry> bySourceBlock(ResourceLocation sourceBlock) {
         return Optional.ofNullable(BY_SOURCE_BLOCK.get(sourceBlock));
+    }
+
+    /**
+     * The crop species - the edible, wild-plantable rows; the seed
+     * mirrors are excluded because their source block already maps to
+     * the crop entry. The copy keeps the SpotBugs rep-exposure rule
+     * honest (the shared filter only exempts getInstance).
+     *
+     * @return every crop species, in registration order
+     */
+    public static List<Entry> crops() {
+        return List.copyOf(CROPS);
     }
 
     /**
