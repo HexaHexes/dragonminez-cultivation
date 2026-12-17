@@ -20,7 +20,6 @@
     "client.SparkingNavCultivationMixin",
     "client.SparkingScreenWidgets",
     "client.StatsCultivationBonusMixin",
-    "client.StatsOctagonCurveMixin",
     "client.StatsOctagonMixin",
     "client.StatsOctagonTextsMixin",
     "client.StatsPageMixin",

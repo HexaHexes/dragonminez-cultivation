@@ -50,6 +50,7 @@ import com.dragonminez.common.wish.wishes.AttributesWish;
 import com.dragonminez.common.wish.wishes.TPSWish;
 import org.bitwisemadness.dragonminezcultivation.attribute.PurityPurchase;
 import com.google.gson.Gson;
+import org.bitwisemadness.dragonminezcultivation.client.PurityOctagonGeometry;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -7311,6 +7312,59 @@ public final class SmokeGameTests {
             }
         } finally {
             knee.set(wasKnee);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The octagon's chart values (canon A68.1): slots 0..5 read the
+     * six raw stat bases - the stock {@code StatsTexts.base}
+     * replication, pinning the slot-to-getter mapping - and slots
+     * 6/7 the purity stats in POINTS (an AP purchase moves the
+     * chart value), so all eight values enter the stock renderer's
+     * one shared reference and 262 KPR fills on the same scale as a
+     * 50-base stock stat.
+     */
+    @GameTest(template = "empty")
+    public static void octagon_slot_values(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        StatsData data = stats(player);
+
+        // Slots 0..5 replicate stock's base() exactly (CFR
+        // StatsTexts.java:210-220: STR, SKP, RES, VIT, PWR, and
+        // energy through the default branch at slot 5).
+        if (PurityOctagonGeometry.slotValue(data, 0)
+                        != data.getStats().getStrength()
+                || PurityOctagonGeometry.slotValue(data, 1)
+                        != data.getStats().getStrikePower()
+                || PurityOctagonGeometry.slotValue(data, 2)
+                        != data.getStats().getResistance()
+                || PurityOctagonGeometry.slotValue(data, 3)
+                        != data.getStats().getVitality()
+                || PurityOctagonGeometry.slotValue(data, 4)
+                        != data.getStats().getKiPower()
+                || PurityOctagonGeometry.slotValue(data, 5)
+                        != data.getStats().getEnergy()) {
+            throw new IllegalStateException(
+                    "the stock six slots must read their raw bases"
+                            + " exactly like StatsTexts.base");
+        }
+
+        // Slots 6/7 are POINTS: an AP purchase moves the value.
+        data.getResources().addPendingAttributePoints(17);
+        if (PurityPurchase.buy(player, "ki_purity", 10) != 10
+                || PurityOctagonGeometry.slotValue(data, 6) != 10) {
+            throw new IllegalStateException(
+                    "KPR's chart value must be its points (10 after"
+                            + " a 10-AP buy), got "
+                            + PurityOctagonGeometry.slotValue(data, 6));
+        }
+        if (PurityPurchase.buy(player, "blood_purity", 7) != 7
+                || PurityOctagonGeometry.slotValue(data, 7) != 7) {
+            throw new IllegalStateException(
+                    "BPR's chart value must be its points (7 after"
+                            + " a 7-AP buy), got "
+                            + PurityOctagonGeometry.slotValue(data, 7));
         }
         helper.succeed();
     }

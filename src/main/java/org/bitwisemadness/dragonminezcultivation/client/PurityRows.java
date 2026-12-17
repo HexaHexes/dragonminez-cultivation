@@ -85,12 +85,6 @@ public final class PurityRows {
     private static final String BONUS_KEY =
             "gui.dragonminez_cultivation.stats.purity.bonus";
 
-    /** The full attribute names (ruling 2's two-key split). */
-    private static final String NAME_KPR =
-            "attribute.dragonminez_cultivation.ki_purity";
-    private static final String NAME_BPR =
-            "attribute.dragonminez_cultivation.blood_purity";
-
     /** The purity aspect ids (the attributes the rows read). */
     private static final String ASPECT_KPR = "ki_purity";
     private static final String ASPECT_BPR = "blood_purity";
@@ -108,14 +102,16 @@ public final class PurityRows {
 
     /**
      * @param stat the attribute slot (6 = KPR, 7 = BPR)
-     * @return the tooltip title: the full attribute name, bold - the
-     *     stock corner's construction ({@code tr(...).withStyle(BOLD)}
-     *     at StatsTexts.hexCorner's return, CFR StatsTexts.java:606)
-     *     with the name as the swapped content (ruling 2's two-key
-     *     split: the label keeps the abbreviation)
+     * @return the tooltip title: the stat's own label, bold - the
+     *     stock convention on BOTH surfaces ({@code StatsTexts.stat}
+     *     titles with {@code tr(statKey(i)).withStyle(BOLD)} at CFR
+     *     StatsTexts.java:287 and {@code hexCorner} the same at 606,
+     *     the same key their row labels draw, so title == label for
+     *     every stock stat). Canon A68 supersedes ruling 2's
+     *     full-name title: the naming convention must match stock.
      */
     public static MutableComponent title(int stat) {
-        return MenuPaint.tr(stat == BPR ? NAME_BPR : NAME_KPR)
+        return MenuPaint.tr(stat == BPR ? LABEL_BPR : LABEL_KPR)
                 .withStyle(ChatFormatting.BOLD);
     }
 
@@ -131,12 +127,14 @@ public final class PurityRows {
     /**
      * The ROW tooltip's extras - the stock character-screen row
      * construction verbatim (CFR {@code StatsTexts.stat}: the AQUA
-     * {@code Bonus} header at 280 and the GREEN {@code txt("  ...")}
-     * entry at 283; the DMZ screen's loop mirrors it at 641/645):
-     * AQUA header line, GREEN two-space-indented value entry, then
-     * the row's cultivation line (the same line the six stock rows
-     * append). Used by both stat screens' rows; the octagon corners
-     * keep {@link #cornerExtras(int)} (their stock shape differs).
+     * {@code Bonus:} header at 280 and the GREEN {@code txt("  name:
+     * op value")} entry at 283; the DMZ screen's loop mirrors it at
+     * 641/645): AQUA header line, GREEN two-space-indented
+     * {@code KPR: x1.450}-shaped entry (stock always names the entry
+     * after its stat and prefixes the op), then the row's
+     * cultivation line. Used by both stat screens' rows; the octagon
+     * corners keep {@link #cornerExtras(int)} (their stock shape
+     * differs).
      *
      * @param stat the attribute slot (6 = KPR, 7 = BPR)
      * @return the row extras list, never null
@@ -145,7 +143,8 @@ public final class PurityRows {
         List<Component> extras = new ArrayList<>(3);
         extras.add(MenuPaint.tr(BONUS_KEY)
                 .withStyle(ChatFormatting.AQUA));
-        extras.add(MenuPaint.lit("  " + bonusText(divisor(stat)))
+        extras.add(MenuPaint.lit("  " + label(stat).getString() + ": x"
+                + bonusText(divisor(stat)))
                 .withStyle(ChatFormatting.GREEN));
         Component line = cultivationLineFor(stat);
         if (line != null) {
@@ -156,9 +155,11 @@ public final class PurityRows {
 
     /**
      * The OCTAGON corner tooltip's extras - the stock
-     * {@code hexCorner}'s value-line shape (CFR StatsTexts.java:595:
-     * {@code tr(key).append(": ").append(txt(value)).withStyle(AQUA)}):
-     * the bonus stat as an AQUA {@code Label: value} line, then the
+     * {@code hexCorner}'s value-line shape (CFR StatsTexts.java:595
+     * / the multiplier-line pattern at 250: {@code tr(key)} +
+     * {@code ": x"} + {@code txt(value)}, AQUA): the divisor as a
+     * {@code KPR: x1.450} line named after the stat (stock names
+     * every corner line after its stat - "Max Ki: 20"), then the
      * row's cultivation line.
      *
      * @param stat the attribute slot (6 = KPR, 7 = BPR)
@@ -166,8 +167,8 @@ public final class PurityRows {
      */
     public static List<Component> cornerExtras(int stat) {
         List<Component> extras = new ArrayList<>(2);
-        extras.add(MenuPaint.tr(BONUS_KEY)
-                .append(": ")
+        extras.add(MenuPaint.tr(stat == BPR ? LABEL_BPR : LABEL_KPR)
+                .append(": x")
                 .append(MenuPaint.lit(bonusText(divisor(stat))))
                 .withStyle(ChatFormatting.AQUA));
         Component line = cultivationLineFor(stat);
