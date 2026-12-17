@@ -10,10 +10,12 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.junit.jupiter.api.Test;
 
 /**
- * The per-path realm palettes and grade intensity (canons A34-A36):
- * twelve distinct colours per path, the three paths never share a
- * colour at the same realm, and grades 1-9 ramp the intensity from 60%
- * to a neutral-full 100%.
+ * The per-path realm palettes, grade intensity and the layer1 grade
+ * ramp (canons A34-A36, A48, A50.1): twelve distinct colours per
+ * path, the three paths never share a colour at the same realm,
+ * grades 1-9 ramp layer0's intensity from 75% to a neutral-full
+ * 100% (the A48-flagged curve), and layer1 wears nine distinct
+ * silver-to-gold grade colours (the A50-flagged ramp).
  */
 class RealmTintsTest {
 
@@ -80,5 +82,27 @@ class RealmTintsTest {
             assertEquals(last, RealmTints.getRealmColor(path, 99),
                     "overflow clamps to the twelfth colour");
         }
+    }
+
+    @Test
+    void layer1GradeRampClimbsSilverToGold() {
+        Set<Integer> seen = new HashSet<>();
+        int previous = -1;
+        for (int grade = 1; grade <= RealmTints.GRADE_MAX; grade++) {
+            int color = RealmTints.getGradeColor(grade);
+            seen.add(color);
+            assertTrue(color != previous,
+                    "grade " + grade + " must differ from the step below");
+            previous = color;
+        }
+        assertEquals(RealmTints.GRADE_MAX, seen.size(),
+                "nine distinct grade colours");
+        assertEquals(RealmTints.getGradeColor(1), RealmTints.getGradeColor(0),
+                "an unstamped grade clamps to the ramp floor");
+        assertEquals(RealmTints.getGradeColor(1), RealmTints.getGradeColor(-4),
+                "a bad grade stamp clamps low, never crashes");
+        assertEquals(RealmTints.getGradeColor(RealmTints.GRADE_MAX),
+                RealmTints.getGradeColor(99),
+                "overflow clamps to the ramp ceiling");
     }
 }

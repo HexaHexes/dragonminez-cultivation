@@ -183,6 +183,36 @@ public enum PouchKind {
         return Math.max(0, cap - stored);
     }
 
+    /**
+     * The capacity a realm+grade stamp implies (canon A46.2): a linear
+     * ramp over the joint progress from 1 at realm 1/grade 1 to the
+     * config ceiling at the ladder's top - monotonic in both axes and
+     * never above the config key, so the tab shows progression instead
+     * of the flat config fallback.
+     *
+     * <p>FLAG (owner veto): the milestone spec carries no formula, so
+     * this one is derived here; an unstamped pouch keeps reading the
+     * config ceiling through {@link #effectiveCap}.</p>
+     *
+     * @param configMax the config ceiling for the category
+     * @param realm the stamped 1-based realm stage
+     * @param grade the stamped grade (1-9)
+     * @param realms the ladder length the realm axis spans
+     * @return the derived cap, clamped into [1, configMax] (configMax when it is 0 or 1)
+     */
+    public static int derivedCapacity(int configMax, int realm, int grade,
+                                      int realms) {
+        if (configMax <= 1) {
+            return configMax;
+        }
+        int span = Math.max(1, (realms - 1) * TabMatrix.GRADE_MAX
+                + (TabMatrix.GRADE_MAX - 1));
+        int clampedGrade = Math.max(TabMatrix.GRADE_MIN, grade);
+        int progress = (Math.max(realm, 1) - 1) * TabMatrix.GRADE_MAX
+                + (clampedGrade - 1);
+        return 1 + (configMax - 1) * Math.min(progress, span) / span;
+    }
+
     private static Optional<PouchCategory> pillCategory(String itemId) {
         if (SENZU_BEANS.contains(itemId)) {
             return Optional.of(PouchCategory.BEAN);

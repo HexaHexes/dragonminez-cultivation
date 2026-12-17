@@ -8,6 +8,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -19,6 +20,7 @@ import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.level.Level;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.item.StampedItem;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.registry.Effects;
 
@@ -170,6 +172,24 @@ public final class PillItem extends Item {
         }
         PotionUtils.addPotionTooltip(
                 List.of(hudEffect(path, PillBoosts.dose(stack))), tooltip, 1.0F);
+    }
+
+    /**
+     * The stamped realm + grade lines (canons A24, A46.1, A47): this
+     * pill's own path ladder renders them - every stamped pill row
+     * shows {@code Realm: <name> (<n>)} plus the grade, an unstamped
+     * stack stays silent.
+     *
+     * @param stack the stack being named
+     * @param level the level
+     * @param tooltip the tooltip being built
+     * @param flag the tooltip flag
+     */
+    @Override
+    public void appendHoverText(ItemStack stack, Level level,
+                                List<Component> tooltip, TooltipFlag flag) {
+        super.appendHoverText(stack, level, tooltip, flag);
+        StampedItem.appendRealmGrade(stack, path, tooltip);
     }
 
     /** One swallow: apply the dose and the HUD effect, then eat. */

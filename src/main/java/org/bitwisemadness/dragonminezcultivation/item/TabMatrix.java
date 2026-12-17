@@ -13,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.pills.PillItem;
+import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderTables;
@@ -85,8 +86,10 @@ public final class TabMatrix {
 
     /**
      * Appends one pouch's rows (canon A12): the Spirit ladder x the
-     * unified band's kept grades in both infusion currencies; capacity
-     * keys stay out until M6 stamps them.
+     * unified band's kept grades in both infusion currencies; every
+     * category the pouch holds stamps its realm+grade-derived cap
+     * (canon A46.2) so the tab shows progression, not the config
+     * fallback.
      *
      * @param item the pouch
      * @param output the tab sink
@@ -273,6 +276,21 @@ public final class TabMatrix {
         tag.putInt(PouchTags.POUCH_GRADE, grade);
         tag.putInt(PouchTags.POUCH_REALM, realm);
         tag.putString(PouchTags.INFUSION_TYPE, infusion);
+        // A46.2: each held category stamps the cap its realm+grade
+        // implies (bounded by the config key), so the tab displays the
+        // derived value instead of falling back to the config ceiling.
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        if (id != null) {
+            int realms = realmCount(Track.SPIRITUAL);
+            PouchKind.of(id.toString()).ifPresent(kind -> {
+                for (PouchCategory category : kind.categories()) {
+                    int derived = PouchKind.derivedCapacity(
+                            CultivationConfig.maxCapacity(category),
+                            realm, grade, realms);
+                    PouchTags.stampCapacity(stack, category, derived, derived);
+                }
+            });
+        }
         return stack;
     }
 

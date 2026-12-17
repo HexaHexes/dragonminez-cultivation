@@ -2,14 +2,17 @@
 package org.bitwisemadness.dragonminezcultivation.item;
 
 import java.util.List;
-import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.registries.ForgeRegistries;
+import org.bitwisemadness.dragonminezcultivation.client.color.RealmTints;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
@@ -79,7 +82,9 @@ public class StampedItem extends Item {
      * The beast core names itself by its stamped bloodline (canon A25):
      * "Mortal Beast Core" through "Divine Beast Core", composed from the
      * shared {@link SpiritRoll} vocabulary over the base lang name; an
-     * unknown class keeps the plain name.
+     * unknown class keeps the plain name. Spirit herbs never carry the
+     * class segment (canon A50.4a - the "Divine" portion is retired
+     * from their names; the stamp may still ride the NBT).
      *
      * @param stack the stack being named
      * @return the composed display name
@@ -89,7 +94,7 @@ public class StampedItem extends Item {
         CompoundTag tag = stack.getTag();
         String bloodline = tag != null
                 ? tag.getString(PouchTags.BLOODLINE_CLASS) : "";
-        if (SpiritRoll.isBloodlineClass(bloodline)) {
+        if (SpiritRoll.isBloodlineClass(bloodline) && !isSpiritHerb()) {
             return Component.literal(Character.toUpperCase(bloodline.charAt(0))
                     + bloodline.substring(1) + " ").append(super.getName(stack));
         }
@@ -97,9 +102,19 @@ public class StampedItem extends Item {
     }
 
     /**
-     * The stamped realm + grade lines (canon A24), shared with the
-     * pouches: the realm's ladder name and the grade; each line only
-     * appears when its stamp exists.
+     * @return whether this item is one of the spirit herbs (A50.4a)
+     */
+    private boolean isSpiritHerb() {
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(this);
+        return id != null && PouchKind.spiritSpecies(id.toString()).isPresent();
+    }
+
+    /**
+     * The stamped realm + grade line (canons A24, A47, A50.3), shared
+     * with the pouches: ONE line - the realm's ladder name in its realm
+     * colour, then {@code (Grade N)} in the grade ramp's colour. Each
+     * segment is its own styled translatable so translators keep them
+     * apart; an unstamped stack shows nothing (the tooltip never lies).
      *
      * @param stack the stack being named
      * @param track the ladder the family stamps its realm on
@@ -108,20 +123,25 @@ public class StampedItem extends Item {
     public static void appendRealmGrade(ItemStack stack, Track track,
                                         List<Component> tooltip) {
         int realm = realmOf(stack);
-        if (realm >= 1) {
-            String name = TabMatrix.realmName(track, realm);
-            if (name != null) {
-                tooltip.add(Component.translatable(
-                        "gui.dragonminez_cultivation.tooltip.stampedRealm", name)
-                        .withStyle(ChatFormatting.GRAY));
-            }
-        }
         int grade = gradeOf(stack);
-        if (grade >= 1) {
-            tooltip.add(Component.translatable(
-                    "gui.dragonminez_cultivation.tooltip.stampedGrade", grade)
-                    .withStyle(ChatFormatting.GRAY));
+        if (realm < 1 && grade < 1) {
+            return;
         }
+        MutableComponent line = Component.empty();
+        String name = realm >= 1 ? TabMatrix.realmName(track, realm) : null;
+        if (name != null) {
+            line = line.append(Component.translatable(
+                    "gui.dragonminez_cultivation.tooltip.stampedRealm", name)
+                    .withStyle(style -> style.withColor(
+                            RealmTints.getRealmColor(track, realm))));
+        }
+        if (grade >= 1) {
+            line = line.append(Component.translatable(
+                    "gui.dragonminez_cultivation.tooltip.stampedGrade", grade)
+                    .withStyle(style -> style.withColor(
+                            RealmTints.getGradeColor(grade))));
+        }
+        tooltip.add(line);
     }
 
     /**
