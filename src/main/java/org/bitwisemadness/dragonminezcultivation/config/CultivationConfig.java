@@ -92,6 +92,19 @@ public final class CultivationConfig {
             LEY_SPAWN_QUANTITY_EXPONENT;
     private static final ForgeConfigSpec.DoubleValue LEY_SPAWN_PURITY_SCALE;
     private static final ForgeConfigSpec.BooleanValue LEY_SPAWN_STOCK_FALLBACK;
+    private static final ForgeConfigSpec.BooleanValue HERB_GROWTH_ENABLED;
+    private static final ForgeConfigSpec.DoubleValue
+            HERB_GROWTH_INTERVAL_BASE;
+    private static final ForgeConfigSpec.DoubleValue HERB_GROWTH_PER_REALM;
+    private static final ForgeConfigSpec.DoubleValue HERB_GROWTH_PER_GRADE;
+    private static final ForgeConfigSpec.BooleanValue HERB_ACCRUAL_ENABLED;
+    private static final ForgeConfigSpec.IntValue
+            HERB_ACCRUAL_INTERVAL_TICKS;
+    private static final ForgeConfigSpec.DoubleValue HERB_ACCRUAL_BASE_RATE;
+    private static final ForgeConfigSpec.DoubleValue
+            HERB_ACCRUAL_QUANTITY_EXPONENT;
+    private static final ForgeConfigSpec.DoubleValue
+            HERB_ACCRUAL_PURITY_SCALE;
     private static final ForgeConfigSpec.BooleanValue TRICKLE_ENABLED;
     private static final ForgeConfigSpec.DoubleValue TRICKLE_RATE_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue FOCUS_RESEARCH_COST;
@@ -468,6 +481,58 @@ public final class CultivationConfig {
                         "as if the field were full.")
                 .define("stockFallback", false);
         builder.pop();
+        builder.pop();
+
+        builder.comment("Spirit herb maturation (canon A54): a stamped",
+                "spirit herb swallows growth attempts until its",
+                "realm-and-grade interval has passed (the higher the realm",
+                "and grade, the longer it takes to mature), and a",
+                "player-planted spirit crop starts at realm 1 / grade 1",
+                "and accrues realm and grade from the local ley field on",
+                "its own cadence - ley off or Sky absent means no accrual,",
+                "and the accrual never climbs past the ladder's ceiling.").push("herbs");
+        HERB_GROWTH_ENABLED = builder
+                .comment("Master switch: off lets every stamped herb mature",
+                        "at the stock crop speed (the throttle never denies).")
+                .define("growthEnabled", true);
+        HERB_GROWTH_INTERVAL_BASE = builder
+                .comment("Growth attempts one age step costs at realm 1 /",
+                        "grade 1, before the realm and grade multipliers",
+                        "(1.0 = the stock crop speed at the floor).")
+                .defineInRange("growthIntervalBase", 1.0D, 1.0D, 1000.0D);
+        HERB_GROWTH_PER_REALM = builder
+                .comment("Extra attempts multiplier per realm above 1",
+                        "(0.5 = realm 12 costs 6.5x the base attempts).")
+                .defineInRange("growthPerRealm", 0.5D, 0.0D, 10.0D);
+        HERB_GROWTH_PER_GRADE = builder
+                .comment("Extra attempts multiplier per grade above 1",
+                        "(0.25 = grade 9 costs 3x the base attempts; the",
+                        "shipped knobs put realm 12 / grade 9 at 19.5x).")
+                .defineInRange("growthPerGrade", 0.25D, 0.0D, 10.0D);
+        HERB_ACCRUAL_ENABLED = builder
+                .comment("Master switch: off pins every stamped herb at the",
+                        "realm and grade it already carries.")
+                .define("accrualEnabled", true);
+        HERB_ACCRUAL_INTERVAL_TICKS = builder
+                .comment("Ticks between ley accrual reads for one stamped",
+                        "herb (1200 = one in-game minute; the field is",
+                        "never read per tick).")
+                .defineInRange("accrualIntervalTicks", 1200, 1, 12000);
+        HERB_ACCRUAL_BASE_RATE = builder
+                .comment("Ladder steps one accrual read buys at quantity 1",
+                        "and purity 0 (0.10 at the default cadence is one",
+                        "step about every 10 minutes; 0 stops accrual",
+                        "without flipping the switch).")
+                .defineInRange("accrualBaseRate", 0.10D, 0.0D, 100.0D);
+        HERB_ACCRUAL_QUANTITY_EXPONENT = builder
+                .comment("Curve on the site's quantity (0..1), the same",
+                        "shape as ley.spawn.quantityExponent: higher",
+                        "demands a stronger field for the same accrual.")
+                .defineInRange("accrualQuantityExponent", 1.0D, 0.1D, 10.0D);
+        HERB_ACCRUAL_PURITY_SCALE = builder
+                .comment("Bonus at full purity on top of the quantity gate",
+                        "(0.5 = a pure nexus site accrues 1.5x the rate).")
+                .defineInRange("accrualPurityScale", 0.5D, 0.0D, 10.0D);
         builder.pop();
 
         builder.comment("World trickle (decision 2): combat, mining,",
@@ -1313,6 +1378,90 @@ public final class CultivationConfig {
             return false;
         }
         return LEY_SPAWN_STOCK_FALLBACK.get();
+    }
+
+    /**
+     * @return whether the realm/grade growth throttle runs on stamped herbs
+     */
+    public static boolean herbGrowthEnabled() {
+        return !SPEC.isLoaded() || HERB_GROWTH_ENABLED.get();
+    }
+
+    /**
+     * @return the growth attempts one age step costs at realm 1 / grade 1
+     */
+    public static double herbGrowthIntervalBase() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return HERB_GROWTH_INTERVAL_BASE.get();
+    }
+
+    /**
+     * @return the extra attempts multiplier per realm above 1
+     */
+    public static double herbGrowthPerRealm() {
+        if (!SPEC.isLoaded()) {
+            return 0.5D;
+        }
+        return HERB_GROWTH_PER_REALM.get();
+    }
+
+    /**
+     * @return the extra attempts multiplier per grade above 1
+     */
+    public static double herbGrowthPerGrade() {
+        if (!SPEC.isLoaded()) {
+            return 0.25D;
+        }
+        return HERB_GROWTH_PER_GRADE.get();
+    }
+
+    /**
+     * @return whether stamped herbs accrue realm and grade from leylines
+     */
+    public static boolean herbAccrualEnabled() {
+        return !SPEC.isLoaded() || HERB_ACCRUAL_ENABLED.get();
+    }
+
+    /**
+     * @return ticks between ley accrual reads for one stamped herb
+     */
+    public static int herbAccrualIntervalTicks() {
+        if (!SPEC.isLoaded()) {
+            return 1200;
+        }
+        return HERB_ACCRUAL_INTERVAL_TICKS.get();
+    }
+
+    /**
+     * @return the ladder steps one accrual read buys at quantity 1 / purity 0
+     */
+    public static double herbAccrualBaseRate() {
+        if (!SPEC.isLoaded()) {
+            return 0.10D;
+        }
+        return HERB_ACCRUAL_BASE_RATE.get();
+    }
+
+    /**
+     * @return the curve the site's quantity is raised to before gating accrual
+     */
+    public static double herbAccrualQuantityExponent() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return HERB_ACCRUAL_QUANTITY_EXPONENT.get();
+    }
+
+    /**
+     * @return the accrual bonus at full ley purity, on top of 1.0
+     */
+    public static double herbAccrualPurityScale() {
+        if (!SPEC.isLoaded()) {
+            return 0.5D;
+        }
+        return HERB_ACCRUAL_PURITY_SCALE.get();
     }
 
     /**

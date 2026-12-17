@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -23,7 +24,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * the stored stamps instead of the crop's own loot - the loot table itself
  * cannot read block entities. Every drop path funnels through
  * {@code BlockBehaviour.getDrops} (mining, explosion, right-click harvest,
- * the loot command), so one injection covers them all.
+ * the loot command), so one injection covers them all. Canon A54.5 adds
+ * the maturity gate: only the vanilla max age yields.
  *
  * <p>Unstamped crops, foreign block entities and silk-touch tools return
  * without touching the callback, so they drop exactly as they always did.
@@ -37,7 +39,8 @@ public abstract class SpiritHarvestDropsMixin {
     }
 
     /**
-     * Replaces the drops only for a stamped crop of ours.
+     * Replaces the drops only for a stamped crop of ours, and only once
+     * that crop has matured (canon A54.5).
      *
      * @param state the state being dropped
      * @param params the loot context the vanilla drop path built
@@ -56,7 +59,28 @@ public abstract class SpiritHarvestDropsMixin {
         if (drop.isEmpty()) {
             return;
         }
+        if (!cultivation$isMature(state)) {
+            cir.setReturnValue(List.of());
+            return;
+        }
         cir.setReturnValue(List.of(drop));
+    }
+
+    /**
+     * Canon A54.5's harvest gate: a stamped crop yields only at the
+     * vanilla max age - the same {@code CropBlock.isMaxAge} maturity the
+     * growth throttle delays. An immature stamped crop answers an EMPTY
+     * drop list, deliberately NOT a fall-through to the crop's own loot:
+     * that loot is the plain DMZ plant item, which is wrong output for a
+     * spirit herb (flagged choice, owner-preferred). A non-crop host -
+     * impossible for our block entity today - reads as mature so any
+     * foreign host keeps its stock rules.
+     *
+     * @param state the state being dropped
+     * @return true when the stamped drop may leave the block
+     */
+    private static boolean cultivation$isMature(BlockState state) {
+        return !(state.getBlock() instanceof CropBlock crop) || crop.isMaxAge(state);
     }
 
     /**
