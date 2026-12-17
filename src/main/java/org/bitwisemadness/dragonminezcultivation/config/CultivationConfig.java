@@ -55,6 +55,9 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue LEY_CONVERSION;
     private static final ForgeConfigSpec.DoubleValue LEY_REGEN_DRAW_PER_SECOND;
     private static final ForgeConfigSpec.IntValue LEY_RESCAN_TICKS;
+    private static final ForgeConfigSpec.IntValue
+            KISENSE_LEY_VISUALIZATION_LEVEL;
+    private static final ForgeConfigSpec.IntValue KISENSE_LEY_RENDER_DISTANCE;
     private static final ForgeConfigSpec.BooleanValue PRESENCE_ENABLED;
     private static final ForgeConfigSpec.DoubleValue PRESENCE_PULL_RATE;
     private static final ForgeConfigSpec.IntValue PRESENCE_RADIUS;
@@ -518,6 +521,28 @@ public final class CultivationConfig {
         STORAGE_CAPS.put(PouchCategory.GEM, MAX_GEM_CAPACITY);
         builder.pop();
 
+        builder.comment("Ki Sense ley visualisation (canon A28/A28.1):",
+                "Shift + the Ki Sense hotkey cycles off, lines, nexus and",
+                "both. The 'both' mode drives Sky's own Ley Vision grant",
+                "(its styles and colours); 'lines' and 'nexus' are our",
+                "gap draw, which Sky's options cannot split today. The",
+                "level gates the chord, the grant and the geometry on",
+                "both sides; without Sky's Ley Lines or with",
+                "ley.enabled=false nothing runs.").push("kisense");
+        KISENSE_LEY_VISUALIZATION_LEVEL = builder
+                .comment("Ki Sense level required before the chord does",
+                        "anything, any vision is granted and any geometry",
+                        "syncs (DMZ's sense range is 30 + 20 x level",
+                        "blocks, so the default 5 sits at its 130-block",
+                        "search range).")
+                .defineInRange("leyVisualizationLevel", 5, 1, 100);
+        KISENSE_LEY_RENDER_DISTANCE = builder
+                .comment("Block radius of the gap draw's synced ley geometry",
+                        "around the viewer (Sky's own vision fades out at",
+                        "its fixed 320 blocks regardless of this knob).")
+                .defineInRange("leyRenderDistance", 128, 32, 384);
+        builder.pop();
+
         SPEC = builder.build();
     }
 
@@ -815,6 +840,26 @@ public final class CultivationConfig {
             return 100;
         }
         return LEY_RESCAN_TICKS.get();
+    }
+
+    /**
+     * @return the Ki Sense level the ley visualisation is gated on
+     */
+    public static int kiSenseLeyVisualizationLevel() {
+        if (!SPEC.isLoaded()) {
+            return 5;
+        }
+        return KISENSE_LEY_VISUALIZATION_LEVEL.get();
+    }
+
+    /**
+     * @return the block radius of synced ley vision geometry
+     */
+    public static int kiSenseLeyRenderDistance() {
+        if (!SPEC.isLoaded()) {
+            return 128;
+        }
+        return KISENSE_LEY_RENDER_DISTANCE.get();
     }
 
     /**

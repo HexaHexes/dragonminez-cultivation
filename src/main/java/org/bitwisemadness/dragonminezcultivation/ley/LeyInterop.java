@@ -1,23 +1,40 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.ley;
 
+import com.dragonminez.common.stats.StatsCapability;
+import com.dragonminez.common.stats.StatsData;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.minecraftforge.network.PacketDistributor;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.network.CultivationNetwork;
+import org.bitwisemadness.dragonminezcultivation.network.LeyVisionSyncS2C;
+import zone.moddev.mc.skysleylines.api.LeyFieldSampler;
 import zone.moddev.mc.skysleylines.api.LeyLinesApi;
 import zone.moddev.mc.skysleylines.api.LeySample;
+import zone.moddev.mc.skysleylines.api.LeyVision;
+import zone.moddev.mc.skysleylines.api.LineReading;
 import zone.moddev.mc.skysleylines.api.MagicAmount;
+import zone.moddev.mc.skysleylines.api.Nexus;
 import zone.moddev.mc.skysleylines.api.Paradigm;
 import zone.moddev.mc.skysleylines.api.PowerRequest;
 import zone.moddev.mc.skysleylines.api.PowerResult;
@@ -106,6 +123,85 @@ public final class LeyInterop {
     }
 
     /**
+     * One synced ki-sense geometry: line segments as {@code x0,z0,x1,z1}
+     * runs and nexus points as {@code x,z} pairs - the client derives
+     * both Y values from its own surface heightmaps, so no Y travels.
+     */
+    public record Vision(double[] segments, double[] nexuses) {
+
+        /** The geometry a gated or off-line session answers. */
+        public static final Vision EMPTY =
+                new Vision(new double[0], new double[0]);
+    }
+
+    /** One player's ki-sense vision session (server thread only). */
+    private static final class VisionSession {
+
+        /** The mode the client cycled to (never OFF here). */
+        private LeyVisionMode mode = LeyVisionMode.OFF;
+
+        /** The tick count the next geometry sync may run at. */
+        private long nextSync;
+
+        /** Set by a fresh mode packet so the first chord draws at once. */
+        private boolean syncNow = true;
+    }
+
+    /**
+     * The march's deduplicating output: quantized endpoint keys keep a
+     * line several seeds find from being synced as many copies.
+     */
+    private static final class SegmentSink {
+
+        private final double[] points = new double[VISION_MAX_SEGMENTS * 4];
+
+        private final Set<SegmentKey> seen = new HashSet<>();
+
+        private int size;
+
+        private boolean full() {
+            return size >= points.length;
+        }
+
+        /**
+         * @param x0 the run's start x
+         * @param z0 the run's start z
+         * @param x1 the run's end x
+         * @param z1 the run's end z
+         * @return whether the run was fresh; a duplicate answers false
+         */
+        private boolean add(double x0, double z0, double x1, double z1) {
+            if (full() || !seen.add(SegmentKey.of(x0, z0, x1, z1))) {
+                return false;
+            }
+            points[size++] = x0;
+            points[size++] = z0;
+            points[size++] = x1;
+            points[size++] = z1;
+            return true;
+        }
+
+        private double[] toArray() {
+            return Arrays.copyOf(points, size);
+        }
+    }
+
+    /** One segment's quantized identity, endpoints canonically ordered. */
+    private record SegmentKey(int x0, int z0, int x1, int z1) {
+
+        private static SegmentKey of(double x0, double z0, double x1,
+                                     double z1) {
+            int a = (int) Math.round(x0);
+            int b = (int) Math.round(z0);
+            int c = (int) Math.round(x1);
+            int d = (int) Math.round(z1);
+            return a < c || (a == c && b <= d)
+                    ? new SegmentKey(a, b, c, d)
+                    : new SegmentKey(c, d, a, b);
+        }
+    }
+
+    /**
      * Per-player recovery funding: the next attempt tick and the tick the
      * last successful draw covers, per regen (server thread only).
      */
@@ -126,6 +222,41 @@ public final class LeyInterop {
 
     /** The cycle's unsettled draw (null when nothing was drawn). */
     private static Draw PENDING;
+
+    /** Ticks between geometry syncs for one vision session. */
+    private static final int VISION_SYNC_TICKS = 40;
+
+    /** Seed spacing for the line march, in blocks. */
+    private static final int VISION_SEED_STEP = 32;
+
+    /** Blocks one march step walks along a line. */
+    private static final double VISION_STEP = 6.0D;
+
+    /** Snap tolerance around a line, in blocks. */
+    private static final double VISION_TOL = 3.0D;
+
+    /** Steps one direction of one line trace may take. */
+    private static final int VISION_MAX_STEPS = 64;
+
+    /** Segment ceiling in one synced geometry. */
+    private static final int VISION_MAX_SEGMENTS = 160;
+
+    /** Nexus ceiling in one synced geometry. */
+    private static final int VISION_MAX_NEXUSES = 48;
+
+    /** Per-player vision sessions (server thread only). */
+    private static final Map<UUID, VisionSession> VISIONS = new HashMap<>();
+
+    /**
+     * Our source id in Sky's vision grants (A28.1): the BOTH mode is
+     * Sky's own render, granted and renewed under this name.
+     */
+    private static final ResourceLocation KI_SENSE_VISION =
+            new ResourceLocation(DragonMineZCultivation.MOD_ID,
+                    "ki_sense_vision");
+
+    /** Grant lifetime in ticks, renewed every sync while it applies. */
+    private static final int VISION_GRANT_TICKS = 400;
 
     private LeyInterop() {
     }
@@ -312,7 +443,300 @@ public final class LeyInterop {
         UUID id = event.getEntity().getUUID();
         CACHE.remove(id);
         FUNDS.remove(id);
+        VISIONS.remove(id);
         PresenceLayer.forget(id);
+    }
+
+    // --- ki-sense vision ---------------------------------------------
+
+    /**
+     * Starts, restarts or stops one player's vision session (server
+     * thread, from the mode packet): OFF revokes our Sky grant, drops
+     * the session and clears the client's geometry; BOTH records the
+     * mode for Sky's own render (A28.1); anything else records the
+     * mode and syncs the gap geometry immediately.
+     *
+     * @param player the chord's owner
+     * @param mode the wire ordinal the client cycled to
+     */
+    public static void setVisionMode(ServerPlayer player, int mode) {
+        UUID id = player.getUUID();
+        if (LeyVisionMode.of(mode) == LeyVisionMode.OFF) {
+            VISIONS.remove(id);
+            if (LoaderAccess.isLoaded(LEY_MOD_ID)) {
+                LeyVision.revoke(player, KI_SENSE_VISION);
+            }
+            sendVision(player, Vision.EMPTY);
+            return;
+        }
+        VisionSession session =
+                VISIONS.computeIfAbsent(id, key -> new VisionSession());
+        session.mode = LeyVisionMode.of(mode);
+        session.syncNow = true;
+        syncVision(player, session);
+    }
+
+    /**
+     * Resyncs every live session once per cadence: a session dies with
+     * its player, and the gate is re-read on each sync so a level drop
+     * or {@code ley.enabled=false} revokes the grant and clears the
+     * client within a cadence.
+     *
+     * @param event the server tick
+     */
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || VISIONS.isEmpty()) {
+            return;
+        }
+        MinecraftServer server = event.getServer();
+        long now = server.getTickCount();
+        Iterator<Map.Entry<UUID, VisionSession>> sessions =
+                VISIONS.entrySet().iterator();
+        while (sessions.hasNext()) {
+            Map.Entry<UUID, VisionSession> entry = sessions.next();
+            ServerPlayer player =
+                    server.getPlayerList().getPlayer(entry.getKey());
+            if (player == null || player.hasDisconnected()) {
+                sessions.remove();
+                continue;
+            }
+            VisionSession session = entry.getValue();
+            if (!session.syncNow && now < session.nextSync) {
+                continue;
+            }
+            syncVision(player, session);
+        }
+    }
+
+    /**
+     * Applies one session's mode (A28.1): BOTH renews our Sky vision
+     * grant so Sky draws its own lines and nexuses and our geometry
+     * half goes quiet; every other mode revokes the grant and syncs
+     * the gap geometry, or the clear when the gate says no.
+     *
+     * @param player the session's owner
+     * @param session their session
+     */
+    private static void syncVision(ServerPlayer player,
+                                   VisionSession session) {
+        session.syncNow = false;
+        session.nextSync =
+                player.getServer().getTickCount() + VISION_SYNC_TICKS;
+        boolean skyPresent = LoaderAccess.isLoaded(LEY_MOD_ID);
+        boolean gated = visionGate(player);
+        if (skyPresent && gated && session.mode == LeyVisionMode.BOTH) {
+            LeyVision.grant(player, KI_SENSE_VISION, VISION_GRANT_TICKS);
+            sendVision(player, Vision.EMPTY);
+            return;
+        }
+        if (skyPresent) {
+            LeyVision.revoke(player, KI_SENSE_VISION);
+        }
+        sendVision(player, gated
+                ? visionGeometry(player,
+                        CultivationConfig.kiSenseLeyRenderDistance())
+                : Vision.EMPTY);
+    }
+
+    /**
+     * The feature's server-side gate: the mod and {@code ley.enabled}
+     * (through {@link #ready}) plus a Ki Sense skill at or above the
+     * configured level with the skill currently ON - the level and the
+     * active flag are server data (DMZ's own TOGGLE packet maintains
+     * the flag), so a client that lies learns nothing and a grant can
+     * never outlive the sense that asked for it.
+     *
+     * @param player the would-be viewer
+     * @return whether their grant or geometry may run
+     */
+    private static boolean visionGate(ServerPlayer player) {
+        if (!ready(player)) {
+            return false;
+        }
+        StatsData data = player.getCapability(StatsCapability.INSTANCE)
+                .resolve().orElse(null);
+        return data != null && data.getSkills().getSkillLevel("kisense")
+                >= CultivationConfig.kiSenseLeyVisualizationLevel()
+                && data.getSkills().isSkillActive("kisense");
+    }
+
+    /**
+     * Sends one geometry to one player (an empty pair is the clear).
+     *
+     * @param player the recipient
+     * @param vision the geometry to send
+     */
+    private static void sendVision(ServerPlayer player, Vision vision) {
+        CultivationNetwork.CHANNEL.send(
+                PacketDistributor.PLAYER.with(() -> player),
+                new LeyVisionSyncS2C(vision.segments(), vision.nexuses()));
+    }
+
+    /**
+     * The geometry reader (the ley spec's family rule: this class is
+     * the only Sky-touching one) - the gap modes' half; BOTH mode
+     * rides Sky's own sync instead. Lines within {@code radius} are
+     * marched from a grid of nearest-line probes - the grid finds lines
+     * the player is not standing nearest to, the walk follows each
+     * polyline by re-probing until it ends or leaves the window - and
+     * nexuses come from the per-chunk API list. Callers gate first:
+     * with the mod absent no API class resolves.
+     *
+     * @param player the viewer
+     * @param radius the block window around them
+     * @return the geometry to sync (never null)
+     */
+    private static Vision visionGeometry(ServerPlayer player, int radius) {
+        if (player == null || radius <= 0
+                || !(player.level() instanceof ServerLevel level)) {
+            return Vision.EMPTY;
+        }
+        LeyFieldSampler field = LeyLinesApi.forLevel(level).field();
+        double px = player.getX();
+        double pz = player.getZ();
+        return new Vision(traceLines(field, px, pz, radius),
+                collectNexuses(field, px, pz, radius));
+    }
+
+    /**
+     * Every nexus inside the window, from the per-chunk API list.
+     *
+     * @param field the level's sampler
+     * @param px the viewer's x
+     * @param pz the viewer's z
+     * @param radius the block window
+     * @return flat {@code x,z} pairs, at most the session's cap
+     */
+    private static double[] collectNexuses(LeyFieldSampler field, double px,
+                                           double pz, int radius) {
+        double radiusSq = (double) radius * radius;
+        int chunkRadius = (radius >> 4) + 1;
+        int centerChunkX = Mth.floor(px) >> 4;
+        int centerChunkZ = Mth.floor(pz) >> 4;
+        double[] found = new double[VISION_MAX_NEXUSES * 2];
+        int count = 0;
+        for (int chunkX = centerChunkX - chunkRadius;
+                chunkX <= centerChunkX + chunkRadius; chunkX++) {
+            for (int chunkZ = centerChunkZ - chunkRadius;
+                    chunkZ <= centerChunkZ + chunkRadius; chunkZ++) {
+                for (Nexus nexus : field.nexusesInChunk(chunkX, chunkZ)) {
+                    if (count >= found.length) {
+                        return Arrays.copyOf(found, count);
+                    }
+                    if (nexus.distanceSquared(px, pz) <= radiusSq) {
+                        found[count++] = nexus.x();
+                        found[count++] = nexus.z();
+                    }
+                }
+            }
+        }
+        return Arrays.copyOf(found, count);
+    }
+
+    /**
+     * The line half of the geometry: grid probes seed two walks per
+     * found line, and the sink dedupes the runs several seeds of one
+     * line produce.
+     *
+     * @param field the level's sampler
+     * @param px the viewer's x
+     * @param pz the viewer's z
+     * @param radius the block window
+     * @return flat {@code x0,z0,x1,z1} runs, at most the session's cap
+     */
+    private static double[] traceLines(LeyFieldSampler field, double px,
+                                       double pz, int radius) {
+        SegmentSink sink = new SegmentSink();
+        int seedRadius = radius + VISION_SEED_STEP;
+        int minSeedX = floorSeed(px - seedRadius);
+        int minSeedZ = floorSeed(pz - seedRadius);
+        int maxSeedX = floorSeed(px + seedRadius) + VISION_SEED_STEP;
+        int maxSeedZ = floorSeed(pz + seedRadius) + VISION_SEED_STEP;
+        for (int seedX = minSeedX; seedX <= maxSeedX && !sink.full();
+                seedX += VISION_SEED_STEP) {
+            for (int seedZ = minSeedZ; seedZ <= maxSeedZ && !sink.full();
+                    seedZ += VISION_SEED_STEP) {
+                Optional<LineReading> nearest =
+                        field.nearestLine(seedX, seedZ, seedRadius);
+                if (nearest.isEmpty()) {
+                    continue;
+                }
+                LineReading start = nearest.get();
+                walk(field, px, pz, radius, start, 1.0D, sink);
+                walk(field, px, pz, radius, start, -1.0D, sink);
+            }
+        }
+        return sink.toArray();
+    }
+
+    /**
+     * @param value any coordinate
+     * @return the seed grid coordinate at or below it
+     */
+    private static int floorSeed(double value) {
+        return (int) (Math.floor(value / VISION_SEED_STEP)
+                * VISION_SEED_STEP);
+    }
+
+    /**
+     * One direction of one trace: step along the travel direction,
+     * snap onto whatever line the probe finds, emit the walked run -
+     * stopping when the line ends, turns back, or leaves the window
+     * (the seed margin, so a line crossing the window from outside it
+     * still gets its inside portion). A first run another seed already
+     * traced ends the walk, so one line is only followed once.
+     *
+     * @param field the level's sampler
+     * @param px the viewer's x
+     * @param pz the viewer's z
+     * @param radius the block window
+     * @param start the seed's nearest-line reading
+     * @param sign which way along the heading to walk
+     * @param sink the deduplicating output
+     */
+    private static void walk(LeyFieldSampler field, double px, double pz,
+                             int radius, LineReading start, double sign,
+                             SegmentSink sink) {
+        double window = radius + VISION_SEED_STEP;
+        double cursorX = start.x();
+        double cursorZ = start.z();
+        double travelX = start.headingX() * sign;
+        double travelZ = start.headingZ() * sign;
+        for (int step = 0; step < VISION_MAX_STEPS && !sink.full();
+                step++) {
+            double probeX = cursorX + travelX * VISION_STEP;
+            double probeZ = cursorZ + travelZ * VISION_STEP;
+            if (Math.abs(probeX - px) > window
+                    || Math.abs(probeZ - pz) > window) {
+                return;
+            }
+            Optional<LineReading> reading = field.nearestLine(
+                    (int) Math.floor(probeX),
+                    (int) Math.floor(probeZ), (int) VISION_TOL);
+            if (reading.isEmpty()) {
+                return;
+            }
+            LineReading line = reading.get();
+            if (line.distance() > VISION_TOL) {
+                return;
+            }
+            double nextX = line.x();
+            double nextZ = line.z();
+            double deltaX = nextX - cursorX;
+            double deltaZ = nextZ - cursorZ;
+            double length = Math.hypot(deltaX, deltaZ);
+            if (length < 0.5D
+                    || deltaX * travelX + deltaZ * travelZ <= 0.0D) {
+                return;
+            }
+            if (!sink.add(cursorX, cursorZ, nextX, nextZ) && step == 0) {
+                return;
+            }
+            cursorX = nextX;
+            cursorZ = nextZ;
+            travelX = deltaX / length;
+            travelZ = deltaZ / length;
+        }
     }
 
     // --- internals ----------------------------------------------------

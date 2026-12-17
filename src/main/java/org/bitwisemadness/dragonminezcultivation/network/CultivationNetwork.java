@@ -15,10 +15,10 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
  */
 public final class CultivationNetwork {
 
-    // v3: the sync packet gained the pill boost (path, multiplier,
-    // absolute expiry - canon A11); a version mismatch refuses the
-    // connection instead of decoding the old format as garbage.
-    private static final String PROTOCOL_VERSION = "3";
+    // v3 added the pill boost sync (canon A11), v4 the ki-sense ley
+    // vision pair; a version mismatch refuses the connection instead
+    // of decoding the old format as garbage.
+    private static final String PROTOCOL_VERSION = "4";
 
     /** The channel every cultivation packet travels on. */
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
@@ -50,6 +50,12 @@ public final class CultivationNetwork {
         CHANNEL.registerMessage(packetId++, IncreasePurityC2S.class,
                 IncreasePurityC2S::encode, IncreasePurityC2S::decode,
                 IncreasePurityC2S::handle);
+        CHANNEL.registerMessage(packetId++, LeyVisionModeC2S.class,
+                LeyVisionModeC2S::encode, LeyVisionModeC2S::decode,
+                LeyVisionModeC2S::handle);
+        CHANNEL.registerMessage(packetId++, LeyVisionSyncS2C.class,
+                LeyVisionSyncS2C::encode, LeyVisionSyncS2C::decode,
+                LeyVisionSyncS2C::handle);
     }
 }
 //?}

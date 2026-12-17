@@ -10,6 +10,7 @@
     "client.CharacterStatsRealmBonusMixin",
     "client.CreatorLockTooltipMixin",
     "client.FrameNavCultivationMixin",
+    "client.KiSenseModeKeyMixin",
     "client.MastersSkillsMaterialCostMixin",
     "client.MeditationOutlineMixin",
     "client.SkillsMenuUpgradeButtonMixin",
