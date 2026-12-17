@@ -16,14 +16,16 @@ import org.bitwisemadness.dragonminezcultivation.pills.SenzuPillItem;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 
 /**
- * The pill family's model predicates (canons A41 and A41.1, mirroring
- * {@link BeastCoreModelProperties}): {@code
- * dragonminez_cultivation:path} resolves to the meditation pill's
- * {@code pill_path} stamp ordinal (0-2, body/ki/spirit) so {@code
- * models/item/pill.json} can override into each art pair, and {@code
- * dragonminez_cultivation:senzu_type} resolves to the senzu pill's
- * {@code senzu_type} stamp (0-2, health/ki/stamina) for {@code
- * models/item/pill_senzu.json}.
+ * The pill family's model predicates (canons A41, A41.1, A53.1,
+ * mirroring {@link BeastCoreModelProperties}): {@code
+ * dragonminez_cultivation:path} resolves to the pill's {@code
+ * pill_path} stamp ordinal (0-2, body/ki/spirit) so {@code
+ * models/item/pill.json} can override into each of the three art
+ * sets - the meditation/nourishment/temporary_buff families share
+ * this path-keyed art, and {@code pill_type} stays out of the model
+ * chain (A53.1) - and {@code dragonminez_cultivation:senzu_type}
+ * resolves to the senzu pill's {@code senzu_type} stamp (0-2,
+ * health/ki/stamina) for {@code models/item/pill_senzu.json}.
  *
  * <p>Forge 47.4.18 has no {@code RegisterClientExtensionsEvent} /
  * {@code IClientItemExtensions#getCustomProperties} / {@code
