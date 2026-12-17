@@ -210,7 +210,7 @@ test {
 // signal. Keep expectedTests in sync with the @GameTest methods in the forge
 // variant of SmokeGameTests.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-    def expectedTests = 47
+    def expectedTests = 51
     doFirst {
         // 1.20.1's GameTest runner resolves template="empty" from
         // run/gameteststructures (1.21.1 falls back to a built-in), so the
@@ -275,6 +275,15 @@ mixin {
 
 dependencies {
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+// DMZ's classes carry @lombok.Generated (lombok is their compile-only
+// dependency, never shipped): our canon A31 classes subclass or call DMZ
+// types, so SpotBugs must resolve the annotation or it exits 3 before it
+// can report anything. Aux classpath only - compile never sees lombok.
+tasks.matching { it.name.startsWith('spotbugs') }.configureEach {
+    auxClassPaths.from(configurations.detachedConfiguration(
+            dependencies.create('org.projectlombok:lombok:1.18.34')))
 }
 
 jar {
