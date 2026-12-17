@@ -210,7 +210,7 @@ test {
 // signal. Keep expectedTests in sync with the @GameTest methods in the forge
 // variant of SmokeGameTests.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-    def expectedTests = 70
+    def expectedTests = 81
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and

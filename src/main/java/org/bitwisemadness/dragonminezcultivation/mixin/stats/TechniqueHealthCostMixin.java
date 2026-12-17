@@ -43,7 +43,7 @@ public final class TechniqueHealthCostMixin {
             return SilentDamage.apply(target, amount, minHealth);
         }
         Player player = target instanceof Player paid ? paid : null;
-        double divisor = CultivationAttributes.purityValue(player,
+        double divisor = CultivationAttributes.effectiveDivisor(player,
                 "blood_purity");
         double scaled = amount * CultivationConfig.baseCostScale()
                 * CultivationConfig.healthCostMultiplier() / divisor;

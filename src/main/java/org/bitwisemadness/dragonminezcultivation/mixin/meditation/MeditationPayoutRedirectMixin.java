@@ -1,6 +1,8 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.mixin.meditation;
 
+import com.dragonminez.common.stats.StatsCapability;
+import com.dragonminez.common.stats.StatsData;
 import com.dragonminez.common.stats.character.Resources;
 import com.yami.dmzsparking.meditation.Meditation;
 import com.yami.dmzsparking.meditation.MeditationRules;
@@ -13,6 +15,7 @@ import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiSite;
 import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
+import org.bitwisemadness.dragonminezcultivation.meditation.TrainingZones;
 import org.bitwisemadness.dragonminezcultivation.pills.PillBoosts;
 import org.bitwisemadness.dragonminezcultivation.util.MultiplierStat;
 import org.spongepowered.asm.mixin.Mixin;
@@ -40,7 +43,10 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * bonus keep running untouched; with our config off every handler calls the
  * original through, so Sparking pays its stock rewards again (the
  * supported rollback). A40.1 adds the character screen's Multiplier as
- * one more factor of that yield product, composed after the pill boost.</p>
+ * one more factor of that yield product, composed after the pill boost;
+ * A75/A75.1 add the training-zone gate redirect (the "already training"
+ * block that used to zero meditation in the time chamber) and compose
+ * the chamber's HTC rate bonus on top of the unblocked yield.</p>
  */
 @Mixin(value = Meditation.class, remap = false)
 public final class MeditationPayoutRedirectMixin {
@@ -114,6 +120,36 @@ public final class MeditationPayoutRedirectMixin {
                     topFactor, group, placeFactor);
         }
         return cultivation$grant(stage, group) > 0.0D ? 1 : 0;
+    }
+
+    /**
+     * The "already training" zone gate (canons A75/A75.1): Sparking
+     * hands {@code cycle}'s training-zone flag (gravity above 1, the
+     * time chamber, the Whis staff dimension) to
+     * {@code MeditationRules.pays}, which answers false for it - the
+     * whole payout block (TP, stat points and this redirect's
+     * cultivation yield alike) is skipped and the session reports
+     * "training". This redirect runs the call through
+     * {@link TrainingZones}, which drops the flag when
+     * {@code meditation.allowTrainingZones} is on (default) so the
+     * budget alone decides, and passes it untouched when the knob is
+     * off - stock Sparking behaviour, byte for byte. The chamber's
+     * rate bonus rides a separate mechanism (the HTC TP multiplier)
+     * and composes in the grant below.
+     *
+     * @param budget the session budget
+     * @param dailySeconds the daily limit
+     * @param sessionSeconds the session limit
+     * @param trainingZone the cycle's training-zone flag
+     * @return whether this cycle may pay
+     */
+    @Redirect(method = "cycle", remap = false, at = @At(value = "INVOKE",
+            target = "Lcom/yami/dmzsparking/meditation/MeditationRules;pays(Lcom/yami/dmzsparking/meditation/MeditationRules$Budget;IIZ)Z"))
+    private static boolean cultivation$trainingZonePays(
+            MeditationRules.Budget budget, int dailySeconds,
+            int sessionSeconds, boolean trainingZone) {
+        return TrainingZones.pays(budget, dailySeconds, sessionSeconds,
+                trainingZone);
     }
 
     /**
@@ -211,6 +247,14 @@ public final class MeditationPayoutRedirectMixin {
         // yield - one multiply, composed after the pill's at this single
         // seam (never a second redirect on the same call).
         yield = yield * MultiplierStat.of(player);
+        // Canon A75.1: the chamber's HTC TP-rate bonus (default
+        // 1.75) composes on top of the unblocked progress; it reads
+        // 1.0 in every other dimension, so this is a no-op outside.
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve().orElse(null);
+        if (stats != null) {
+            yield = yield * stats.getTpHTCMultiplier();
+        }
         // The reservation settles with the payout: only a landed payout
         // spends it, a refused one returns it to the pool (ley v1.1).
         boolean paid = yield > 0.0D

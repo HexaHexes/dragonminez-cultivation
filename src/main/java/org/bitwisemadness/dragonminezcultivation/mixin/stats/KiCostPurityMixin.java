@@ -47,7 +47,7 @@ public final class KiCostPurityMixin {
             cancellable = true)
     private void cultivation$discountCost(StatsData stats,
             CallbackInfoReturnable<Double> cir) {
-        double divisor = CultivationAttributes.costDivisor(stats);
+        double divisor = CultivationAttributes.effectiveCostDivisor(stats);
         double cost = cir.getReturnValue();
         if (divisor != 1.0D && cost > 0.0D) {
             cir.setReturnValue(cost / divisor);

@@ -37,6 +37,7 @@ import com.dragonminez.common.stats.character.BonusStats;
 import com.dragonminez.common.stats.character.BonusStats.StatBonus;
 import com.dragonminez.common.config.ConfigManager;
 import com.dragonminez.common.config.FormConfig;
+import com.dragonminez.common.config.GeneralServerConfig;
 import com.dragonminez.common.config.TpSource;
 import com.dragonminez.common.init.MainEffects;
 import com.dragonminez.common.quest.rewards.AttributePointsReward;
@@ -93,6 +94,7 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
+import org.bitwisemadness.dragonminezcultivation.meditation.TrainingZones;
 import org.bitwisemadness.dragonminezcultivation.pills.PillBoosts;
 import org.bitwisemadness.dragonminezcultivation.pills.PillItem;
 import org.bitwisemadness.dragonminezcultivation.pills.SenzuPillItem;
@@ -104,6 +106,7 @@ import org.bitwisemadness.dragonminezcultivation.registry.Effects;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
 import org.bitwisemadness.dragonminezcultivation.util.DisplayPrecision;
+import org.bitwisemadness.dragonminezcultivation.util.NoCapCurve;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -2089,15 +2092,33 @@ public final class SmokeGameTests {
                     + steppedExpected + ")");
         }
 
-        // Spiritual progress scales nothing: no related stats.
-        double vitBefore = stats.getTotalMultiplier("VIT");
-        double eneBefore = stats.getTotalMultiplier("ENE");
+        // Canon A72: spiritual progress scales EVERY stat - its own
+        // factor steps by perGrade x spiritualScale (half the
+        // physical/energy step at the 0.5 default) per grade earned.
         data.addProgress(Track.SPIRITUAL, 1000.0D);
-        if (Math.abs(stats.getTotalMultiplier("VIT") - vitBefore) > 1.0E-9D
-                || Math.abs(stats.getTotalMultiplier("ENE") - eneBefore)
+        double spiritGrades = RealmGradeMultiplier.gradesEarned(
+                Track.SPIRITUAL, data);
+        double spiritStep = perGrade * CultivationConfig.realmSpiritualScale();
+        double spiritFactor = 1.0D + spiritStep * spiritGrades;
+        double vitOwn = 1.0D + perGrade
+                * RealmGradeMultiplier.gradesEarned(Track.PHYSICAL, data);
+        double eneOwn = 1.0D + perGrade
+                * RealmGradeMultiplier.gradesEarned(Track.ENERGY, data);
+        if (Math.abs(stats.getTotalMultiplier("VIT") - vitOwn * spiritFactor)
+                > 1.0E-9D
+                || Math.abs(stats.getTotalMultiplier("ENE") - eneOwn * spiritFactor)
                 > 1.0E-9D) {
             throw new IllegalStateException("spiritual progress must scale"
-                    + " nothing");
+                    + " every stat at the smaller scale (VIT "
+                    + stats.getTotalMultiplier("VIT") + " expected "
+                    + vitOwn * spiritFactor + ", ENE "
+                    + stats.getTotalMultiplier("ENE") + " expected "
+                    + eneOwn * spiritFactor + ")");
+        }
+        if (Math.abs(spiritStep - perGrade * 0.5D) > 1.0E-12D) {
+            throw new IllegalStateException(
+                    "the spiritual scale must default to half the"
+                            + " physical/energy step, got " + spiritStep);
         }
         helper.succeed();
     }
@@ -7090,6 +7111,782 @@ public final class SmokeGameTests {
                     "no realm factor, no cultivation line");
         }
         helper.succeed();
+    }
+
+    /**
+     * Canon A69 (dynamic KPR/BPR growth): a realm breakthrough pays
+     * its path's purity through the normal aspect payout - physical
+     * to blood Purity, energy to ki Purity, spiritual to nothing -
+     * at the configured gain, no-cap curved and ledgered like any
+     * focus payout. The default ships at the flagged 0.10.
+     */
+    @GameTest(template = "empty")
+    public static void breakthrough_purity_grant_pays(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+        if (Math.abs(CultivationConfig.purityBreakthroughGain() - 0.10D)
+                > 1.0E-12D) {
+            throw new IllegalStateException(
+                    "purity.breakthroughGain must default to the flagged"
+                            + " 0.10, got "
+                            + CultivationConfig.purityBreakthroughGain());
+        }
+        double kiBefore = CultivationAttributes.purityValue(player,
+                AspectCatalog.KI_PURITY);
+        double bloodBefore = CultivationAttributes.purityValue(player,
+                AspectCatalog.BLOOD_PURITY);
+        double kiExpected = NoCapCurve.apply(0.10D, kiBefore,
+                CultivationConfig.curveExponent(), CultivationConfig.curveKnee());
+
+        // Energy: ki Purity takes the curved step; blood Purity stays put.
+        data.addProgress(Track.ENERGY, 1000.0D);
+        if (!data.tryBreakthrough(player, Track.ENERGY)) {
+            throw new IllegalStateException(
+                    "a filled energy tier must break through");
+        }
+        expectNear(CultivationAttributes.purityValue(player,
+                AspectCatalog.KI_PURITY), kiBefore + kiExpected,
+                "the energy breakthrough's ki Purity grant");
+        expectNear(CultivationAttributes.purityValue(player,
+                AspectCatalog.BLOOD_PURITY), bloodBefore,
+                "the energy breakthrough must not touch blood Purity");
+        expectNear(data.focusGain(AspectCatalog.KI_PURITY), kiExpected,
+                "the grant must ledger like a focus payout");
+        expectNear(AttributeWrites.gainAmount(
+                player.getAttribute(purityAttribute(AspectCatalog.KI_PURITY)),
+                AspectCatalog.SOURCE), kiExpected,
+                "the grant must land in the one SOURCE modifier");
+
+        // Physical: blood Purity, ledgered the same way; ki untouched.
+        double kiAfterEnergy = CultivationAttributes.purityValue(player,
+                AspectCatalog.KI_PURITY);
+        double bloodExpected = NoCapCurve.apply(0.10D, bloodBefore,
+                CultivationConfig.curveExponent(), CultivationConfig.curveKnee());
+        data.addProgress(Track.PHYSICAL, 1000.0D);
+        if (!data.tryBreakthrough(player, Track.PHYSICAL)) {
+            throw new IllegalStateException(
+                    "a filled physical tier must break through");
+        }
+        expectNear(CultivationAttributes.purityValue(player,
+                AspectCatalog.BLOOD_PURITY), bloodBefore + bloodExpected,
+                "the physical breakthrough's blood Purity grant");
+        expectNear(CultivationAttributes.purityValue(player,
+                AspectCatalog.KI_PURITY), kiAfterEnergy,
+                "the physical breakthrough must not touch ki Purity");
+        expectNear(data.focusGain(AspectCatalog.BLOOD_PURITY), bloodExpected,
+                "the blood grant must ledger");
+
+        // Spiritual: no purity aspect exists - neither moves.
+        data.addProgress(Track.SPIRITUAL, 1000.0D);
+        if (!data.tryBreakthrough(player, Track.SPIRITUAL)) {
+            throw new IllegalStateException(
+                    "a filled spiritual tier must break through");
+        }
+        expectNear(CultivationAttributes.purityValue(player,
+                AspectCatalog.KI_PURITY), kiAfterEnergy,
+                "a spiritual breakthrough must not touch ki Purity");
+        expectNear(CultivationAttributes.purityValue(player,
+                AspectCatalog.BLOOD_PURITY), bloodBefore + bloodExpected,
+                "a spiritual breakthrough must not touch blood Purity");
+        helper.succeed();
+    }
+
+    /**
+     * Canon A69's curve: the second breakthrough's grant is smaller
+     * than the first (the no-cap curve decays with the value it
+     * feeds) yet still positive - bounded but never capped. The knee
+     * drops to 1.0 for the loud part and is restored after.
+     */
+    @GameTest(template = "empty")
+    public static void breakthrough_purity_no_cap_decay(GameTestHelper helper) {
+        ForgeConfigSpec.DoubleValue knee = doubleKnob("CURVE_KNEE");
+        double wasKnee = CultivationConfig.curveKnee();
+        try {
+            knee.set(1.0D);
+            Player player = helper.makeMockPlayer();
+            CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                    .resolve()
+                    .orElseThrow(() -> new IllegalStateException(
+                            "CultivationData missing"));
+            data.addProgress(Track.ENERGY, 1000.0D);
+            if (!data.tryBreakthrough(player, Track.ENERGY)) {
+                throw new IllegalStateException(
+                        "the first energy breakthrough must land");
+            }
+            double first = data.focusGain(AspectCatalog.KI_PURITY);
+            double valueAfterFirst = CultivationAttributes.purityValue(player,
+                    AspectCatalog.KI_PURITY);
+            expectNear(first, NoCapCurve.apply(0.10D, 1.0D,
+                    CultivationConfig.curveExponent(), 1.0D),
+                    "the first grant must run through the no-cap curve");
+
+            data.addProgress(Track.ENERGY, 1000.0D);
+            if (!data.tryBreakthrough(player, Track.ENERGY)) {
+                throw new IllegalStateException(
+                        "the second energy breakthrough must land");
+            }
+            double second = data.focusGain(AspectCatalog.KI_PURITY) - first;
+            expectNear(second, NoCapCurve.apply(0.10D, valueAfterFirst,
+                    CultivationConfig.curveExponent(), 1.0D),
+                    "the second grant must curve against the grown value");
+            if (!(second < first)) {
+                throw new IllegalStateException(
+                        "the no-cap curve must decay the second grant ("
+                                + first + " -> " + second + ")");
+            }
+            if (!(CultivationAttributes.purityValue(player,
+                    AspectCatalog.KI_PURITY) > valueAfterFirst)) {
+                throw new IllegalStateException(
+                        "decaying must never cap: the value must keep rising");
+            }
+        } finally {
+            knee.set(wasKnee);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A69's config-off: purity.breakthroughGain at 0 silences
+     * the dynamic channel (the breakthrough itself still advances the
+     * ladder) while the AP purchase channel keeps working - the knob
+     * gates only the new grant.
+     */
+    @GameTest(template = "empty")
+    public static void breakthrough_grant_config_off(GameTestHelper helper) {
+        ForgeConfigSpec.DoubleValue gain = doubleKnob(
+                "PURITY_BREAKTHROUGH_GAIN");
+        double wasGain = CultivationConfig.purityBreakthroughGain();
+        try {
+            gain.set(0.0D);
+            Player player = helper.makeMockPlayer();
+            CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                    .resolve()
+                    .orElseThrow(() -> new IllegalStateException(
+                            "CultivationData missing"));
+            data.addProgress(Track.ENERGY, 1000.0D);
+            if (!data.tryBreakthrough(player, Track.ENERGY)) {
+                throw new IllegalStateException(
+                        "the breakthrough must still advance the ladder");
+            }
+            if (CultivationAttributes.purityValue(player,
+                    AspectCatalog.KI_PURITY) != 1.0D
+                    || data.focusGain(AspectCatalog.KI_PURITY) != 0.0D) {
+                throw new IllegalStateException(
+                        "a zero gain must grant no dynamic growth, got divisor "
+                                + CultivationAttributes.purityValue(player,
+                                        AspectCatalog.KI_PURITY)
+                                + " ledger "
+                                + data.focusGain(AspectCatalog.KI_PURITY));
+            }
+            // The AP channel is independent of the knob.
+            stats(player).getResources().addPendingAttributePoints(3);
+            if (PurityPurchase.buy(player, AspectCatalog.KI_PURITY, 3) != 3) {
+                throw new IllegalStateException(
+                        "the AP purchase must keep working with the dynamic"
+                                + " channel off");
+            }
+        } finally {
+            gain.set(wasGain);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The gate list's meditation channel, end to end: a full Sparking
+     * sit on the ki Purity aspect focus grows the divisor through the
+     * payout redirect, and the modifier carries exactly the ledgered
+     * total.
+     */
+    @GameTest(template = "empty")
+    public static void meditation_focus_pays_purity(GameTestHelper helper) {
+        helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
+        ServerPlayer player = new FakePlayer(helper.getLevel(),
+                new GameProfile(UUID.randomUUID(), "purity-sit-test"));
+        BlockPos feet = helper.absolutePos(new BlockPos(0, 1, 0));
+        player.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+        player.move(MoverType.SELF, new Vec3(0.0D, -0.5D, 0.0D));
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "CultivationData missing"));
+        data.setFocus("aspect:" + AspectCatalog.KI_PURITY);
+
+        CommandDispatcher<CommandSourceStack> dispatcher =
+                helper.getLevel().getServer().getCommands().getDispatcher();
+        double paid = sitOnce(helper, dispatcher, player);
+        if (!(paid > 0.0D)) {
+            throw new IllegalStateException("the sit must pay a yield");
+        }
+        double ki = CultivationAttributes.purityValue(player,
+                AspectCatalog.KI_PURITY);
+        if (!(ki > 1.0D)) {
+            throw new IllegalStateException(
+                    "the aspect sit must grow ki Purity, divisor is " + ki);
+        }
+        expectNear(AttributeWrites.gainAmount(
+                        player.getAttribute(purityAttribute(
+                                AspectCatalog.KI_PURITY)),
+                        AspectCatalog.SOURCE),
+                data.focusGain(AspectCatalog.KI_PURITY),
+                "the sit's modifier must carry the ledgered total");
+        helper.succeed();
+    }
+
+    /**
+     * Canon A69's composition point: a meditation aspect payout, an
+     * AP purchase and a breakthrough grant all land in ONE SOURCE
+     * modifier and ONE focusGains entry - the sum of the three - so
+     * the channels compose without ever double-counting, and the row's
+     * points read that same sum in anchor units.
+     */
+    @GameTest(template = "empty")
+    public static void purity_growth_channels_one_ledger(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "CultivationData missing"));
+
+        // Channel 1: the meditation aspect payout. The yield stays
+        // small - a 10.0 yield alone fills the 10.0 divisor ceiling
+        // and leaves the AP purchase no room (ruling 4's anchor cap).
+        if (!FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("aspect:" + AspectCatalog.KI_PURITY),
+                0.5D)) {
+            throw new IllegalStateException(
+                    "the meditation aspect channel must pay");
+        }
+        double meditationGain = data.focusGain(AspectCatalog.KI_PURITY);
+
+        // Channel 2: the AP purchase.
+        stats(player).getResources().addPendingAttributePoints(5);
+        if (PurityPurchase.buy(player, AspectCatalog.KI_PURITY, 5) != 5) {
+            throw new IllegalStateException("the AP channel must pay");
+        }
+        double apGain = data.focusGain(AspectCatalog.KI_PURITY)
+                - meditationGain;
+
+        // Channel 3: the A69 breakthrough grant.
+        data.addProgress(Track.ENERGY, 1000.0D);
+        if (!data.tryBreakthrough(player, Track.ENERGY)) {
+            throw new IllegalStateException(
+                    "the breakthrough channel must run");
+        }
+        double breakthroughGain = data.focusGain(AspectCatalog.KI_PURITY)
+                - meditationGain - apGain;
+        if (!(meditationGain > 0.0D && apGain > 0.0D
+                && breakthroughGain > 0.0D)) {
+            throw new IllegalStateException(
+                    "all three channels must land positive gains ("
+                            + meditationGain + " / " + apGain + " / "
+                            + breakthroughGain + ")");
+        }
+
+        // ONE modifier carries the ledger's sum, and it is the only
+        // modifier our source ever wrote.
+        double total = data.focusGain(AspectCatalog.KI_PURITY);
+        AttributeInstance instance = player.getAttribute(
+                purityAttribute(AspectCatalog.KI_PURITY));
+        expectNear(AttributeWrites.gainAmount(instance, AspectCatalog.SOURCE),
+                total, "the single modifier must equal the ledger total");
+        int ours = 0;
+        for (net.minecraft.world.entity.ai.attributes.AttributeModifier
+                modifier : instance.getModifiers()) {
+            if (AspectCatalog.SOURCE.equals(modifier.getName())) {
+                ours++;
+            }
+        }
+        if (ours != 1) {
+            throw new IllegalStateException(
+                    "the three channels must share one modifier, found "
+                            + ours);
+        }
+        // The row's points read the same sum (raw attribute - the A72
+        // spirit factor never leaks into the purchasable reading).
+        int expectedPoints = (int) Math.round(total
+                * CultivationConfig.purityStatAnchor()
+                / CultivationAttributes.DIVISOR_SPAN);
+        if (CultivationAttributes.statValue(player,
+                AspectCatalog.KI_PURITY) != expectedPoints) {
+            throw new IllegalStateException(
+                    "the row must read the ledgered sum in anchor units,"
+                            + " expected " + expectedPoints + ", got "
+                            + CultivationAttributes.statValue(player,
+                                    AspectCatalog.KI_PURITY));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A72: spiritual-path cultivation boosts all 8 stats -
+     * every DMZ stat key receives the spiritual factor on top of its
+     * own track factor (half the physical/energy per-grade step at
+     * the 0.5 default), and both purity divisors pick the same factor
+     * up at their cost funnels.
+     */
+    @GameTest(template = "empty")
+    public static void spiritual_path_boosts_all_eight_stats(
+            GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "CultivationData missing"));
+        StatsData dmz = stats(player);
+        double perGrade = CultivationConfig.realmMultiplierPerGrade();
+        if (Math.abs(CultivationConfig.realmSpiritualScale() - 0.5D)
+                > 1.0E-12D) {
+            throw new IllegalStateException(
+                    "realm.spiritualScale must default to the flagged 0.5,"
+                            + " got " + CultivationConfig.realmSpiritualScale());
+        }
+        data.addProgress(Track.PHYSICAL, 1000.0D);
+        data.addProgress(Track.SPIRITUAL, 1000.0D);
+        double physical = 1.0D + perGrade * 9.0D;
+        double spirit = 1.0D + perGrade * 0.5D * 9.0D;
+
+        // The six main rows' keys: STR/SKP/VIT/DEF/STM carry the
+        // physical factor, PWR/ENE their energy one, and RES (no
+        // track claims it) rides the spirit factor alone.
+        expectNear(dmz.getTotalMultiplier("STR"), physical * spirit,
+                "STR must carry physical x spirit");
+        expectNear(dmz.getTotalMultiplier("SKP"), physical * spirit,
+                "SKP must carry physical x spirit");
+        expectNear(dmz.getTotalMultiplier("VIT"), physical * spirit,
+                "VIT must carry physical x spirit");
+        expectNear(dmz.getTotalMultiplier("DEF"), physical * spirit,
+                "DEF must carry physical x spirit");
+        expectNear(dmz.getTotalMultiplier("STM"), physical * spirit,
+                "STM must carry physical x spirit");
+        expectNear(dmz.getTotalMultiplier("RES"), spirit,
+                "RES must carry the spirit factor");
+        expectNear(dmz.getTotalMultiplier("PWR"), spirit,
+                "PWR must carry energy(1.0) x spirit");
+        expectNear(dmz.getTotalMultiplier("ENE"), spirit,
+                "ENE must carry energy(1.0) x spirit");
+
+        // KPR/BPR: the same factor, multiplied once at the funnel.
+        for (String purity : new String[]{AspectCatalog.KI_PURITY,
+                AspectCatalog.BLOOD_PURITY}) {
+            expectNear(CultivationAttributes.effectiveDivisor(player, purity),
+                    CultivationAttributes.purityValue(player, purity) * spirit,
+                    purity + " must read raw x spirit at its funnel");
+            if (!(CultivationAttributes.effectiveDivisor(player, purity)
+                    > CultivationAttributes.purityValue(player, purity))) {
+                throw new IllegalStateException(
+                        purity + " must be boosted by the spirit path");
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A72's config-off: realm.spiritualScale at 0 restores the
+     * pre-A72 numbers byte for byte - own-track factors only, RES
+     * still unscaled, and the purity funnels reading the raw
+     * divisor.
+     */
+    @GameTest(template = "empty")
+    public static void spiritual_boost_config_off_neutral(
+            GameTestHelper helper) {
+        ForgeConfigSpec.DoubleValue scale = doubleKnob(
+                "REALM_SPIRITUAL_SCALE");
+        double wasScale = CultivationConfig.realmSpiritualScale();
+        try {
+            Player player = helper.makeMockPlayer();
+            CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                    .resolve()
+                    .orElseThrow(() -> new IllegalStateException(
+                            "CultivationData missing"));
+            StatsData dmz = stats(player);
+            double perGrade = CultivationConfig.realmMultiplierPerGrade();
+            data.addProgress(Track.PHYSICAL, 1000.0D);
+            data.addProgress(Track.SPIRITUAL, 1000.0D);
+
+            double strDefault = dmz.getTotalMultiplier("STR");
+            scale.set(0.0D);
+            double knobRead = CultivationConfig.realmSpiritualScale();
+            double strOff = dmz.getTotalMultiplier("STR");
+            expectNear(strOff, 1.0D + perGrade * 9.0D,
+                    "with the scale off, STR must read own-track only"
+                            + " (defaultRead=" + strDefault + ", knobRead="
+                            + knobRead + ", knobGet=" + scale.get()
+                            + ", loaded=" + CultivationConfig.SPEC.isLoaded()
+                            + ")");
+            expectNear(dmz.getTotalMultiplier("RES"), 1.0D,
+                    "with the scale off, RES must stay unscaled (pre-A72)");
+            expectNear(dmz.getTotalMultiplier("PWR"), 1.0D,
+                    "with the scale off, PWR must stay at its energy factor");
+            expectNear(CultivationAttributes.effectiveDivisor(player,
+                    AspectCatalog.KI_PURITY),
+                    CultivationAttributes.purityValue(player,
+                            AspectCatalog.KI_PURITY),
+                    "with the scale off, the funnel must read the raw divisor");
+            expectNear(CultivationAttributes.effectiveDivisor(player,
+                    AspectCatalog.BLOOD_PURITY),
+                    CultivationAttributes.purityValue(player,
+                            AspectCatalog.BLOOD_PURITY),
+                    "with the scale off, the funnel must read the raw divisor");
+        } finally {
+            scale.set(wasScale);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A72 x A69 x AP composition: the three raw channels stack
+     * in the attribute/ledger (one modifier, one sum), the spirit
+     * factor multiplies that raw divisor exactly ONCE at the funnel,
+     * the purchasable row points stay raw (AP contract untouched by
+     * the spirit factor), and the row's realm line keeps reading the
+     * own-track factor alone.
+     */
+    @GameTest(template = "empty")
+    public static void spiritual_purity_composition_single_multiply(
+            GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "CultivationData missing"));
+        data.addProgress(Track.SPIRITUAL, 1000.0D);
+        double perGrade = CultivationConfig.realmMultiplierPerGrade();
+        double spirit = 1.0D + perGrade * CultivationConfig.realmSpiritualScale()
+                * 9.0D;
+
+        // Three raw channels onto blood Purity: meditation, AP, A69.
+        // The meditation yield stays small so the divisor keeps room
+        // under the anchor cap for the AP click that follows.
+        if (!FocusWriters.pay(player, data, MeditationYield.parseFocus(
+                "aspect:" + AspectCatalog.BLOOD_PURITY), 0.5D)) {
+            throw new IllegalStateException("the meditation channel must pay");
+        }
+        stats(player).getResources().addPendingAttributePoints(4);
+        if (PurityPurchase.buy(player, AspectCatalog.BLOOD_PURITY, 4) != 4) {
+            throw new IllegalStateException("the AP channel must pay");
+        }
+        data.addProgress(Track.PHYSICAL, 1000.0D);
+        if (!data.tryBreakthrough(player, Track.PHYSICAL)) {
+            throw new IllegalStateException("the breakthrough must run");
+        }
+        double raw = CultivationAttributes.purityValue(player,
+                AspectCatalog.BLOOD_PURITY);
+        double total = data.focusGain(AspectCatalog.BLOOD_PURITY);
+        expectNear(raw, 1.0D + total,
+                "the raw divisor must be exactly 1 + the ledger sum");
+        expectNear(AttributeWrites.gainAmount(player.getAttribute(
+                        purityAttribute(AspectCatalog.BLOOD_PURITY)),
+                        AspectCatalog.SOURCE), total,
+                "the one modifier must carry the ledger sum");
+
+        // The spirit factor multiplies ONCE, at the funnel only.
+        expectNear(CultivationAttributes.effectiveDivisor(player,
+                AspectCatalog.BLOOD_PURITY), raw * spirit,
+                "the funnel must read raw x spirit exactly once");
+
+        // The purchasable row stays raw: the spirit factor never
+        // inflates the AP contract or the displayed points.
+        int expectedPoints = (int) Math.round(total
+                * CultivationConfig.purityStatAnchor()
+                / CultivationAttributes.DIVISOR_SPAN);
+        if (CultivationAttributes.statValue(player,
+                AspectCatalog.BLOOD_PURITY) != expectedPoints) {
+            throw new IllegalStateException(
+                    "the row points must stay raw (AP contract), expected "
+                            + expectedPoints + ", got "
+                            + CultivationAttributes.statValue(player,
+                                    AspectCatalog.BLOOD_PURITY));
+        }
+
+        // The row's realm line keeps reading the own-track factor -
+        // the spirit factor never leaks into a "Body Realm" line.
+        expectNear(RealmGradeMultiplier.factor(Track.PHYSICAL, data),
+                1.0D + perGrade * 9.0D,
+                "the row line's realm factor must stay own-track only");
+        helper.succeed();
+    }
+
+    /**
+     * Canon A72's boundaries: the physical/energy scales themselves
+     * are untouched (the own-track row-line reads and the speed seam
+     * stay pre-A72), the spiritual factor reaches only the injected
+     * total, and the shipped per-grade step keeps its default.
+     */
+    @GameTest(template = "empty")
+    public static void physical_energy_scale_unchanged_by_spirit(
+            GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "CultivationData missing"));
+        StatsData dmz = stats(player);
+        if (Math.abs(CultivationConfig.realmMultiplierPerGrade() - 0.005D)
+                > 1.0E-12D) {
+            throw new IllegalStateException(
+                    "multiplierPerGrade must keep its 0.005 default, got "
+                            + CultivationConfig.realmMultiplierPerGrade());
+        }
+        double speedBefore = dmz.getSpeed();
+        double ownBefore = RealmGradeMultiplier.factorForStat("VIT", dmz);
+
+        data.addProgress(Track.SPIRITUAL, 1000.0D);
+
+        // The own-track reads (row lines, speed) never absorb the
+        // spirit factor - speed is physical-only (flagged).
+        expectNear(RealmGradeMultiplier.factorForStat("VIT", dmz), ownBefore,
+                "the row-line factor must stay own-track only");
+        expectNear(RealmGradeMultiplier.factorForSpeed(dmz), ownBefore,
+                "the speed seam must stay physical-only (flagged)");
+        expectNear(dmz.getSpeed(), speedBefore,
+                "spiritual grades must not move speed");
+        if (!(dmz.getTotalMultiplier("VIT")
+                > RealmGradeMultiplier.factorForStat("VIT", dmz))) {
+            throw new IllegalStateException(
+                    "the spirit factor must reach the injected total");
+        }
+        if (!(RealmGradeMultiplier.totalFactorForStat("VIT", dmz)
+                > RealmGradeMultiplier.factorForStat("VIT", dmz))) {
+            throw new IllegalStateException(
+                    "the spirit factor must reach the injected total");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A75's gate, unit level: Sparking's stock
+     * {@code MeditationRules.pays} refuses a training zone outright
+     * (the block that zeroed meditation in the time chamber), our
+     * gate drops that flag while the knob is on - budgets still
+     * decide - and restores it byte-for-byte when the knob is off.
+     */
+    @GameTest(template = "empty")
+    public static void training_zone_gate_logic(GameTestHelper helper) {
+        MeditationRules.Budget budget = new MeditationRules.Budget();
+        // The cited block: the stock gate answers false for a zone.
+        if (MeditationRules.pays(budget, 3600, 1200, true)) {
+            throw new IllegalStateException(
+                    "Sparking's stock gate must block a training zone"
+                            + " (the A75 block)");
+        }
+        // Default: the block is removed, the budget alone decides.
+        if (!CultivationConfig.meditationAllowTrainingZones()) {
+            throw new IllegalStateException(
+                    "meditation.allowTrainingZones must default to on");
+        }
+        boolean open = TrainingZones.pays(budget, 3600, 1200, true);
+        boolean normal = MeditationRules.pays(budget, 3600, 1200, false);
+        if (open != normal || !open) {
+            throw new IllegalStateException(
+                    "with the knob on a zone must pay like a normal spot");
+        }
+        // The budgets still hold inside the zone.
+        MeditationRules.Budget exhausted = new MeditationRules.Budget();
+        java.lang.reflect.Field session;
+        try {
+            session = MeditationRules.Budget.class.getDeclaredField("session");
+            session.setAccessible(true);
+            session.setInt(exhausted, 1200);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(
+                    "Sparking's Budget.session must stay reachable", e);
+        }
+        if (TrainingZones.pays(exhausted, 3600, 1200, true)) {
+            throw new IllegalStateException(
+                    "an exhausted session budget must not pay even with"
+                            + " the block removed");
+        }
+
+        // Knob off: the stock block returns, normal spots unchanged.
+        ForgeConfigSpec.BooleanValue allow = booleanKnob(
+                "MEDITATION_ALLOW_TRAINING_ZONES");
+        try {
+            allow.set(false);
+            if (CultivationConfig.meditationAllowTrainingZones()) {
+                throw new IllegalStateException(
+                        "the knob must turn the removal off");
+            }
+            if (TrainingZones.pays(budget, 3600, 1200, true)) {
+                throw new IllegalStateException(
+                        "with the knob off the stock training-zone block"
+                                + " must hold");
+            }
+            if (!TrainingZones.pays(budget, 3600, 1200, false)) {
+                throw new IllegalStateException(
+                        "with the knob off a normal spot must still pay");
+            }
+        } finally {
+            allow.set(true);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A75/A75.1, end to end: a real Sparking sit inside a
+     * forced training zone (the world's ambient gravity above 1 -
+     * the same flag the chamber flips) pays NOTHING with the knob
+     * off (Sparking's stock "training" block) and pays a full yield
+     * with the knob on - the chamber's dimension bonus rides a
+     * separate mechanism that this gate never touches.
+     */
+    @GameTest(template = "empty")
+    public static void training_zone_sit_pays_end_to_end(
+            GameTestHelper helper) {
+        helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
+        ServerPlayer player = new FakePlayer(helper.getLevel(),
+                new GameProfile(UUID.randomUUID(), "training-zone-test"));
+        BlockPos feet = helper.absolutePos(new BlockPos(0, 1, 0));
+        player.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+        player.move(MoverType.SELF, new Vec3(0.0D, -0.5D, 0.0D));
+        CommandDispatcher<CommandSourceStack> dispatcher =
+                helper.getLevel().getServer().getCommands().getDispatcher();
+
+        GeneralServerConfig.GravityConfig gravity =
+                ConfigManager.getServerConfig().getGravity();
+        java.util.Map<String, Double> worlds = gravity.getGravityPerWorld();
+        if (worlds == null) {
+            throw new IllegalStateException(
+                    "DMZ's gravityPerWorld map must ship populated");
+        }
+        String dimId = helper.getLevel().dimension().location().toString();
+        Double wasGravity = worlds.get(dimId);
+        ForgeConfigSpec.BooleanValue allow = booleanKnob(
+                "MEDITATION_ALLOW_TRAINING_ZONES");
+        try {
+            worlds.put(dimId, 8.0D);
+
+            // Knob off: the stock block zeroes the zone's sit.
+            allow.set(false);
+            double blocked = sitQuiet(helper, dispatcher, player);
+            if (blocked > 0.0D) {
+                throw new IllegalStateException(
+                        "with the block restored a training-zone sit must"
+                                + " pay nothing, paid " + blocked);
+            }
+
+            // Knob on: the same zone pays a full yield (A75).
+            allow.set(true);
+            double paid = sitOnce(helper, dispatcher, player);
+            if (!(paid > 0.0D)) {
+                throw new IllegalStateException(
+                        "with the block removed the zone's sit must pay");
+            }
+        } finally {
+            allow.set(true);
+            if (wasGravity == null) {
+                worlds.remove(dimId);
+            } else {
+                worlds.put(dimId, wasGravity);
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Runs one full sit without asserting its payout (the A75 block's
+     * zero-pay phase) and returns what the cycle recorded.
+     *
+     * @param helper the running test
+     * @param dispatcher the server's command dispatcher
+     * @param player the sitting player
+     * @return the yield that sit recorded (0 when blocked)
+     */
+    private static double sitQuiet(GameTestHelper helper,
+                                   CommandDispatcher<CommandSourceStack> dispatcher,
+                                   ServerPlayer player) {
+        long now = helper.getLevel().getGameTime();
+        CompoundTag root = player.getPersistentData()
+                .getCompound(MeditationRules.ROOT);
+        root.putInt("heute", 0);
+        root.putInt("sitzung", 0);
+        root.putLong("zuletzt", now);
+        root.putLong("tag", Math.floorDiv(now, 24000L));
+        player.getPersistentData().put(MeditationRules.ROOT, root);
+
+        dispatchMeditate(dispatcher, player);
+        if (!Meditation.meditating(player.getUUID())) {
+            throw new IllegalStateException("the sit did not start (Sparking refused)");
+        }
+        TickEvent.PlayerTickEvent endPhase = new TickEvent.PlayerTickEvent(
+                TickEvent.Phase.END, player);
+        for (int i = 0; i < 105; i++) {
+            Meditation.tick(endPhase);
+        }
+        double paid = SitGain.of(player.getUUID());
+        dispatchMeditate(dispatcher, player);
+        return paid;
+    }
+
+    /**
+     * The purity attribute under our namespace (every A69/A72
+     * assertion reads the same registered instance).
+     *
+     * @param name the attribute name ({@code ki_purity} /
+     *     {@code blood_purity})
+     * @return the registered attribute
+     */
+    private static Attribute purityAttribute(String name) {
+        Attribute attribute = ForgeRegistries.ATTRIBUTES.getValue(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, name));
+        if (attribute == null) {
+            throw new IllegalStateException(
+                    name + " attribute must register");
+        }
+        return attribute;
+    }
+
+    /**
+     * Asserts two figures agree to the suite's tolerance.
+     *
+     * @param actual the measured figure
+     * @param expected the figure the rules demand
+     * @param what the assertion's subject
+     */
+    private static void expectNear(double actual, double expected,
+                                   String what) {
+        if (Math.abs(actual - expected) > 1.0E-9D) {
+            throw new IllegalStateException(what + ": expected " + expected
+                    + ", got " + actual);
+        }
+    }
+
+    /**
+     * Reflects one of the suite's double config knobs (the established
+     * baseScale pattern).
+     *
+     * @param name the field name on {@link CultivationConfig}
+     * @return the knob
+     */
+    private static ForgeConfigSpec.DoubleValue doubleKnob(String name) {
+        try {
+            java.lang.reflect.Field field =
+                    CultivationConfig.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return (ForgeConfigSpec.DoubleValue) field.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(
+                    "the " + name + " knob must stay reachable", e);
+        }
+    }
+
+    /**
+     * Reflects one of the suite's boolean config knobs.
+     *
+     * @param name the field name on {@link CultivationConfig}
+     * @return the knob
+     */
+    private static ForgeConfigSpec.BooleanValue booleanKnob(String name) {
+        try {
+            java.lang.reflect.Field field =
+                    CultivationConfig.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return (ForgeConfigSpec.BooleanValue) field.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(
+                    "the " + name + " knob must stay reachable", e);
+        }
     }
 
     /**

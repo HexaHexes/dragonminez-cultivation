@@ -53,8 +53,10 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue STAMINA_COST_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue HEALTH_COST_MULTIPLIER;
     private static final ForgeConfigSpec.IntValue PURITY_STAT_ANCHOR;
+    private static final ForgeConfigSpec.DoubleValue PURITY_BREAKTHROUGH_GAIN;
     private static final ForgeConfigSpec.DoubleValue PROGRESS_RATE_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue REALM_MULTIPLIER_PER_GRADE;
+    private static final ForgeConfigSpec.DoubleValue REALM_SPIRITUAL_SCALE;
     private static final ForgeConfigSpec.DoubleValue CURVE_EXPONENT;
     private static final ForgeConfigSpec.DoubleValue CURVE_KNEE;
     private static final ForgeConfigSpec.DoubleValue SKILL_XP_PER_LEVEL;
@@ -63,6 +65,8 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue MEDITATION_BASE_YIELD;
     private static final ForgeConfigSpec.DoubleValue MEDITATION_TOP_FACTOR;
     private static final ForgeConfigSpec.BooleanValue MEDITATION_NO_TIME_LIMITS;
+    private static final ForgeConfigSpec.BooleanValue
+            MEDITATION_ALLOW_TRAINING_ZONES;
     private static final ForgeConfigSpec.BooleanValue FENGSHUI_ENABLED;
     private static final ForgeConfigSpec.IntValue FENGSHUI_RADIUS;
     private static final ForgeConfigSpec.IntValue
@@ -270,6 +274,16 @@ public final class CultivationConfig {
                         "ceiling (10000 = 1 point is 1/10000th of the span;",
                         "raise it to make each point worth less).")
                 .defineInRange("statAnchor", 10000, 1, 1000000);
+        PURITY_BREAKTHROUGH_GAIN = builder
+                .comment("Canon A69 (dynamic KPR/BPR growth): purity divisor",
+                        "units granted to the breakthrough's path purity",
+                        "(physical -> blood Purity, energy -> ki Purity) when",
+                        "a realm breakthrough lands, through the same no-cap",
+                        "curve, ledger and modifier as a focus payout. 0.10",
+                        "is about two aspect-focus cycles per breakthrough;",
+                        "0 disables this channel (AP purchase and the",
+                        "meditation aspect focus are unaffected).")
+                .defineInRange("breakthroughGain", 0.10D, 0.0D, 100.0D);
         builder.pop();
 
         builder.comment("Realm progression").push("realm");
@@ -283,6 +297,17 @@ public final class CultivationConfig {
                         "~120-grade ladder lands near x1.6 end-game; 0 turns",
                         "the realm factor off entirely).")
                 .defineInRange("multiplierPerGrade", 0.005D, 0.0D, 10.0D);
+        REALM_SPIRITUAL_SCALE = builder
+                .comment("Canon A72 (spirit path boosts all 8 stats): the",
+                        "SPIRITUAL ladder's own per-grade step is",
+                        "multiplierPerGrade x this scale, and that factor",
+                        "multiplies EVERY stat DMZ scales (and both purity",
+                        "divisors at their cost funnels) on top of each",
+                        "stat's own track factor. 0.5 = half the physical/",
+                        "energy scale (the owner's smaller-scale default);",
+                        "0 turns the spirit boost off (byte-identical to",
+                        "pre-A72 behaviour).")
+                .defineInRange("spiritualScale", 0.5D, 0.0D, 10.0D);
         builder.pop();
 
         builder.comment("Growth formula foundation: the diminishing / no-cap",
@@ -338,6 +363,16 @@ public final class CultivationConfig {
                         "limit lines and the status line). false restores",
                         "Sparking's stock budgets and stock wording.")
                 .define("noTimeLimits", true);
+        MEDITATION_ALLOW_TRAINING_ZONES = builder
+                .comment("Canon A75/A75.1: Sparking refuses to pay meditation",
+                        "in 'already training' zones (the Hyperbolic Time",
+                        "Chamber dimension, the Whis staff dimension and any",
+                        "gravity above 1) and reports the unpaid reason as",
+                        "'training'. true (default) removes that block - the",
+                        "sit pays normally and the chamber's HTC rate bonus",
+                        "composes on top; false keeps Sparking's stock block.",
+                        "The daily/session budgets still apply either way.")
+                .define("allowTrainingZones", true);
         builder.pop();
 
         builder.comment("Meditation site factor (cultivation#1 M2): the sit's",
@@ -1067,6 +1102,19 @@ public final class CultivationConfig {
     }
 
     /**
+     * Canon A69: the purity divisor units one realm breakthrough
+     * grants the track's purity aspect (0 disables the channel).
+     *
+     * @return the breakthrough grant (default 0.10)
+     */
+    public static double purityBreakthroughGain() {
+        if (!SPEC.isLoaded()) {
+            return 0.10D;
+        }
+        return PURITY_BREAKTHROUGH_GAIN.get();
+    }
+
+    /**
      * @return the realm progress rate multiplier
      */
     public static double progressRateMultiplier() {
@@ -1088,6 +1136,21 @@ public final class CultivationConfig {
             return 0.005D;
         }
         return REALM_MULTIPLIER_PER_GRADE.get();
+    }
+
+    /**
+     * Canon A72: the spiritual ladder's scale against the physical/
+     * energy scale - the spirit factor steps by
+     * {@link #realmMultiplierPerGrade()} x this value (0.5 = half the
+     * other paths' per-grade gain; 0 turns the spirit boost off).
+     *
+     * @return the spiritual scale (default 0.5)
+     */
+    public static double realmSpiritualScale() {
+        if (!SPEC.isLoaded()) {
+            return 0.5D;
+        }
+        return REALM_SPIRITUAL_SCALE.get();
     }
 
     /**
@@ -1169,13 +1232,25 @@ public final class CultivationConfig {
      * from the player-facing text; off, Sparking's stock budgets and
      * stock wording stand.
      *
-     * <p>FLAG (owner): ships {@code false} (stock behaviour), flip it
-     * to {@code true} for the pack's default.</p>
+     * <p>Ships {@code true} (owner ruling A74.3); {@code false}
+     * restores stock behaviour.</p>
      *
      * @return whether meditation runs without time limits
      */
     public static boolean meditationNoTimeLimits() {
         return SPEC.isLoaded() && MEDITATION_NO_TIME_LIMITS.get();
+    }
+
+    /**
+     * Canon A75/A75.1: whether meditation may pay inside Sparking's
+     * "already training" zones (the time-chamber dimension, the Whis
+     * staff dimension, gravity above 1). false restores Sparking's
+     * stock block byte-for-byte.
+     *
+     * @return true when the training-zone block is removed (default)
+     */
+    public static boolean meditationAllowTrainingZones() {
+        return !SPEC.isLoaded() || MEDITATION_ALLOW_TRAINING_ZONES.get();
     }
 
     /**
