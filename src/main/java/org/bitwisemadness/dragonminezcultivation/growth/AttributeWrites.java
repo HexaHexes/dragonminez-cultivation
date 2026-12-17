@@ -53,6 +53,32 @@ public final class AttributeWrites {
     }
 
     /**
+     * Writes one source's whole contribution in a single modifier, any
+     * operation: removes first, then adds the given amount (0 clears the
+     * source). Unlike {@link #addGain} this never accumulates, so a
+     * re-derived total lands exactly where the formula says.
+     *
+     * @param instance the attribute to write (null = nothing to do)
+     * @param source the stable source label
+     * @param amount the total amount this source contributes
+     * @param operation how the amount composes with the base value
+     */
+    public static void setGain(AttributeInstance instance, String source,
+                               double amount,
+                               AttributeModifier.Operation operation) {
+        if (instance == null || source == null || operation == null) {
+            return;
+        }
+        UUID id = modifierId(instance, source);
+        instance.removeModifier(id);
+        if (amount == 0.0D) {
+            return;
+        }
+        instance.addPermanentModifier(
+                new AttributeModifier(id, source, amount, operation));
+    }
+
+    /**
      * Removes everything one source has written to an attribute -
      * the same stable UUID {@link #addGain} derives, so the pair is
      * idempotent: remove first, then re-add a known total.

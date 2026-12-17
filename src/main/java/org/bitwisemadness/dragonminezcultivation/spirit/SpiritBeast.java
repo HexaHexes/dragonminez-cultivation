@@ -44,6 +44,7 @@ public final class SpiritBeast {
         if (realm != null) {
             realm.setBaseValue(roll.realmStage());
         }
+        SpiritBeastGrowth.onPromote(mob);
     }
 
     /**

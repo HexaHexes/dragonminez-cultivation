@@ -42,6 +42,8 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritSpawnEvents;
 import org.bitwisemadness.dragonminezcultivation.teaching.TeachingReload;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderReload;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritBeast;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritBeastGrowth;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritCoreDrops;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleEvents;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleReload;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleTravel;
@@ -131,6 +133,9 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(CultivationCommands::onRegisterCommands);
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onPlayerLoggedOut);
         MinecraftForge.EVENT_BUS.addListener(SpiritBeast::onStartTracking);
+        MinecraftForge.EVENT_BUS.addListener(SpiritBeastGrowth::onLivingTick);
+        MinecraftForge.EVENT_BUS.addListener(SpiritBeastGrowth::onLivingDeath);
+        MinecraftForge.EVENT_BUS.addListener(SpiritCoreDrops::onLivingDrops);
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onLevelLoad);
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onLevelUnload);
