@@ -13,6 +13,7 @@ import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmGradeMultiplier;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.util.DisplayPrecision;
 
 /**
  * The 7th and 8th stat rows' shared content (owner ruling: KPR and
@@ -203,8 +204,9 @@ public final class PurityRows {
      * The row's cultivation line: its realm factor for the row's
      * track, or null when no realm scales the row - the stock shape
      * of the bonus mixin's line (moved here so both mixin and rows
-     * can call it; a mixin may only merge private members). Three
-     * decimals, per the decimal ruling.
+     * can call it; a mixin may only merge private members). The
+     * decimals follow the synced display precision - three, per the
+     * decimal ruling, at the default.
      *
      * @param adds the aspects landing on this row (track lookup)
      * @return the cultivation line, or null when the row is plain
@@ -230,7 +232,7 @@ public final class PurityRows {
         if (factor == 1.0D) {
             return null;
         }
-        String value = String.format(Locale.ROOT, "%.3f", factor);
+        String value = DisplayPrecision.format(Locale.ROOT, factor);
         return MenuPaint.tr(CULTIVATION_KEY,
                 Component.translatable(REALM_KEY, value).getString());
     }
@@ -276,14 +278,15 @@ public final class PurityRows {
     }
 
     /**
-     * The bonus stat as it prints: the live divisor, three decimals
-     * (ruling 5: decimals live only here).
+     * The bonus stat as it prints: the live divisor at the synced
+     * display precision (three decimals at the default; ruling 5:
+     * decimals live only here).
      *
      * @param divisor the live cost divisor
      * @return the bonus text ({@code 1.450})
      */
     public static String bonusText(double divisor) {
-        return String.format(Locale.ROOT, "%.3f", divisor);
+        return DisplayPrecision.format(Locale.ROOT, divisor);
     }
 
     /**

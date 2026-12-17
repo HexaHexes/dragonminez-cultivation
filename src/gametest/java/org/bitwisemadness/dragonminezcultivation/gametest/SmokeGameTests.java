@@ -98,6 +98,7 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.registry.Effects;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
+import org.bitwisemadness.dragonminezcultivation.util.DisplayPrecision;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -105,9 +106,19 @@ import com.yami.dmzsparking.meditation.Meditation;
 import com.yami.dmzsparking.meditation.MeditationConfig;
 import com.yami.dmzsparking.meditation.MeditationRules;
 import java.lang.reflect.Field;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.fml.config.ConfigTracker;
+import net.minecraftforge.fml.config.ModConfig;
+import com.electronwill.nightconfig.core.Config;
+import com.electronwill.nightconfig.core.CommentedConfig;
+import com.electronwill.nightconfig.toml.TomlFormat;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -757,6 +768,69 @@ public final class SmokeGameTests {
         }
         TeachingCosts.INSTANCE.clear();
         CreationCosts.INSTANCE.clear();
+        helper.succeed();
+    }
+
+    /**
+     * Display precision (issue #4 box 4) rides Forge's server-config sync,
+     * not our packet: the login handshake ships the server's config file
+     * bytes and applies them with {@code ModConfig#acceptSyncedConfig}. This
+     * pushes edited bytes through that same entry point, checks the config
+     * value and the display holder both move, then restores the file bytes
+     * and checks both come back to the default.
+     */
+    @GameTest(template = "empty")
+    public static void display_precision_sync_round_trip(GameTestHelper helper) {
+        ModConfig config = ConfigTracker.INSTANCE.fileMap()
+                .get(CultivationConfig.FILE_NAME);
+        if (config == null) {
+            throw new IllegalStateException("our server config is not registered");
+        }
+        try {
+            if (!Files.exists(config.getFullPath())) {
+                config.save();
+            }
+        } catch (RuntimeException error) {
+            throw new IllegalStateException("our server config file could not be written", error);
+        }
+        byte[] original;
+        Path serverConfigDir;
+        try {
+            original = Files.readAllBytes(config.getFullPath());
+            // getFullPath reads the live file config, so capture the folder
+            // before the sync bytes below replace it with an in-memory one.
+            serverConfigDir = config.getFullPath().getParent();
+        } catch (IOException error) {
+            throw new IllegalStateException("our server config file is missing", error);
+        }
+        try {
+            Config raw = TomlFormat.instance().createParser()
+                    .parse(new ByteArrayInputStream(original));
+            if (!(raw instanceof CommentedConfig parsed)) {
+                throw new IllegalStateException("our server config did not parse as TOML");
+            }
+            parsed.set(List.of("display", "precisionDecimals"), 2);
+            ByteArrayOutputStream edited = new ByteArrayOutputStream();
+            TomlFormat.instance().createWriter().write(parsed, edited);
+            config.acceptSyncedConfig(edited.toByteArray());
+            if (CultivationConfig.displayPrecisionDecimals() != 2) {
+                throw new IllegalStateException("the synced bytes must read 2, got "
+                        + CultivationConfig.displayPrecisionDecimals());
+            }
+            if (DisplayPrecision.decimals() != 2) {
+                throw new IllegalStateException("the display holder must follow the sync, got "
+                        + DisplayPrecision.decimals());
+            }
+        } finally {
+            // Reopen the file so the tracker's shutdown save finds its file
+            // config again instead of the in-memory copy the sync left.
+            config.acceptSyncedConfig(original);
+            ConfigTracker.INSTANCE.loadConfigs(ModConfig.Type.SERVER, serverConfigDir);
+        }
+        if (CultivationConfig.displayPrecisionDecimals() != DisplayPrecision.DEFAULT
+                || DisplayPrecision.decimals() != DisplayPrecision.DEFAULT) {
+            throw new IllegalStateException("the original bytes must restore the default");
+        }
         helper.succeed();
     }
     /**
