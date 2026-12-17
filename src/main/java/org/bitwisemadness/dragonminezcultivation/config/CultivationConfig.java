@@ -109,6 +109,7 @@ public final class CultivationConfig {
             PouchCategory.CORE, 16,
             PouchCategory.RARITY_MATERIAL, 16,
             PouchCategory.GEM, 64);
+    private static final ForgeConfigSpec.IntValue BACKPACK_MAX_STORAGE;
     private static final ForgeConfigSpec.IntValue BACKPACK_MAX_UPGRADE_SLOTS;
 
     static {
