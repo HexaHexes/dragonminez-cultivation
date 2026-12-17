@@ -66,12 +66,6 @@ public final class PurityRows {
         {"ki_purity"}, {"blood_purity"}
     };
 
-    /** The cultivation line's translation keys (the stock pair). */
-    private static final String CULTIVATION_KEY =
-            "gui.dragonminez_cultivation.stats.cultivation";
-    private static final String REALM_KEY =
-            "gui.dragonminez_cultivation.stats.realm";
-
     /** Row and corner label keys (the abbreviations, ruling 2). */
     private static final String LABEL_KPR =
             "gui.dragonminez_cultivation.stats.kpr";
@@ -202,11 +196,14 @@ public final class PurityRows {
 
     /**
      * The row's cultivation line: its realm factor for the row's
-     * track, or null when no realm scales the row - the stock shape
-     * of the bonus mixin's line (moved here so both mixin and rows
-     * can call it; a mixin may only merge private members). The
-     * decimals follow the synced display precision - three, per the
-     * decimal ruling, at the default.
+     * track, or null when no realm scales the row (canon A65: ONE
+     * shared builder for every panel - the text comes from
+     * {@link RealmGradeMultiplier#realmLine}, byte-for-byte the
+     * Bonus section's entry wording, and the component wraps it the
+     * way the stock entry prints: the DMZ font through
+     * {@link MenuPaint#lit} and GREEN). The decimals follow the
+     * synced display precision - three, per the decimal ruling, at
+     * the default.
      *
      * @param adds the aspects landing on this row (track lookup)
      * @return the cultivation line, or null when the row is plain
@@ -222,19 +219,20 @@ public final class PurityRows {
             return null;
         }
         double factor = 1.0D;
+        Track track = null;
         for (String aspect : adds) {
-            Track track = RealmGradeMultiplier.trackForAspect(aspect);
+            track = RealmGradeMultiplier.trackForAspect(aspect);
             if (track != null) {
                 factor = RealmGradeMultiplier.factor(track, data);
                 break;
             }
+            track = null;
         }
-        if (factor == 1.0D) {
+        String text = RealmGradeMultiplier.realmLine(track, factor);
+        if (text == null) {
             return null;
         }
-        String value = DisplayPrecision.format(Locale.ROOT, factor);
-        return MenuPaint.tr(CULTIVATION_KEY,
-                Component.translatable(REALM_KEY, value).getString());
+        return MenuPaint.lit(text).withStyle(ChatFormatting.GREEN);
     }
 
     /**

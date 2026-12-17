@@ -62,9 +62,6 @@ public final class StatsCultivationBonusMixin {
     /** The row whose tooltip is being built (client render thread). */
     private static int cultivation$row = -1;
 
-    /** The attribute row (left plate) whose tooltip is building. */
-    private static int cultivation$attrRow = -1;
-
     /**
      * The statistics rows in order (their {@code STATISTICS}): the
      * aspects whose track feeds that row, for the realm factor. RES
@@ -98,23 +95,6 @@ public final class StatsCultivationBonusMixin {
     }
 
     /**
-     * The left plate's attribute row under construction (its own
-     * field: {@code stat} and {@code statistic} never nest).
-     *
-     * @param data the viewed stats
-     * @param row the attribute row (0..5)
-     * @param cir the injection callback (the target returns a Tip, so
-     *     Mixin demands the returnable form even though we ignore it)
-     */
-    @Inject(method = "stat(Lcom/dragonminez/common/stats/StatsData;I)"
-            + "Lcom/yami/dmzsparking/client/menu/frame/StatsTexts$Tip;",
-            at = @At("HEAD"))
-    private static void cultivation$noteAttrRow(StatsData data, int row,
-            CallbackInfoReturnable<?> cir) {
-        cultivation$attrRow = row;
-    }
-
-    /**
      * The line joins the row's **advanced** section - the owner
      * ruling: bonus stats from cultivation belong under the
      * descriptions that show when hovering a statistic with shift
@@ -144,31 +124,6 @@ public final class StatsCultivationBonusMixin {
             return extras;
         }
         cultivation$place(extras, PurityRows.cultivationLine(ROW_ADDS[row]));
-        return extras;
-    }
-
-    /**
-     * The same rule for the left plate's attribute rows: the line
-     * joins their advanced section, shift-gated and last. Their
-     * extras list is the {@code ArrayList} the target built (only
-     * their description is a fixed {@code List.of}), so appending in
-     * place needs no copy.
-     *
-     * @param extras the attribute row's advanced-description lines
-     * @return the same list, with the line or the offer appended
-     */
-    @ModifyArg(method = "stat(Lcom/dragonminez/common/stats/StatsData;I)"
-            + "Lcom/yami/dmzsparking/client/menu/frame/StatsTexts$Tip;",
-            at = @At(value = "INVOKE",
-                    target = "Lcom/yami/dmzsparking/client/menu/frame"
-                            + "/StatsTexts$Tip;<init>(Lnet/minecraft/network"
-                            + "/chat/Component;Ljava/util/List;Ljava/util/"
-                            + "List;I)V"),
-            index = 2)
-    private static List<Component> cultivation$attributeBonus(
-            List<Component> extras) {
-        cultivation$place(extras,
-                PurityRows.cultivationLineFor(cultivation$attrRow));
         return extras;
     }
 

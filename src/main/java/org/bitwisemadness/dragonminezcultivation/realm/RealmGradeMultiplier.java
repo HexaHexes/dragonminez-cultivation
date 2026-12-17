@@ -2,9 +2,11 @@
 package org.bitwisemadness.dragonminezcultivation.realm;
 
 import com.dragonminez.common.stats.StatsData;
+import java.util.Locale;
 import net.minecraft.world.entity.player.Player;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.util.BonusValueFormat;
 
 /**
  * Realm/grade as a stat multiplier (owner ruling: the realm/grade
@@ -100,7 +102,19 @@ public final class RealmGradeMultiplier {
      * @return the entry name, or null when no realm scales the key
      */
     public static String bonusName(String statKey) {
-        Track track = trackForStat(statKey);
+        return bonusName(trackForStat(statKey));
+    }
+
+    /**
+     * The entry name for one track - the single home of the
+     * Body/Ki/Spirit spelling both the Bonus entries and the
+     * standalone realm line use (canon A65's one shared builder).
+     *
+     * @param track the track the factor rides
+     * @return the raw entry name ({@code Body_Realm} ...), or null
+     *     without a track
+     */
+    public static String bonusName(Track track) {
         if (track == null) {
             return null;
         }
@@ -109,6 +123,31 @@ public final class RealmGradeMultiplier {
             case ENERGY -> "Ki_Realm";
             case SPIRITUAL -> "Spirit_Realm";
         };
+    }
+
+    /**
+     * The standard realm-factor line (canon A65): byte-for-byte the
+     * text the Bonus section's display-only entry renders -
+     * {@code Body Realm: x1.015} - the raw name with the stock
+     * underscore replace, {@code ": x"}, and the value through
+     * {@link BonusValueFormat} (whole factors keep DMZ's whole-number
+     * look, fractions print the synced precision, three decimals by
+     * default, so a 0.005-grade step survives). Every row's
+     * cultivation line on both panels routes through this one
+     * builder; the entry mixins and the line emitters share the
+     * wording by construction.
+     *
+     * @param track the track the factor rides (null = none)
+     * @param factor the live realm factor
+     * @return the line's text, or null when no realm scales it
+     */
+    public static String realmLine(Track track, double factor) {
+        String name = bonusName(track);
+        if (name == null || factor == 1.0D) {
+            return null;
+        }
+        return name.replace('_', ' ') + ": x"
+                + BonusValueFormat.flat(Locale.ROOT, factor);
     }
 
     /**
