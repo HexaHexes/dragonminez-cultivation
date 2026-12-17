@@ -37,9 +37,11 @@ import org.bitwisemadness.dragonminezcultivation.registry.Effects;
  * (icon + timer) is the player-facing line, no chat. No food bar, no
  * nutrition.
  *
- * <p>The display name follows canon A25's core pattern: a stamped pill
- * prefixes its path ("Body Meditation Pill"), an unstamped stack keeps
- * the plain "Meditation Pill". Canons A53/A53.1 split the axes: the
+ * <p>The display name follows canon A60 (DMZ senzu-bean style, the
+ * exact bytes of {@code Senzu Bean (§cHealth§r)}): a stamped pill
+ * appends a colored parenthetical path - "Meditation Pill
+ * (§cBody§r)" / "(§bKi§r)" / "(§eSpirit§r)" - an unstamped stack
+ * keeps the plain "Meditation Pill". Canons A53/A53.1 split the axes: the
  * {@code pill_path} stamp drives the texture (the model predicate),
  * the color ladder (tint), the effects and the names, while the
  * {@code pill_type} stamp is semantic family data (meditation /
@@ -177,10 +179,15 @@ public final class PillItem extends Item {
     }
 
     /**
-     * The pill names itself by its stamped path (canon A25's core
-     * pattern): "Body Meditation Pill" / "Ki Meditation Pill" /
-     * "Spirit Meditation Pill", composed from the stamp over the base
-     * lang name; an unknown or missing stamp keeps the plain name.
+     * The pill names itself by its stamped path (canon A60, DMZ
+     * senzu-bean style): "Meditation Pill (§cBody§r)" / "(§bKi§r)" /
+     * "(§eSpirit§r)" - the exact byte shape of DMZ's
+     * {@code Senzu Bean (§cHealth§r)}, composed over the base lang
+     * name; an unknown or missing stamp keeps the plain name.
+     * Colors mirror DMZ's beans for the analogous variants
+     * (health→body §c, ki→ki §b, stamina→spirit §e - FLAGGED: §e
+     * yellow inherits from bean Stamina while our spiritual ladder
+     * is violet).
      *
      * @param stack the stack being named
      * @return the composed display name
@@ -189,12 +196,19 @@ public final class PillItem extends Item {
     public Component getName(ItemStack stack) {
         CompoundTag tag = stack.getTag();
         String path = tag != null ? tag.getString(TAG_PILL_PATH) : "";
-        if (PATH_BODY.equals(path) || PATH_KI.equals(path)
-                || PATH_SPIRIT.equals(path)) {
-            return Component.literal(Character.toUpperCase(path.charAt(0))
-                    + path.substring(1) + " ").append(super.getName(stack));
+        String color = switch (path) {
+            case PATH_BODY -> "§c";
+            case PATH_KI -> "§b";
+            case PATH_SPIRIT -> "§e";
+            default -> null;
+        };
+        if (color == null) {
+            return super.getName(stack);
         }
-        return super.getName(stack);
+        return Component.empty().append(super.getName(stack))
+                .append(Component.literal(
+                        " (" + color + Character.toUpperCase(path.charAt(0))
+                        + path.substring(1) + "§r)"));
     }
 
     /**
