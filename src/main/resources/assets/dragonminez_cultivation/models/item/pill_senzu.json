@@ -1,0 +1,27 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "dragonminez_cultivation:item/pill_senzu_health_base",
+    "layer1": "dragonminez_cultivation:item/pill_senzu_health_overlay"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "dragonminez_cultivation:senzu_type": 0
+      },
+      "model": "dragonminez_cultivation:item/pill_senzu_health"
+    },
+    {
+      "predicate": {
+        "dragonminez_cultivation:senzu_type": 1
+      },
+      "model": "dragonminez_cultivation:item/pill_senzu_ki"
+    },
+    {
+      "predicate": {
+        "dragonminez_cultivation:senzu_type": 2
+      },
+      "model": "dragonminez_cultivation:item/pill_senzu_stamina"
+    }
+  ]
+}

@@ -26,6 +26,7 @@ import org.bitwisemadness.dragonminezcultivation.item.PouchKind;
 import org.bitwisemadness.dragonminezcultivation.item.StampedItem;
 import org.bitwisemadness.dragonminezcultivation.item.TabMatrix;
 import org.bitwisemadness.dragonminezcultivation.pills.PillItem;
+import org.bitwisemadness.dragonminezcultivation.pills.SenzuPillItem;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
@@ -64,17 +65,22 @@ public final class Items {
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB,
                     DragonMineZCultivation.MOD_ID);
 
-    /** Body Meditation Pill (A25 rename): right-click grants the body-path meditation boost (#58); blank row, tint getPillTint. */
-    public static final RegistryObject<Item> PILL_BODY =
-            ITEMS.register("pill_body", () -> new PillItem(Track.PHYSICAL));
+    /**
+     * The meditation pill (canon A41): ONE item, the path lives in the
+     * {@code pill_path} stamp (body/ki/spirit) that drives the model
+     * predicate, the display name and the consume; blank row kept
+     * (A24), tint getPillTint.
+     */
+    public static final RegistryObject<Item> PILL =
+            ITEMS.register("pill", () -> new PillItem());
 
-    /** Ki Meditation Pill (A25 rename): right-click grants the ki-path meditation boost (#58); blank row, tint getPillTint. */
-    public static final RegistryObject<Item> PILL_KI =
-            ITEMS.register("pill_ki", () -> new PillItem(Track.ENERGY));
-
-    /** Spirit Meditation Pill (A25 rename): right-click grants the spirit-path meditation boost (#58); blank row, tint getPillTint. */
-    public static final RegistryObject<Item> PILL_SPIRIT =
-            ITEMS.register("pill_spirit", () -> new PillItem(Track.SPIRITUAL));
+    /**
+     * The senzu pill (canon A41.1): ONE item, the variant lives in the
+     * {@code senzu_type} stamp (health/ki/stamina) that drives the
+     * model predicate and the display name.
+     */
+    public static final RegistryObject<Item> PILL_SENZU =
+            ITEMS.register("pill_senzu", () -> new SenzuPillItem());
 
     /** Ki-nourishing oil (stamped rows only, tint getOilTint, demonic=false). */
     public static final RegistryObject<Item> OIL_KI =
@@ -133,7 +139,7 @@ public final class Items {
     public static final RegistryObject<CreativeModeTab> TAB =
             TABS.register("cultivation", () -> buildTab(
                     "itemGroup.dragonminez_cultivation.cultivation",
-                    () -> new ItemStack(PILL_KI.get()), Items::isCultivationPath,
+                    () -> new ItemStack(PILL.get()), Items::isCultivationPath,
                     Items::pouchMatrix, null));
 
     /** The Materials tab: spirit herbs and beast cores, plus the material matrix. */
@@ -147,7 +153,7 @@ public final class Items {
     public static final RegistryObject<CreativeModeTab> PILLS_TAB =
             TABS.register("pills", () -> buildTab(
                     "itemGroup.dragonminez_cultivation.pills",
-                    () -> new ItemStack(PILL_KI.get()),
+                    () -> new ItemStack(PILL.get()),
                     Items::isPillPath, Items::pillMatrix, MATERIALS_KEY));
 
     private Items() {
@@ -186,10 +192,12 @@ public final class Items {
 
     /**
      * @param path the registry path (namespace already filtered)
-     * @return true for the pill and oil items (senzu pills join by name later)
+     * @return true for the meditation pill, the senzu pill, every
+     *         {@code pill_}-prefixed item and the oils
      */
     private static boolean isPillPath(String path) {
-        return path.startsWith("pill_") || path.startsWith("oil_");
+        return "pill".equals(path) || path.startsWith("pill_")
+                || path.startsWith("oil_");
     }
 
     /**
