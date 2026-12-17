@@ -36,10 +36,10 @@ public class RealmMaterialWish extends ItemListWish {
     }
 
     /**
-     * The grade every wish stack carries (flagged for owner: grade 1 is
-     * the floor; the creative-matrix 1-and-9 reading is the alternative).
+     * The grade every wish stack carries (canon A31.3: grade 9 - the
+     * ceiling of the 1..9 ladder - instead of the grade-1 floor).
      */
-    public static final int WISH_GRADE = 1;
+    public static final int WISH_GRADE = 9;
 
     private static final Random RANDOM = new Random();
 
