@@ -150,13 +150,15 @@ public final class MeditationStatusMixin {
     /**
      * The end-of-sit summary's two dead slots: the stock "+0 TP,
      * mastery +0.00" args become this sit's cultivation harvest and the
-     * focus it landed on. The player comes from the stop HEAD stash
-     * (the tick-stashed one may belong to another player), so the
-     * harvest and focus are read from the sit that is actually ending.
+     * focus it landed on. The wording is ours too - Sparking's stock line
+     * claims TP and mastery in exactly those slots. The player comes from
+     * the stop HEAD stash (the tick-stashed one may belong to another
+     * player), so the harvest and focus are read from the sit that is
+     * actually ending.
      *
      * @param key the translation key Sparking asked for
      * @param args the translation args Sparking prepared (7 slots)
-     * @return our summary for Sparking's key, Sparking's otherwise
+     * @return our summary for Sparking's summary key, Sparking's otherwise
      */
     @Redirect(method = "stop", remap = true, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/network/chat/Component;translatable(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"))
@@ -168,7 +170,8 @@ public final class MeditationStatusMixin {
         args[3] = String.format(Locale.ROOT, "%.2f",
                 SitGain.of(player == null ? null : player.getUUID()));
         args[4] = cultivation$focusLabel(player);
-        return Component.translatable(key, args);
+        return Component.translatable(
+                "message.dragonminez_cultivation.meditation.summary", args);
     }
 
     /**
@@ -237,9 +240,10 @@ public final class MeditationStatusMixin {
     /**
      * The focus line must always render: Sparking only adds its mastery
      * line when {@code session.mastery > 0}, and decision 7 keeps that
-     * at zero for everyone but the UI-mastery leak. The focus therefore
-     * rides the gain add (the popup's first element), so every sit
-     * shows it right after the harvest.
+     * at zero for everyone - the last Ultra Instinct channel is
+     * redirected in the payout mixin too. The focus therefore rides the
+     * gain add (the popup's first element), so every sit shows it right
+     * after the harvest.
      *
      * @param parts the popup's lines, gain first
      * @param gain the gain element Sparking is adding

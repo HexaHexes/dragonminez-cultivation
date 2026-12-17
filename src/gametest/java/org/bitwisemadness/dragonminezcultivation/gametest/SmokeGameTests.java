@@ -35,6 +35,8 @@ import com.dragonminez.common.stats.StatsCapability;
 import com.dragonminez.common.stats.StatsData;
 import com.dragonminez.common.stats.character.BonusStats;
 import com.dragonminez.common.stats.character.BonusStats.StatBonus;
+import com.dragonminez.common.config.ConfigManager;
+import com.dragonminez.common.config.FormConfig;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -72,9 +74,12 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.yami.dmzsparking.meditation.Meditation;
+import com.yami.dmzsparking.meditation.MeditationConfig;
 import com.yami.dmzsparking.meditation.MeditationRules;
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.UUID;
+import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -919,6 +924,278 @@ public final class SmokeGameTests {
                     + " time runs out");
         }
         helper.succeed();
+    }
+
+    /**
+     * Decision 7's last form-mastery channel: a pay cycle whose setup makes
+     * instinct eligible (Deep stage, the Ultra Instinct skill at the sign
+     * form's unlock level, Sparking's configured rate above zero) banks no
+     * mastery on any form of the group and leaves the session's mastery
+     * total - the popup's mastery line gate - at zero, while the focus
+     * payout still lands. The same session with our config off pays
+     * Sparking's stock rate again, so the pin proves the redirect rather
+     * than an inert setup.
+     */
+    @GameTest(template = "empty")
+    public static void meditation_pays_no_form_mastery(GameTestHelper helper) {
+        // Same grounded fake player as the payout test: Sparking refuses
+        // airborne starts and the interruption rules expect the floor.
+        helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
+        ServerPlayer player = new FakePlayer(helper.getLevel(),
+                new GameProfile(UUID.randomUUID(), "ui-mastery-test"));
+        BlockPos feet = helper.absolutePos(new BlockPos(0, 1, 0));
+        player.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+        player.move(MoverType.SELF, new Vec3(0.0D, -0.5D, 0.0D));
+
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("StatsData missing"));
+        com.dragonminez.common.stats.character.Character character = stats.getCharacter();
+        FormConfig group = ConfigManager.getStackFormGroup("ultrainstinct");
+        if (group == null || group.getForms() == null || group.getForms().isEmpty()) {
+            throw new IllegalStateException("the ultrainstinct stack group must load"
+                    + " for instinct to be eligible at all");
+        }
+        // instinct's own pick: the group's first unlock-gated form.
+        FormConfig.FormData target = group.getForms().values().stream()
+                .filter(f -> f.getUnlockOnSkillLevel() != null)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException(
+                        "no unlock-gated ultrainstinct form to be eligible"));
+        int level = target.getUnlockOnSkillLevel();
+        double rate = uiMasteryRate();
+        if (level < 1 || rate <= 0.0D
+                || MeditationRules.uiMastery(3, rate, 0.0D, 1.0D, true, false)
+                        <= 0.0D) {
+            throw new IllegalStateException("instinct-eligible config required: form "
+                    + target.getName() + " unlocks at level " + level + ", rate "
+                    + rate);
+        }
+        if ("ultrainstinct".equals(character.getActiveStackFormGroup())) {
+            throw new IllegalStateException("worn UI would refuse the payout anyway");
+        }
+        // Grounded sits only: the float needs the meditation skill as well.
+        if (stats.getSkills().getMaxSkillLevel("meditation") > 0) {
+            stats.getSkills().setSkillLevel("meditation", 0);
+        }
+        if (stats.getSkills().getMaxSkillLevel("ultrainstinct") < level) {
+            stats.getSkills().registerDefaultSkill("ultrainstinct", level);
+        }
+        stats.getSkills().setSkillLevel("ultrainstinct", level);
+        if (stats.getSkills().getSkillLevel("ultrainstinct") != level) {
+            throw new IllegalStateException("the Ultra Instinct skill must sit at "
+                    + level + " for instinct to own the payout");
+        }
+        Map<String, FormConfig.FormData> forms = group.getForms();
+        Map<String, Double> formBefore = new HashMap<>();
+        Map<String, Double> stackBefore = new HashMap<>();
+        for (Map.Entry<String, FormConfig.FormData> entry : forms.entrySet()) {
+            String name = entry.getValue().getName();
+            formBefore.put(entry.getKey(),
+                    character.getFormMasteries().getMastery("ultrainstinct", name));
+            stackBefore.put(entry.getKey(),
+                    character.getStackFormMasteries().getMastery("ultrainstinct", name));
+        }
+
+        CommandDispatcher<CommandSourceStack> dispatcher =
+                helper.getLevel().getServer().getCommands().getDispatcher();
+        dispatchMeditate(dispatcher, player);
+        if (!Meditation.meditating(player.getUUID())) {
+            throw new IllegalStateException("the sit did not start (Sparking refused)");
+        }
+
+        Object session = meditationSession(player);
+        // Deep stage needs 300 sitting seconds: jump the session just below
+        // the boundary so the next 100-tick pay cycle runs at stage 3.
+        setSessionInt(session, "ticks", 5900);
+        TickEvent.PlayerTickEvent endPhase = new TickEvent.PlayerTickEvent(
+                TickEvent.Phase.END, player);
+        for (int i = 0; i < 105; i++) {
+            Meditation.tick(endPhase);
+        }
+        if (!Meditation.meditating(player.getUUID())) {
+            throw new IllegalStateException("the sit ended early (interruption fired)");
+        }
+        if (sessionInt(session, "ticks") < 6000
+                || sessionInt(session, "topStage") < 3) {
+            throw new IllegalStateException(
+                    "the paying cycle must run at the Deep stage");
+        }
+        if (SitGain.of(player.getUUID()) <= 0.0D) {
+            throw new IllegalStateException("the focus payout must land, or this pin"
+                    + " would cover a cycle that never paid");
+        }
+        double sessionMastery = sessionDouble(session, "mastery");
+        if (sessionMastery != 0.0D) {
+            throw new IllegalStateException("the session mastery total must stay at"
+                    + " zero, got " + sessionMastery);
+        }
+        for (Map.Entry<String, FormConfig.FormData> entry : forms.entrySet()) {
+            String name = entry.getValue().getName();
+            double formNow = character.getFormMasteries()
+                    .getMastery("ultrainstinct", name);
+            double stackNow = character.getStackFormMasteries()
+                    .getMastery("ultrainstinct", name);
+            if (formNow != formBefore.get(entry.getKey())
+                    || stackNow != stackBefore.get(entry.getKey())) {
+                throw new IllegalStateException("meditation must bank no mastery on "
+                        + entry.getKey() + ": form " + formBefore.get(entry.getKey())
+                        + " -> " + formNow + ", stack " + stackBefore.get(entry.getKey())
+                        + " -> " + stackNow);
+            }
+        }
+
+        // Config-off transparency: with the switch down the same eligible
+        // cycle must pay Sparking's stock instinct rate again.
+        if (CultivationConfig.SPEC.isLoaded()) {
+            ForgeConfigSpec.BooleanValue enabled = cultivationEnabled();
+            boolean wasEnabled = enabled.get();
+            try {
+                enabled.set(false);
+                if (CultivationConfig.enabled()) {
+                    throw new IllegalStateException("the config-off switch must take");
+                }
+                setSessionInt(session, "ticks", 5900);
+                for (int i = 0; i < 105; i++) {
+                    Meditation.tick(endPhase);
+                }
+                double stockMastery = sessionDouble(session, "mastery");
+                double stockSign = character.getStackFormMasteries()
+                        .getMastery("ultrainstinct", target.getName());
+                if (!(stockMastery > 0.0D)
+                        || !(stockSign > stackBefore.get(target.getName()))) {
+                    throw new IllegalStateException("config-off must pay Sparking's"
+                            + " stock instinct rate (session mastery " + stockMastery
+                            + ", sign stack " + stockSign + ")");
+                }
+            } finally {
+                enabled.set(wasEnabled);
+            }
+        }
+
+        // Toggle off again so the session does not outlive the test.
+        dispatchMeditate(dispatcher, player);
+        helper.succeed();
+    }
+
+    /**
+     * Sparking's live session object - the package-private state inside
+     * {@code Meditation}'s ACTIVE map.
+     *
+     * @param player the sitting player
+     * @return the player's session object
+     */
+    private static Object meditationSession(ServerPlayer player) {
+        try {
+            Field active = Meditation.class.getDeclaredField("ACTIVE");
+            active.setAccessible(true);
+            Object session = ((Map<?, ?>) active.get(null)).get(player.getUUID());
+            if (session == null) {
+                throw new IllegalStateException("the sit must have a session to shape");
+            }
+            return session;
+        } catch (ReflectiveOperationException broken) {
+            throw new IllegalStateException("Meditation's session map unreadable: "
+                    + broken);
+        }
+    }
+
+    /**
+     * @param session the session object
+     * @param name the package-private field to open
+     * @return the opened field
+     */
+    private static Field sessionField(Object session, String name) {
+        try {
+            Field field = session.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException broken) {
+            throw new IllegalStateException("session." + name + " unreadable: "
+                    + broken);
+        }
+    }
+
+    /**
+     * @param session the session object
+     * @param name the int field to read
+     * @return the field's value
+     */
+    private static int sessionInt(Object session, String name) {
+        try {
+            return sessionField(session, name).getInt(session);
+        } catch (IllegalAccessException broken) {
+            throw new IllegalStateException("session." + name + " unreadable: "
+                    + broken);
+        }
+    }
+
+    /**
+     * @param session the session object
+     * @param name the int field to write
+     * @param value the value to store
+     */
+    private static void setSessionInt(Object session, String name, int value) {
+        try {
+            sessionField(session, name).setInt(session, value);
+        } catch (IllegalAccessException broken) {
+            throw new IllegalStateException("session." + name + " unwritable: "
+                    + broken);
+        }
+    }
+
+    /**
+     * @param session the session object
+     * @param name the double field to read
+     * @return the field's value
+     */
+    private static double sessionDouble(Object session, String name) {
+        try {
+            return sessionField(session, name).getDouble(session);
+        } catch (IllegalAccessException broken) {
+            throw new IllegalStateException("session." + name + " unreadable: "
+                    + broken);
+        }
+    }
+
+    /**
+     * Sparking's configured Ultra Instinct rate - the package-private
+     * value {@code instinct} reads, opened the way MeditationConfig
+     * itself guards it.
+     *
+     * @return the configured mastery per minute
+     */
+    private static double uiMasteryRate() {
+        try {
+            Field specField = MeditationConfig.class.getDeclaredField("SPEC");
+            specField.setAccessible(true);
+            Field rateField = MeditationConfig.class.getDeclaredField("UI_MASTERY");
+            rateField.setAccessible(true);
+            ForgeConfigSpec spec = (ForgeConfigSpec) specField.get(null);
+            ForgeConfigSpec.DoubleValue rate =
+                    (ForgeConfigSpec.DoubleValue) rateField.get(null);
+            return spec.isLoaded() ? rate.get() : rate.getDefault();
+        } catch (ReflectiveOperationException broken) {
+            throw new IllegalStateException("Sparking's UI mastery rate unreadable: "
+                    + broken);
+        }
+    }
+
+    /**
+     * Our config's on/off switch - the private {@code ENABLED} value every
+     * payout handler reads.
+     *
+     * @return the live enable switch
+     */
+    private static ForgeConfigSpec.BooleanValue cultivationEnabled() {
+        try {
+            Field field = CultivationConfig.class.getDeclaredField("ENABLED");
+            field.setAccessible(true);
+            return (ForgeConfigSpec.BooleanValue) field.get(null);
+        } catch (ReflectiveOperationException broken) {
+            throw new IllegalStateException("the cultivation enable switch is not"
+                    + " readable: " + broken);
+        }
     }
 
     /**
