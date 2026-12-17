@@ -31,6 +31,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -52,7 +53,6 @@ import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Tier;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
-import org.bitwisemadness.dragonminezcultivation.registry.Blocks;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritBeast;
@@ -107,9 +107,6 @@ public final class CultivationCommands {
 
     private static final SuggestionProvider<CommandSourceStack> SPECIES =
             (ctx, builder) -> SharedSuggestionProvider.suggest(SpiritSpecies.IDS, builder);
-    private static final SuggestionProvider<CommandSourceStack> PLACEABLE_SPECIES =
-            (ctx, builder) -> SharedSuggestionProvider.suggest(
-                    SpiritSpecies.BLOCK_IDS, builder);
     private static final SuggestionProvider<CommandSourceStack> BLOODLINES =
             (ctx, builder) -> SharedSuggestionProvider.suggest(
                     SpiritRoll.BLOODLINE_CLASSES, builder);
@@ -199,7 +196,7 @@ public final class CultivationCommands {
                                                 .executes(ctx -> convertHerb(ctx))))))
                 .then(Commands.literal("place")
                         .then(Commands.argument("species", StringArgumentType.word())
-                                .suggests(PLACEABLE_SPECIES)
+                                .suggests(SPECIES)
                                 .executes(ctx -> placeHerb(ctx))
                                 .then(gradeArgument()
                                         .executes(ctx -> placeHerb(ctx))
@@ -363,11 +360,12 @@ public final class CultivationCommands {
     }
 
     /**
-     * Swaps the looked-at or addressed plant for its spirit counterpart and
-     * stores the roll in the new block entity.
+     * Stamps the looked-at or addressed crop in place: the block stays the
+     * crop it is and its block entity stores the roll (issue #2, Option 1 -
+     * no spirit blocks exist to swap to).
      *
      * @param ctx the parsed command
-     * @return 1 when the plant was swapped
+     * @return 1 when the crop was stamped
      * @throws CommandSyntaxException on a miss, a foreign block or a bad class
      */
     private static int convertHerb(CommandContext<CommandSourceStack> ctx)
@@ -379,25 +377,28 @@ public final class CultivationCommands {
                 : lookAtPlant(source);
         BlockState state = level.getBlockState(pos);
         ResourceLocation blockId = ForgeRegistries.BLOCKS.getKey(state.getBlock());
-        SpiritSpecies.Entry entry = SpiritSpecies.bySourceBlock(blockId)
+        SpiritSpecies.bySourceBlock(blockId)
                 .orElseThrow(() -> NOT_A_PLANT.create(blockId));
-        SpiritRoll.Roll roll = roll(ctx);
-        Block block = Blocks.spiritBlock(entry.id()).orElseThrow();
-        level.setBlockAndUpdate(pos, block.defaultBlockState());
-        BlockEntity entity = level.getBlockEntity(pos);
-        if (entity instanceof SpiritHerbBlockEntity herb) {
-            herb.stamp(roll);
+        if (!state.is(BlockTags.CROPS)) {
+            throw NOT_A_PLANT.create(blockId);
         }
+        SpiritRoll.Roll roll = roll(ctx);
+        BlockEntity entity = level.getBlockEntity(pos);
+        if (!(entity instanceof SpiritHerbBlockEntity herb)) {
+            throw NOT_A_PLANT.create(blockId);
+        }
+        herb.stamp(roll);
         source.sendSuccess(() -> Component.translatable(MESSAGE + "herb_convert_ok",
                 blockId, roll.grade(), roll.bloodlineClass()), true);
         return 1;
     }
 
     /**
-     * Places the species' spirit block at the position with a fresh roll.
+     * Places the species' source crop at the position with a fresh roll and
+     * stamps the crop's block entity.
      *
      * @param ctx the parsed command
-     * @return 1 when the block was placed
+     * @return 1 when the crop was placed and stamped
      * @throws CommandSyntaxException on an unknown species or class
      */
     private static int placeHerb(CommandContext<CommandSourceStack> ctx)
@@ -408,14 +409,17 @@ public final class CultivationCommands {
                 .orElseThrow(() -> UNKNOWN_SPECIES.create(species));
         SpiritRoll.Roll roll = roll(ctx);
         BlockPos pos = blockPos(ctx, "pos");
-        Block block = Blocks.spiritBlock(entry.id())
-                .orElseThrow(() -> UNKNOWN_SPECIES.create(species));
+        Block block = ForgeRegistries.BLOCKS.getValue(entry.sourceBlock());
+        if (block == null) {
+            throw UNKNOWN_SPECIES.create(species);
+        }
         ServerLevel level = source.getLevel();
         level.setBlockAndUpdate(pos, block.defaultBlockState());
         BlockEntity entity = level.getBlockEntity(pos);
-        if (entity instanceof SpiritHerbBlockEntity herb) {
-            herb.stamp(roll);
+        if (!(entity instanceof SpiritHerbBlockEntity herb)) {
+            throw NOT_A_PLANT.create(entry.sourceBlock());
         }
+        herb.stamp(roll);
         source.sendSuccess(() -> Component.translatable(MESSAGE + "herb_place_ok",
                 roll.grade(), roll.bloodlineClass(), species), true);
         return 1;

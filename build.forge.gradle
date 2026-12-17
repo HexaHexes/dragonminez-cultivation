@@ -243,8 +243,8 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
 // runs SRG names in production, so the mixin annotation processor generates
 // the refmap and the jar manifest advertises the config to FML. The config
 // ships from src/main/templates/forge; the mixin classes live in shared src
-// behind `//? if forge {`. Every target in this repo is DMZ/mod code, so
-// the injections carry `remap = false`.
+// behind `//? if forge {`. Mod-code targets carry `remap = false`; Minecraft
+// targets (the crop slice) keep the default so the refmap maps them to SRG.
 mixin {
     add sourceSets.main, 'dragonminez_cultivation.mixins.refmap.json'
     // Registers the config with dev runs (MFG passes it to the launch; the

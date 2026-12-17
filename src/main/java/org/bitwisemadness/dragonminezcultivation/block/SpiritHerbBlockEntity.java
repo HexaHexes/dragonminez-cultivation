@@ -17,12 +17,16 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
 
 /**
- * The one block entity type every spirit herb block shares: blocks cannot
- * carry NBT, so the grade roll lives here from convert or place time until
- * the harvest drop reads it back (issue #2 - one roll, one source of truth).
+ * The one block entity every spirit-stamped crop carries (issue #2): blocks
+ * cannot carry NBT, so the grade roll lives here from convert or place time
+ * until the harvest drop reads it back - one roll, one source of truth.
+ *
+ * <p>Unstamped crops - every crop the mixin hosts by default - serialize no
+ * roll at all, which is what keeps the per-position chunk cost down.</p>
  */
 public class SpiritHerbBlockEntity extends BlockEntity {
 
+    private boolean stamped;
     private int grade = SpiritRoll.MIN_GRADE;
     private String bloodlineClass = SpiritRoll.BLOODLINE_CLASSES.get(0);
     private int realmStage = SpiritRoll.MIN_GRADE;
@@ -39,12 +43,20 @@ public class SpiritHerbBlockEntity extends BlockEntity {
      * @param roll the resolved grade and class
      */
     public void stamp(SpiritRoll.Roll roll) {
+        stamped = true;
         grade = roll.grade();
         bloodlineClass = roll.bloodlineClass();
         realmStage = roll.realmStage();
         energyAmount = roll.energyAmount();
         energyDensity = roll.energyDensity();
         setChanged();
+    }
+
+    /**
+     * @return true once a convert or place command stamped this plant
+     */
+    public boolean isStamped() {
+        return stamped;
     }
 
     /**
@@ -59,11 +71,11 @@ public class SpiritHerbBlockEntity extends BlockEntity {
      * The harvest drop: this plant's spirit item carrying this plant's
      * stored stamps, so the material keeps what the block showed.
      *
-     * @return the stamped spirit item, empty when the species is unknown
+     * @return the stamped spirit item, empty when unstamped or foreign
      */
     public ItemStack toItemStack() {
         Optional<String> species = speciesId();
-        if (species.isEmpty()) {
+        if (!stamped || species.isEmpty()) {
             return ItemStack.EMPTY;
         }
         Optional<Item> item = Items.spiritItem(species.get());
@@ -78,6 +90,10 @@ public class SpiritHerbBlockEntity extends BlockEntity {
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
+        if (!tag.contains(SpiritStamps.GRADE)) {
+            return;
+        }
+        stamped = true;
         grade = tag.getInt(SpiritStamps.GRADE);
         bloodlineClass = tag.getString(SpiritStamps.BLOODLINE_CLASS);
         realmStage = tag.getInt(SpiritStamps.REALM_STAGE);
@@ -94,6 +110,11 @@ public class SpiritHerbBlockEntity extends BlockEntity {
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
+        // An unstamped crop writes no roll: the default load state is exactly
+        // what it already is, so the fields would only grow every chunk file.
+        if (!stamped) {
+            return;
+        }
         tag.putInt(SpiritStamps.GRADE, grade);
         tag.putString(SpiritStamps.BLOODLINE_CLASS, bloodlineClass);
         tag.putInt(SpiritStamps.REALM_STAGE, realmStage);
@@ -102,11 +123,13 @@ public class SpiritHerbBlockEntity extends BlockEntity {
     }
 
     /**
-     * @return the species this block belongs to, empty for a foreign block
+     * @return the species this crop's spirit form carries, empty when the
+     *         block mirrors no registered species
      */
     private Optional<String> speciesId() {
         ResourceLocation blockId = ForgeRegistries.BLOCKS.getKey(getBlockState().getBlock());
-        return blockId == null ? Optional.empty() : SpiritSpecies.speciesOf(blockId);
+        return blockId == null ? Optional.empty()
+                : SpiritSpecies.bySourceBlock(blockId).map(SpiritSpecies.Entry::id);
     }
 }
 //?}
