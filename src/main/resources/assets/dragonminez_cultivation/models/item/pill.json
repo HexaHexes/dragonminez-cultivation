@@ -1,0 +1,27 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "dragonminez_cultivation:item/pill_body_base",
+    "layer1": "dragonminez_cultivation:item/pill_body_overlay"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "dragonminez_cultivation:path": 0
+      },
+      "model": "dragonminez_cultivation:item/pill_body"
+    },
+    {
+      "predicate": {
+        "dragonminez_cultivation:path": 1
+      },
+      "model": "dragonminez_cultivation:item/pill_ki"
+    },
+    {
+      "predicate": {
+        "dragonminez_cultivation:path": 2
+      },
+      "model": "dragonminez_cultivation:item/pill_spirit"
+    }
+  ]
+}

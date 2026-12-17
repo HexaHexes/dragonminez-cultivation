@@ -77,6 +77,8 @@ import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
 import org.bitwisemadness.dragonminezcultivation.pills.PillBoosts;
+import org.bitwisemadness.dragonminezcultivation.pills.PillItem;
+import org.bitwisemadness.dragonminezcultivation.pills.SenzuPillItem;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmGradeMultiplier;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
@@ -2104,24 +2106,56 @@ public final class SmokeGameTests {
     }
 
     /**
-     * The alchemy slice's registry contract: the eight items resolve
-     * under our namespace at their pinned stack sizes (64 pills/oils, 1
-     * bundle pouch), pouches are BundleItem subclasses (canon A3.3) -
-     * with the gem pouch present only while Apotheosis is loaded (A9.1)
-     * - and the Cultivation creative tab is registered.
+     * The alchemy slice's registry contract (canon A41/A41.1): the
+     * seven items resolve under our namespace at their pinned stack
+     * sizes (64 pills/oils, 1 bundle pouch), the three legacy pill ids
+     * are gone from the registry, pouches are BundleItem subclasses
+     * (canon A3.3) - with the gem pouch present only while Apotheosis
+     * is loaded (A9.1) - and the Cultivation creative tab is
+     * registered.
      */
     @GameTest(template = "empty")
     public static void alchemy_items_register(GameTestHelper helper) {
         for (String id : new String[] {
-                "pill_body", "pill_ki", "pill_spirit", "oil_ki", "oil_demonic"}) {
+                "pill", "pill_senzu", "oil_ki", "oil_demonic"}) {
             Item item = ForgeRegistries.ITEMS.getValue(
                     new ResourceLocation(DragonMineZCultivation.MOD_ID, id));
-            if (item == null || item.getMaxStackSize() != 64) {
+            if (item == null || item == net.minecraft.world.item.Items.AIR
+                    || item.getMaxStackSize() != 64) {
                 throw new IllegalStateException(id
                         + " must register as a 64-stack, got " + item);
             }
         }
         boolean gemRegisters = PouchKind.registers(PouchKind.GEM, LoaderAccess::isLoaded);
+        // A41's clean registry swap: the three per-path ids vanish.
+        for (String id : new String[] {
+                "pill_body", "pill_ki", "pill_spirit"}) {
+            Item item = ForgeRegistries.ITEMS.getValue(
+                    new ResourceLocation(DragonMineZCultivation.MOD_ID, id));
+            if (item != null && item != net.minecraft.world.item.Items.AIR) {
+                throw new IllegalStateException(id
+                        + " must no longer register (canon A41), got " + item);
+            }
+        }
+        // A41.1: the senzu pill names itself from its senzu_type stamp.
+        Item senzu = ForgeRegistries.ITEMS.getValue(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID,
+                        "pill_senzu"));
+        if (senzu == null || senzu == net.minecraft.world.item.Items.AIR) {
+            throw new IllegalStateException(
+                    "pill_senzu must register as a 64-stack, got none");
+        }
+        ItemStack stampedSenzu = new ItemStack(senzu);
+        stampedSenzu.getOrCreateTag().putString(
+                SenzuPillItem.TAG_SENZU_TYPE, SenzuPillItem.TYPE_HEALTH);
+        if (!"Health Senzu Pill".equals(stampedSenzu.getHoverName().getString())) {
+            throw new IllegalStateException("a health-stamped senzu pill must"
+                    + " name itself, got " + stampedSenzu.getHoverName().getString());
+        }
+        if (!"Senzu Pill".equals(new ItemStack(senzu).getHoverName().getString())) {
+            throw new IllegalStateException("an unstamped senzu pill must keep"
+                    + " the plain name");
+        }
         for (String id : new String[] {
                 "pouch_pill", "pouch_materials", "pouch_gem"}) {
             ResourceLocation key = new ResourceLocation(
@@ -2300,7 +2334,7 @@ public final class SmokeGameTests {
         Player player = helper.makeMockPlayer();
         ItemStack pouch = new ItemStack(Items.POUCH_PILL.get());
 
-        Slot slot = slotWith(new ItemStack(Items.PILL_KI.get(), 16));
+        Slot slot = slotWith(new ItemStack(Items.PILL.get(), 16));
         boolean handled = pouch.overrideStackedOnOther(slot,
                 ClickAction.SECONDARY, player);
         if (!handled || !slot.getItem().isEmpty() || storedCount(pouch) != 16) {
@@ -2326,7 +2360,7 @@ public final class SmokeGameTests {
 
         ItemStack slotPouch = new ItemStack(Items.POUCH_PILL.get());
         Slot carrier = slotWith(slotPouch);
-        ItemStack carried = new ItemStack(Items.PILL_KI.get(), 8);
+        ItemStack carried = new ItemStack(Items.PILL.get(), 8);
         slotPouch.overrideOtherStackedOnMe(carried, carrier,
                 ClickAction.SECONDARY, player, SlotAccess.NULL);
         if (!carried.isEmpty() || storedCount(slotPouch) != 8) {
@@ -2347,7 +2381,7 @@ public final class SmokeGameTests {
         }
 
         // ... and the tag did not loosen the rest of the filter.
-        Slot wrong = slotWith(new ItemStack(Items.PILL_KI.get(), 4));
+        Slot wrong = slotWith(new ItemStack(Items.PILL.get(), 4));
         materials.overrideStackedOnOther(wrong, ClickAction.SECONDARY, player);
         if (wrong.getItem().getCount() != 4 || storedCount(materials) != 8) {
             throw new IllegalStateException("a pill must never enter the materials pouch,"
@@ -2368,7 +2402,7 @@ public final class SmokeGameTests {
 
         ItemStack stamped = new ItemStack(Items.POUCH_PILL.get());
         stamped.getOrCreateTag().putInt(PouchTags.currentKey(PouchCategory.PILL), 4);
-        Slot slot = slotWith(new ItemStack(Items.PILL_KI.get(), 16));
+        Slot slot = slotWith(new ItemStack(Items.PILL.get(), 16));
         stamped.overrideStackedOnOther(slot, ClickAction.SECONDARY, player);
         if (storedCount(stamped) != 4 || slot.getItem().getCount() != 12) {
             throw new IllegalStateException("the stamped cap must bind before the stack,"
@@ -2382,7 +2416,7 @@ public final class SmokeGameTests {
 
         ItemStack plain = new ItemStack(Items.POUCH_PILL.get());
         int ceiling = CultivationConfig.maxCapacity(PouchCategory.PILL);
-        Slot stack = slotWith(new ItemStack(Items.PILL_KI.get(), 64));
+        Slot stack = slotWith(new ItemStack(Items.PILL.get(), 64));
         plain.overrideStackedOnOther(stack, ClickAction.SECONDARY, player);
         int expected = Math.min(64, ceiling);
         if (storedCount(plain) != expected || stack.getItem().getCount() != 64 - expected) {
@@ -2422,7 +2456,8 @@ public final class SmokeGameTests {
         // which the creative tab keeps only the floor and ceiling grade.
         int grades = TabMatrix.KEPT_GRADES.size();
 
-        // pill_body -> physical, pill_ki -> energy, pill_spirit -> spiritual.
+        // A41: the ONE pill item expands across all three paths - each
+        // row stamped pill_path so the predicate/tint/name resolve it.
         List<ItemStack> pills = TabMatrix.pills();
         int expectedPills = (physical + energy + spiritual) * grades;
         // oil_ki -> energy, oil_demonic -> physical (A37.1).
@@ -2455,6 +2490,15 @@ public final class SmokeGameTests {
                 || pillTag.getInt(PouchTags.PILL_REALM) < 1) {
             throw new IllegalStateException("pill rows must stamp a kept grade, purity 1.0"
                     + " and the realm tier, got " + pillTag);
+        }
+        // A41: every row of the single pill item carries its path, so the
+        // model predicate, the tint and the dynamic name resolve it.
+        for (ItemStack row : pills) {
+            CompoundTag tag = row.getTag();
+            if (tag == null || tag.getString(PillItem.TAG_PILL_PATH).isEmpty()) {
+                throw new IllegalStateException(
+                        "every pill matrix row must stamp pill_path, got " + tag);
+            }
         }
         CompoundTag oilTag = oils.get(0).getTag();
         if (oilTag == null || oilTag.getFloat(AlchemyTintHelper.TAG_PURITY) != 1.0F
@@ -2594,7 +2638,7 @@ public final class SmokeGameTests {
                     + " grade lines, got " + lines);
         }
         lines.clear();
-        ItemStack blankPillStack = new ItemStack(Items.PILL_BODY.get());
+        ItemStack blankPillStack = new ItemStack(Items.PILL.get());
         blankPillStack.getItem().appendHoverText(blankPillStack, helper.getLevel(),
                 lines, TooltipFlag.NORMAL);
         if (hasTranslatable(lines, "gui.dragonminez_cultivation.tooltip.stampedRealm")) {
@@ -2943,17 +2987,30 @@ public final class SmokeGameTests {
     }
 
     /**
-     * Swallowing a pill (canon A11, A30): exactly one pill leaves the
-     * stack, the taker gains a boost of THAT pill's path - body, ki
-     * and spirit pills each land their own path - the path's mob
-     * effect carries the dose duration as its HUD timer, and the use
-     * is refused only when the pills config is off.
+     * Swallowing a pill (canon A11, A30, A41): exactly one pill leaves
+     * the stack, the taker gains a boost of the path the SINGLE pill
+     * item's {@code pill_path} stamp names - body, ki and spirit each
+     * land their own path off the one registry item - the path's mob
+     * effect carries the dose duration as its HUD timer, the display
+     * name composes from the same stamp (A25), and the use is refused
+     * only when the pills config is off or the path stamp is missing.
      */
     @GameTest(template = "empty")
     public static void pill_consume_grants_matching_boost(GameTestHelper helper) {
-        assertConsume(helper, Items.PILL_BODY.get(), Track.PHYSICAL);
-        assertConsume(helper, Items.PILL_KI.get(), Track.ENERGY);
-        assertConsume(helper, Items.PILL_SPIRIT.get(), Track.SPIRITUAL);
+        // A25/A41: the name composes from the stamp; the plain row
+        // keeps the base "Meditation Pill".
+        if (!"Body Meditation Pill".equals(
+                pathPill(Track.PHYSICAL).getHoverName().getString())
+                || !"Ki Meditation Pill".equals(
+                pathPill(Track.ENERGY).getHoverName().getString())
+                || !"Meditation Pill".equals(
+                new ItemStack(Items.PILL.get()).getHoverName().getString())) {
+            throw new IllegalStateException("pill names must compose from"
+                    + " pill_path");
+        }
+        assertConsume(helper, Track.PHYSICAL);
+        assertConsume(helper, Track.ENERGY);
+        assertConsume(helper, Track.SPIRITUAL);
         // A second pill replaces both the boost and the HUD line: the
         // superseded path's effect must not linger (canon A30).
         Player switcher = helper.makeMockPlayer();
@@ -2962,11 +3019,11 @@ public final class SmokeGameTests {
                 .resolve()
                 .orElseThrow(() -> new IllegalStateException(
                         "CultivationData missing"));
-        ItemStack bodyPill = new ItemStack(Items.PILL_BODY.get());
+        ItemStack bodyPill = pathPill(Track.PHYSICAL);
         switcher.setItemInHand(InteractionHand.MAIN_HAND, bodyPill);
         bodyPill.getItem().use(helper.getLevel(), switcher,
                 InteractionHand.MAIN_HAND);
-        ItemStack kiPill = new ItemStack(Items.PILL_KI.get());
+        ItemStack kiPill = pathPill(Track.ENERGY);
         switcher.setItemInHand(InteractionHand.MAIN_HAND, kiPill);
         kiPill.getItem().use(helper.getLevel(), switcher,
                 InteractionHand.MAIN_HAND);
@@ -2980,6 +3037,20 @@ public final class SmokeGameTests {
         if (switched == null || switched.path() != Track.ENERGY) {
             throw new IllegalStateException("the ki pill must replace the boost,"
                     + " got " + switched);
+        }
+        // A41: without a path stamp there is nothing to quicken - the
+        // plain registry row passes through untouched and stays held.
+        Player bare = helper.makeMockPlayer();
+        ItemStack plain = new ItemStack(Items.PILL.get());
+        plain.setCount(2);
+        bare.setItemInHand(InteractionHand.MAIN_HAND, plain);
+        InteractionResultHolder<ItemStack> refused = plain.getItem().use(
+                helper.getLevel(), bare, InteractionHand.MAIN_HAND);
+        if (refused.getResult() == InteractionResult.SUCCESS
+                || bare.getItemInHand(InteractionHand.MAIN_HAND).getCount()
+                        != 2) {
+            throw new IllegalStateException("an unstamped pill must pass"
+                    + " through unclaimed, got " + refused.getResult());
         }
         helper.succeed();
     }
@@ -3271,7 +3342,7 @@ public final class SmokeGameTests {
     public static void pill_scaling_bounds(GameTestHelper helper) {
         long baseTicks = Math.round(
                 CultivationConfig.pillsBaseDurationSeconds() * 20.0D);
-        PillBoosts.Dose plain = PillBoosts.dose(new ItemStack(Items.PILL_KI.get()));
+        PillBoosts.Dose plain = PillBoosts.dose(new ItemStack(Items.PILL.get()));
         if (plain.durationTicks() != baseTicks) {
             throw new IllegalStateException("an unstamped pill must last exactly"
                     + " the base duration, got " + plain.durationTicks());
@@ -3282,9 +3353,9 @@ public final class SmokeGameTests {
                     + " neutral-purity potency, got " + plain.multiplier());
         }
         PillBoosts.Dose realmOne = PillBoosts.dose(
-                stampedInt(Items.PILL_KI.get(), PillBoosts.TAG_PILL_REALM, 1));
+                stampedInt(Items.PILL.get(), PillBoosts.TAG_PILL_REALM, 1));
         PillBoosts.Dose realmHigh = PillBoosts.dose(
-                stampedInt(Items.PILL_KI.get(), PillBoosts.TAG_PILL_REALM, 1000));
+                stampedInt(Items.PILL.get(), PillBoosts.TAG_PILL_REALM, 1000));
         if (realmOne.durationTicks() <= plain.durationTicks()
                 || realmHigh.durationTicks() < realmOne.durationTicks()) {
             throw new IllegalStateException("duration must rise with the realm stamp");
@@ -3295,13 +3366,13 @@ public final class SmokeGameTests {
                     + realmHigh.durationTicks());
         }
         PillBoosts.Dose gradeOne = PillBoosts.dose(
-                stampedInt(Items.PILL_KI.get(), PillBoosts.TAG_GRADE, 1));
+                stampedInt(Items.PILL.get(), PillBoosts.TAG_GRADE, 1));
         PillBoosts.Dose gradeHigh = PillBoosts.dose(
-                stampedInt(Items.PILL_KI.get(), PillBoosts.TAG_GRADE, 1000));
+                stampedInt(Items.PILL.get(), PillBoosts.TAG_GRADE, 1000));
         PillBoosts.Dose pure = PillBoosts.dose(
-                stampedFloat(Items.PILL_KI.get(), PillBoosts.TAG_PURITY, 5.0F));
+                stampedFloat(Items.PILL.get(), PillBoosts.TAG_PURITY, 5.0F));
         PillBoosts.Dose foul = PillBoosts.dose(
-                stampedFloat(Items.PILL_KI.get(), PillBoosts.TAG_PURITY, -1.0F));
+                stampedFloat(Items.PILL.get(), PillBoosts.TAG_PURITY, -1.0F));
         if (gradeOne.multiplier() <= plain.multiplier()
                 || gradeHigh.multiplier() < gradeOne.multiplier()
                 || pure.multiplier() <= foul.multiplier()) {
@@ -3317,16 +3388,29 @@ public final class SmokeGameTests {
     }
 
     /**
+     * One meditation pill stamped with its path (canon A41): the
+     * single pill item takes its identity from {@code pill_path}.
+     *
+     * @param path the path the pill must quicken
+     * @return a stamped pill stack
+     */
+    private static ItemStack pathPill(Track path) {
+        ItemStack stack = new ItemStack(Items.PILL.get());
+        stack.getOrCreateTag().putString(PillItem.TAG_PILL_PATH,
+                PillItem.pathId(path));
+        return stack;
+    }
+
+    /**
      * One swallow: the pill applies its path boost and that path's
      * mob effect for the dose's duration, eats exactly one item off
-     * the stack, and the result is never a pass-through.
+     * the stack, and the result is never a pass-through. The path
+     * comes off the stack's {@code pill_path} stamp (canon A41).
      *
      * @param helper the running test
-     * @param pill the pill item to swallow
      * @param expected the path that pill must boost
      */
-    private static void assertConsume(GameTestHelper helper, Item pill,
-                                      Track expected) {
+    private static void assertConsume(GameTestHelper helper, Track expected) {
         Player player = helper.makeMockPlayer();
         CultivationData data = player.getCapability(CultivationData.INSTANCE)
                 .resolve()
@@ -3334,7 +3418,7 @@ public final class SmokeGameTests {
         if (data.pillBoost(helper.getLevel().getGameTime()) != null) {
             throw new IllegalStateException("a fresh state carries no pill boost");
         }
-        ItemStack held = new ItemStack(pill);
+        ItemStack held = pathPill(expected);
         held.setCount(3);
         PillBoosts.Dose dose = PillBoosts.dose(held);
         player.setItemInHand(InteractionHand.MAIN_HAND, held);

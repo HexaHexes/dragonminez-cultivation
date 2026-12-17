@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class PouchKindTest {
 
     private static final String BEAN = "dragonminez:senzu_bean";
-    private static final String PILL = "dragonminez_cultivation:pill_ki";
+    private static final String PILL = "dragonminez_cultivation:pill";
     private static final String HERB = "dragonminez_cultivation:spirit_zenkai_lotus";
     private static final String CORE = "dragonminez_cultivation:beast_core";
     private static final String GEM = "apotheosis:gem";
@@ -83,7 +83,7 @@ class PouchKindTest {
         assertEquals(Optional.of(PouchKind.GEM),
                 PouchKind.of("dragonminez_cultivation:pouch_gem"));
         assertTrue(PouchKind.of("othermod:pouch_pill").isEmpty(), "foreign namespace");
-        assertTrue(PouchKind.of("dragonminez_cultivation:pill_ki").isEmpty(),
+        assertTrue(PouchKind.of("dragonminez_cultivation:pill").isEmpty(),
                 "not a pouch id");
         assertTrue(PouchKind.of("").isEmpty(), "unregistered stack id");
     }

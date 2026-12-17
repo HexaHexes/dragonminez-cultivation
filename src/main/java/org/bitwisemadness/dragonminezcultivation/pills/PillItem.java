@@ -2,6 +2,8 @@
 package org.bitwisemadness.dragonminezcultivation.pills;
 
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -18,12 +20,22 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.registry.Effects;
 
 /**
- * A meditation pill (canon A11, A30): right-click use swallows exactly
- * one pill - stack size respected, creative exempt - stamps a
- * temporary boost of this pill's path on the taker's {@link
- * CultivationData}, and applies that path's mob effect for the same
- * tick duration: the vanilla effect HUD (icon + timer) is the
- * player-facing line, no chat. No food bar, no nutrition.
+ * The meditation pill (canon A11, A30, A41): ONE registry item whose
+ * {@code pill_path} stamp ({@code body}/{@code ki}/{@code spirit} -
+ * the vocabulary of the three effect ids {@code pill_body}/{@code
+ * pill_ki}/{@code pill_spirit} the path still encodes) picks the
+ * cultivation path. Right-click use swallows exactly one pill - stack
+ * size respected, creative exempt - stamps a temporary boost of the
+ * stamped path on the taker's {@link CultivationData}, and applies that
+ * path's mob effect for the same tick duration: the vanilla effect HUD
+ * (icon + timer) is the player-facing line, no chat. No food bar, no
+ * nutrition.
+ *
+ * <p>The display name follows canon A25's core pattern: a stamped pill
+ * prefixes its path ("Body Meditation Pill"), an unstamped stack keeps
+ * the plain "Meditation Pill". The model predicate
+ * ({@code PillModelProperties}) reads the same stamp to pick among the
+ * three art pairs.</p>
  *
  * <p>With {@code pills.enabled = false} the use passes through untouched
  * and the pill is never consumed. The feedback is stock: an eating
@@ -31,21 +43,88 @@ import org.bitwisemadness.dragonminezcultivation.registry.Effects;
  */
 public final class PillItem extends Item {
 
-    private final Track path;
+    /** The path stamp: {@code body}, {@code ki} or {@code spirit}. */
+    public static final String TAG_PILL_PATH = "pill_path";
+    /** Body path stamp value (effect id {@code pill_body}). */
+    public static final String PATH_BODY = "body";
+    /** Ki path stamp value (effect id {@code pill_ki}). */
+    public static final String PATH_KI = "ki";
+    /** Spirit path stamp value (effect id {@code pill_spirit}). */
+    public static final String PATH_SPIRIT = "spirit";
 
-    /**
-     * @param path the cultivation path this pill quickens
-     */
-    public PillItem(Track path) {
+    public PillItem() {
         super(new Item.Properties().stacksTo(64));
-        this.path = path;
     }
 
     /**
-     * @return the cultivation path this pill quickens
+     * The stamped path a pill quickens (canon A41): read from the
+     * stack's {@code pill_path} NBT instead of registration time.
+     *
+     * @param stack the pill stack (may be null)
+     * @return the stamped path, or null when the stamp is missing or
+     *         unknown (an unstamped pill has no path to quicken)
      */
-    public Track path() {
-        return path;
+    public static Track pathOf(ItemStack stack) {
+        CompoundTag tag = stack == null ? null : stack.getTag();
+        String path = tag == null ? "" : tag.getString(TAG_PILL_PATH);
+        return switch (path) {
+            case PATH_BODY -> Track.PHYSICAL;
+            case PATH_KI -> Track.ENERGY;
+            case PATH_SPIRIT -> Track.SPIRITUAL;
+            default -> null;
+        };
+    }
+
+    /**
+     * The model-predicate value for a pill stack: 0 = body, 1 = ki,
+     * 2 = spirit, defaulting to 0 (body art) exactly like the beast
+     * core's missing-stamp default (canon A14/A41).
+     *
+     * @param stack the pill stack (may be null)
+     * @return the ordinal of the stamped path, 0 when unstamped
+     */
+    public static int pathOrdinal(ItemStack stack) {
+        Track path = pathOf(stack);
+        return path == null ? 0 : path.ordinal();
+    }
+
+    /**
+     * The stamp value for one path - the inverse of {@link #pathOf},
+     * for producers (tests, the M1 creative matrix).
+     *
+     * @param path the cultivation path
+     * @return the {@code pill_path} value, or empty for null
+     */
+    public static String pathId(Track path) {
+        if (path == null) {
+            return "";
+        }
+        return switch (path) {
+            case PHYSICAL -> PATH_BODY;
+            case ENERGY -> PATH_KI;
+            case SPIRITUAL -> PATH_SPIRIT;
+        };
+    }
+
+    /**
+     * The pill names itself by its stamped path (canon A25's core
+     * pattern): "Body Meditation Pill" / "Ki Meditation Pill" /
+     * "Spirit Meditation Pill", composed from the stamp over the base
+     * lang name; an unknown or missing stamp keeps the plain name.
+     *
+     * @param stack the stack being named
+     * @return the composed display name
+     */
+    @Override
+    public Component getName(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        String path = tag != null ? tag.getString(TAG_PILL_PATH) : "";
+        if (PATH_BODY.equals(path) || PATH_KI.equals(path)
+                || PATH_SPIRIT.equals(path)) {
+            return Component.literal(Character.toUpperCase(path.charAt(0))
+                    + path.substring(1) + " ").append(super.getName(stack));
+        }
+        return super.getName(stack);
     }
 
     /** One swallow: apply the dose and the HUD effect, then eat. */
@@ -54,6 +133,12 @@ public final class PillItem extends Item {
                                                   InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (!CultivationConfig.pillsEnabled()) {
+            return InteractionResultHolder.pass(stack);
+        }
+        Track path = pathOf(stack);
+        if (path == null) {
+            // No stamped path, no path to quicken (canon A41): the
+            // plain registry row is inert and stays in the hand.
             return InteractionResultHolder.pass(stack);
         }
         if (level.isClientSide) {

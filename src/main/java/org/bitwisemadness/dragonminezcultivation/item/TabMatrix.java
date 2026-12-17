@@ -12,6 +12,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.pills.PillItem;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderTables;
@@ -95,17 +96,24 @@ public final class TabMatrix {
     }
 
     /**
-     * Every pill's rows, fresh (canon A11): its ladder x the unified
-     * band's kept grades, each stamped with rank, realm and purity 1.0.
+     * Every pill's rows, fresh (canons A11 + A41): the ONE pill item
+     * expands across all three path ladders - realm x the unified
+     * band's kept grades - each stamped with rank, realm, purity 1.0
+     * and its {@code pill_path}, so the tab rows read through the
+     * model predicate, the tint and the dynamic name.
      *
      * @return the pill matrix
      */
     public static List<ItemStack> pills() {
         List<ItemStack> rows = new ArrayList<>();
-        for (Item item : ourItems(path -> path.startsWith("pill_"))) {
-            ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
-            if (id != null) {
-                rows.addAll(alchemyRows(item, alchemyTrack(id.getPath())));
+        for (Item item : ourItems(path -> "pill".equals(path))) {
+            for (Track path : Track.values()) {
+                List<ItemStack> pathRows = alchemyRows(item, path);
+                for (ItemStack row : pathRows) {
+                    row.getOrCreateTag().putString(PillItem.TAG_PILL_PATH,
+                            PillItem.pathId(path));
+                }
+                rows.addAll(pathRows);
             }
         }
         return rows;
@@ -268,15 +276,13 @@ public final class TabMatrix {
         return stack;
     }
 
-    /** A11's per-path ladders: body = physical, ki = energy, spirit = spiritual; oils follow their demonic flag (A37.1: demonic = physical). */
+    /** The oil ladders (A11/A37.1): oil_ki = energy, oil_demonic = physical. */
     private static Track alchemyTrack(String path) {
         return switch (path) {
-            case "pill_body" -> Track.PHYSICAL;
-            case "pill_ki" -> Track.ENERGY;
-            case "pill_spirit" -> Track.SPIRITUAL;
             case "oil_ki" -> Track.ENERGY;
             case "oil_demonic" -> Track.PHYSICAL;
-            // An unmapped pill/oil keeps its plain stack only (M3a maps the rest).
+            // An unmapped pill/oil keeps its plain stack only (canon A41:
+            // the single pill item stamps pill_path per matrix row above).
             default -> null;
         };
     }

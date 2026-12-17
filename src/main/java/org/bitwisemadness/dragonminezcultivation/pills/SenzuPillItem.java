@@ -1,0 +1,92 @@
+//? if forge {
+package org.bitwisemadness.dragonminezcultivation.pills;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * The senzu pill (canons A5/A6, A41.1): ONE registry item whose
+ * {@code senzu_type} stamp ({@code health}/{@code ki}/{@code stamina})
+ * picks the restorative variant, mirroring the meditation pill's
+ * {@code pill_path} consolidation. The three art pairs ride a model
+ * predicate ({@code PillModelProperties}) over the shipped senzu
+ * textures.
+ *
+ * <p>The display name follows canon A25's core pattern: a stamped pill
+ * prefixes its type ("Health Senzu Pill"), an unstamped stack keeps
+ * the plain "Senzu Pill".</p>
+ *
+ * <p>No consume/dose/effect behavior exists yet - the senzu restore
+ * lands with the pill branch (stamped craft at the alchemy station,
+ * M6-blocked), so a right-click currently does nothing. FLAG for the
+ * owner: this item is identity + visuals only until then.</p>
+ */
+public final class SenzuPillItem extends Item {
+
+    /** The type stamp: {@code health}, {@code ki} or {@code stamina}. */
+    public static final String TAG_SENZU_TYPE = "senzu_type";
+    /** Health type stamp value. */
+    public static final String TYPE_HEALTH = "health";
+    /** Ki type stamp value. */
+    public static final String TYPE_KI = "ki";
+    /** Stamina type stamp value. */
+    public static final String TYPE_STAMINA = "stamina";
+
+    public SenzuPillItem() {
+        super(new Item.Properties().stacksTo(64));
+    }
+
+    /**
+     * The stamped senzu type (canon A41.1): read from the stack's
+     * {@code senzu_type} NBT instead of registration time.
+     *
+     * @param stack the pill stack (may be null)
+     * @return the stamp, or null when missing or unknown
+     */
+    public static String typeOf(ItemStack stack) {
+        CompoundTag tag = stack == null ? null : stack.getTag();
+        String type = tag == null ? "" : tag.getString(TAG_SENZU_TYPE);
+        return TYPE_HEALTH.equals(type) || TYPE_KI.equals(type)
+                || TYPE_STAMINA.equals(type) ? type : null;
+    }
+
+    /**
+     * The model-predicate value for a senzu pill stack: 0 = health,
+     * 1 = ki, 2 = stamina, defaulting to 0 (health art) exactly like
+     * the beast core's missing-stamp default (canon A14/A41.1).
+     *
+     * @param stack the pill stack (may be null)
+     * @return the ordinal of the stamped type, 0 when unstamped
+     */
+    public static int typeOrdinal(ItemStack stack) {
+        String type = typeOf(stack);
+        if (TYPE_KI.equals(type)) {
+            return 1;
+        }
+        if (TYPE_STAMINA.equals(type)) {
+            return 2;
+        }
+        return 0;
+    }
+
+    /**
+     * The pill names itself by its stamped type (canon A25's core
+     * pattern): "Health Senzu Pill" / "Ki Senzu Pill" / "Stamina
+     * Senzu Pill"; an unknown or missing stamp keeps the plain name.
+     *
+     * @param stack the stack being named
+     * @return the composed display name
+     */
+    @Override
+    public Component getName(ItemStack stack) {
+        String type = typeOf(stack);
+        if (type != null) {
+            return Component.literal(Character.toUpperCase(type.charAt(0))
+                    + type.substring(1) + " ").append(super.getName(stack));
+        }
+        return super.getName(stack);
+    }
+}
+//?}
