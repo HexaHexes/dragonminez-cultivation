@@ -80,6 +80,7 @@ import org.bitwisemadness.dragonminezcultivation.creation.CreationCosts;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
@@ -161,9 +162,12 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritBeast;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
 import org.bitwisemadness.dragonminezcultivation.client.color.AlchemyTintHelper;
+import org.bitwisemadness.dragonminezcultivation.client.color.BeastCoreTintHelper;
+import org.bitwisemadness.dragonminezcultivation.client.color.RealmTints;
 import org.bitwisemadness.dragonminezcultivation.item.PouchCategory;
 import org.bitwisemadness.dragonminezcultivation.item.PouchItem;
 import org.bitwisemadness.dragonminezcultivation.item.PouchKind;
+import org.bitwisemadness.dragonminezcultivation.item.StampedItem;
 import org.bitwisemadness.dragonminezcultivation.item.TabMatrix;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
 import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
@@ -2638,12 +2642,16 @@ public final class SmokeGameTests {
     }
 
     /**
-     * The tab matrices (canons A11, A12, A22, A23): every family x the
-     * unified ladder's kept grades - 12 realms, floor and ceiling grade
-     * only - each row stamped with that family's vocabulary at maximum
-     * purity/class and no capacity keys until M6. Also pins the A23 tab
-     * contract: the Cultivation scan excludes its siblings' paths and the
-     * three tabs chain in the fixed order.
+     * The tab matrices (canons A11, A12, A22, A23, A46, A47, A50):
+     * every family x the unified ladder's kept grades - 12 realms,
+     * floor and ceiling grade only - each row stamped with that
+     * family's vocabulary at maximum purity/class plus the
+     * realm+grade-derived capacity (A46.2), and the stamped rows of
+     * every family - pills all three paths, oils, cores, herbs,
+     * pouches - carrying the A50.3 combined realm/grade line in its
+     * segment colours (A47), with herb names class-free (A50.4a).
+     * Also pins the A23 tab contract: the Cultivation scan excludes
+     * its siblings' paths and the three tabs chain in the fixed order.
      */
     @GameTest(template = "empty")
     public static void tab_matrices_shape(GameTestHelper helper) {
@@ -2762,11 +2770,23 @@ public final class SmokeGameTests {
                 throw new IllegalStateException("pouch rows must stamp grade, infusion and"
                         + " the realm tier, got " + tag);
             }
-            for (PouchCategory category : PouchCategory.values()) {
-                if (tag.contains(PouchTags.maxKey(category))
-                        || tag.contains(PouchTags.currentKey(category))) {
-                    throw new IllegalStateException("capacity keys stay out of the matrix"
-                            + " until M6, found " + PouchTags.maxKey(category));
+            // A46.2: each held category stamps the realm+grade-derived
+            // cap (bounded by config) - never the flat config fallback;
+            // unstamped pouches keep reading config (caps_and_extract).
+            ResourceLocation rowId = BuiltInRegistries.ITEM.getKey(row.getItem());
+            PouchKind kind = PouchKind.of(rowId.toString()).orElseThrow(
+                    () -> new IllegalStateException("pouch row without a kind: " + rowId));
+            for (PouchCategory category : kind.categories()) {
+                int configMax = CultivationConfig.maxCapacity(category);
+                int derived = PouchKind.derivedCapacity(configMax,
+                        tag.getInt(PouchTags.POUCH_REALM), pouchGrade, spiritual);
+                if (derived > configMax
+                        || tag.getInt(PouchTags.maxKey(category)) != derived
+                        || tag.getInt(PouchTags.currentKey(category)) != derived) {
+                    throw new IllegalStateException("pouch rows must stamp the derived cap "
+                            + derived + " for " + category + ", got max="
+                            + tag.getInt(PouchTags.maxKey(category)) + " current="
+                            + tag.getInt(PouchTags.currentKey(category)));
                 }
             }
         }
@@ -2828,19 +2848,44 @@ public final class SmokeGameTests {
             throw new IllegalStateException("pills keep their blank rows (A24 asymmetry)");
         }
 
-        // A24: stamped stacks carry the realm + grade lines; a blank pill
-        // (the flagged asymmetry) never does.
-        List<Component> lines = new ArrayList<>();
-        ItemStack stampedHerb = materials.get(0);
-        stampedHerb.getItem().appendHoverText(stampedHerb, helper.getLevel(),
-                lines, TooltipFlag.NORMAL);
-        if (!hasTranslatable(lines, "gui.dragonminez_cultivation.tooltip.stampedRealm")
-                || !hasTranslatable(lines,
-                        "gui.dragonminez_cultivation.tooltip.stampedGrade")) {
-            throw new IllegalStateException("stamped stacks must show the realm and"
-                    + " grade lines, got " + lines);
+        // A24/A47/A50.3: every stamped family shows the ONE combined
+        // line - realm segment in its realm colour, grade segment in
+        // the grade ramp colour; herb names stay class-free (A50.4a).
+        Item herb = Items.spiritItem(SpiritSpecies.ALL.get(0).id()).orElseThrow();
+        requireRealmGradeLines(rowAt(materials, Items.BEAST_CORE.get(),
+                SpiritStamps.REALM_STAGE, 1, SpiritStamps.GRADE, 1),
+                helper, Track.ENERGY, "beast core rows");
+        requireRealmGradeLines(rowAt(materials, herb,
+                SpiritStamps.REALM_STAGE, 1, SpiritStamps.GRADE, 1),
+                helper, Track.ENERGY, "spirit herb rows");
+        requireRealmGradeLines(pillRow(pills, "body", 1, 1),
+                helper, Track.PHYSICAL, "body pill rows");
+        requireRealmGradeLines(pillRow(pills, "ki", 1, 1),
+                helper, Track.ENERGY, "ki pill rows");
+        requireRealmGradeLines(pillRow(pills, "spirit", 1, 1),
+                helper, Track.SPIRITUAL, "spirit pill rows");
+        requireRealmGradeLines(rowAt(oils, Items.OIL_KI.get(),
+                PouchTags.PILL_REALM, 1, PouchTags.SPIRIT_RANK, 1),
+                helper, Track.ENERGY, "ki oil rows");
+        requireRealmGradeLines(rowAt(oils, Items.OIL_DEMONIC.get(),
+                PouchTags.PILL_REALM, 1, PouchTags.SPIRIT_RANK, 1),
+                helper, Track.PHYSICAL, "demonic oil rows");
+        requireRealmGradeLines(rowAt(pouches, Items.POUCH_PILL.get(),
+                PouchTags.POUCH_REALM, 1, PouchTags.POUCH_GRADE, 1),
+                helper, Track.SPIRITUAL, "pill pouch rows");
+        requireRealmGradeLines(rowAt(pouches, Items.POUCH_MATERIALS.get(),
+                PouchTags.POUCH_REALM, 1, PouchTags.POUCH_GRADE, 1),
+                helper, Track.SPIRITUAL, "materials pouch rows");
+        String herbName = rowAt(materials, herb, SpiritStamps.REALM_STAGE, 1,
+                SpiritStamps.GRADE, 1).getHoverName().getString();
+        for (String prefix : new String[]{"Mortal ", "Spirit ", "Demon ",
+                "Holy ", "Divine "}) {
+            if (herbName.startsWith(prefix)) {
+                throw new IllegalStateException("herb names must drop the bloodline"
+                        + " class (A50.4a), got " + herbName);
+            }
         }
-        lines.clear();
+        List<Component> lines = new ArrayList<>();
         ItemStack blankPillStack = new ItemStack(Items.PILL.get());
         blankPillStack.getItem().appendHoverText(blankPillStack, helper.getLevel(),
                 lines, TooltipFlag.NORMAL);
@@ -2862,6 +2907,102 @@ public final class SmokeGameTests {
         helper.succeed();
     }
 
+    /**
+     * A48/A50: layer0 is realm-driven for every family and layer1 is
+     * grade-driven (A50.1) - real matrix rows at the ladder's floor vs
+     * top realm (same kept grade) must tint differently on layer0, the
+     * three paths never share a colour at one realm, the grade
+     * intensity still rides on layer0, and layer1 follows the grade
+     * alone (never the realm).
+     */
+    @GameTest(template = "empty")
+    public static void tint_realm_drives_layer0(GameTestHelper helper) {
+        int realms = RealmLadderManager.INSTANCE.requireLadder(Track.SPIRITUAL)
+                .tiers().size();
+        List<ItemStack> pills = TabMatrix.pills();
+        List<ItemStack> oils = TabMatrix.oils();
+        List<ItemStack> materials = TabMatrix.materials();
+        List<ItemStack> pouches = TabMatrix.pouches();
+
+        // A36: each pill colours by its own path's realm ladder.
+        requireRealmDrivesTint(pillColor(pills, Items.PILL.get(), Track.PHYSICAL,
+                0, 1, 1), pillColor(pills, Items.PILL.get(), Track.PHYSICAL,
+                0, realms, 1), "body pill");
+        requireRealmDrivesTint(pillColor(pills, Items.PILL.get(), Track.ENERGY,
+                0, 1, 1), pillColor(pills, Items.PILL.get(), Track.ENERGY,
+                0, realms, 1), "ki pill");
+        requireRealmDrivesTint(pillColor(pills, Items.PILL.get(), Track.SPIRITUAL,
+                0, 1, 1), pillColor(pills, Items.PILL.get(), Track.SPIRITUAL,
+                0, realms, 1), "spirit pill");
+
+        // Oils follow their infusion path (A37.1: demonic = physical).
+        requireRealmDrivesTint(oilColor(oils, Items.OIL_KI.get(), false, 0, 1, 1),
+                oilColor(oils, Items.OIL_KI.get(), false, 0, realms, 1), "ki oil");
+        requireRealmDrivesTint(oilColor(oils, Items.OIL_DEMONIC.get(), true, 0, 1, 1),
+                oilColor(oils, Items.OIL_DEMONIC.get(), true, 0, realms, 1),
+                "demonic oil");
+
+        // Cores and herbs ride the ki ladder (A36).
+        requireRealmDrivesTint(materialColor(materials, Items.BEAST_CORE.get(), 0,
+                1, 1), materialColor(materials, Items.BEAST_CORE.get(), 0,
+                realms, 1), "beast core");
+        Item herb = Items.spiritItem(SpiritSpecies.ALL.get(0).id()).orElseThrow();
+        requireRealmDrivesTint(materialColor(materials, herb, 0, 1, 1),
+                materialColor(materials, herb, 0, realms, 1), "spirit herb");
+
+        // Pouches colour by infusion (A37: ki = energy, demonic = physical).
+        requireRealmDrivesTint(pouchColor(pouches, Items.POUCH_PILL.get(), 0, 1, 1),
+                pouchColor(pouches, Items.POUCH_PILL.get(), 0, realms, 1),
+                "pill pouch");
+        requireRealmDrivesTint(pouchColor(pouches, Items.POUCH_MATERIALS.get(), 0,
+                1, 1), pouchColor(pouches, Items.POUCH_MATERIALS.get(), 0,
+                realms, 1), "materials pouch");
+
+        // The three paths never share a colour at the same realm (A36).
+        int physical = pillColor(pills, Items.PILL.get(), Track.PHYSICAL,
+                0, 5, 9);
+        int energy = pillColor(pills, Items.PILL.get(), Track.ENERGY, 0, 5, 9);
+        int spiritual = pillColor(pills, Items.PILL.get(), Track.SPIRITUAL,
+                0, 5, 9);
+        if (physical == energy || energy == spiritual || physical == spiritual) {
+            throw new IllegalStateException("the three paths must tint apart at one realm,"
+                    + " got " + Integer.toHexString(physical) + "/"
+                    + Integer.toHexString(energy) + "/" + Integer.toHexString(spiritual));
+        }
+
+        // Grade intensity still rides on top of the realm colour (A35).
+        requireGradeDrivesTint(pillColor(pills, Items.PILL.get(), Track.ENERGY,
+                0, 5, 1), pillColor(pills, Items.PILL.get(), Track.ENERGY,
+                0, 5, 9), "ki pill layer0");
+        requireGradeDrivesTint(pouchColor(pouches, Items.POUCH_PILL.get(), 0, 5, 1),
+                pouchColor(pouches, Items.POUCH_PILL.get(), 0, 5, 9),
+                "pill pouch layer0");
+        requireGradeDrivesTint(materialColor(materials, Items.BEAST_CORE.get(), 0,
+                5, 1), materialColor(materials, Items.BEAST_CORE.get(), 0, 5, 9),
+                "beast core layer0");
+
+        // A50.1: layer1 wears the grade for pills, oils, cores, pouches.
+        requireGradeDrivesTint(pillColor(pills, Items.PILL.get(), Track.ENERGY,
+                1, 5, 1), pillColor(pills, Items.PILL.get(), Track.ENERGY,
+                1, 5, 9), "ki pill layer1");
+        requireGradeDrivesTint(oilColor(oils, Items.OIL_KI.get(), false, 1, 5, 1),
+                oilColor(oils, Items.OIL_KI.get(), false, 1, 5, 9), "ki oil layer1");
+        requireGradeDrivesTint(materialColor(materials, Items.BEAST_CORE.get(), 1,
+                5, 1), materialColor(materials, Items.BEAST_CORE.get(), 1, 5, 9),
+                "beast core layer1");
+        requireGradeDrivesTint(pouchColor(pouches, Items.POUCH_PILL.get(), 1, 5, 1),
+                pouchColor(pouches, Items.POUCH_PILL.get(), 1, 5, 9),
+                "pill pouch layer1");
+
+        // A50.1: layer1 ignores the realm - the grade alone drives it.
+        if (pillColor(pills, Items.PILL.get(), Track.ENERGY, 1, 1, 1)
+                != pillColor(pills, Items.PILL.get(), Track.ENERGY, 1, realms, 1)) {
+            throw new IllegalStateException("layer1 must follow the grade only, not the"
+                    + " realm (A50.1)");
+        }
+        helper.succeed();
+    }
+
     private static Slot slotWith(ItemStack stack) {
         return new Slot(new SimpleContainer(stack), 0, 0, 0);
     }
@@ -2869,16 +3010,177 @@ public final class SmokeGameTests {
     /**
      * @param lines the tooltip lines being asserted on
      * @param key the translation key to look for
-     * @return whether any line carries that key
+     * @return whether any line carries that key (composed lines walk their siblings)
      */
     private static boolean hasTranslatable(List<Component> lines, String key) {
+        return findTranslatable(lines, key) != null;
+    }
+
+    /**
+     * @param lines the tooltip lines being asserted on
+     * @param key the translation key to look for
+     * @return the segment component carrying that key, null when absent
+     */
+    private static Component findTranslatable(List<Component> lines, String key) {
         for (Component line : lines) {
-            if (line.getContents() instanceof TranslatableContents contents
-                    && key.equals(contents.getKey())) {
-                return true;
+            Component found = findTranslatable(line, key);
+            if (found != null) {
+                return found;
             }
         }
-        return false;
+        return null;
+    }
+
+    private static Component findTranslatable(Component root, String key) {
+        if (root.getContents() instanceof TranslatableContents contents
+                && key.equals(contents.getKey())) {
+            return root;
+        }
+        for (Component sibling : root.getSiblings()) {
+            Component found = findTranslatable(sibling, key);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @param segment one styled tooltip segment
+     * @return its explicit RGB colour, -1 when the segment carries none
+     */
+    private static int segmentColor(Component segment) {
+        TextColor color = segment.getStyle().getColor();
+        return color == null ? -1 : color.getValue();
+    }
+
+    /**
+     * A24/A47/A50.3: a stamped row must show the ONE combined line -
+     * the realm segment coloured by its realm colour, the grade segment
+     * by the grade ramp colour.
+     *
+     * @param row the stamped stack
+     * @param helper the test helper (supplies the level)
+     * @param track the ladder the family stamps its realm on
+     * @param who the family name for the failure message
+     */
+    private static void requireRealmGradeLines(ItemStack row, GameTestHelper helper,
+            Track track, String who) {
+        List<Component> lines = new ArrayList<>();
+        row.getItem().appendHoverText(row, helper.getLevel(), lines, TooltipFlag.NORMAL);
+        String realmKey = "gui.dragonminez_cultivation.tooltip.stampedRealm";
+        String gradeKey = "gui.dragonminez_cultivation.tooltip.stampedGrade";
+        Component realmSeg = findTranslatable(lines, realmKey);
+        Component gradeSeg = findTranslatable(lines, gradeKey);
+        if (realmSeg == null || gradeSeg == null) {
+            throw new IllegalStateException(who + " must show the combined realm/grade"
+                    + " line, got " + lines);
+        }
+        int realm = StampedItem.realmOf(row);
+        int grade = StampedItem.gradeOf(row);
+        if (segmentColor(realmSeg) != RealmTints.getRealmColor(track, realm)
+                || segmentColor(gradeSeg) != RealmTints.getGradeColor(grade)) {
+            throw new IllegalStateException(who + " segments must be coloured by their"
+                    + " realm/grade values, got " + lines);
+        }
+    }
+
+    /**
+     * @param rows the matrix rows
+     * @param item the family item
+     * @param realmKey the realm stamp key the family carries
+     * @param realm the stamped realm to find
+     * @param gradeKey the grade stamp key the family carries
+     * @param grade the stamped grade to find
+     * @return the first row matching every stamp
+     */
+    private static ItemStack rowAt(List<ItemStack> rows, Item item, String realmKey,
+            int realm, String gradeKey, int grade) {
+        for (ItemStack row : rows) {
+            CompoundTag tag = row.getTag();
+            if (row.getItem() == item && tag != null && tag.getInt(realmKey) == realm
+                    && tag.getInt(gradeKey) == grade) {
+                return row;
+            }
+        }
+        throw new IllegalStateException("no " + item + " row at realm " + realm
+                + " grade " + grade);
+    }
+
+    /** The single pill item's matrix row for a path stamp (canon A41/A53). */
+    private static ItemStack pillRow(List<ItemStack> rows, String path,
+            int realm, int grade) {
+        for (ItemStack row : rows) {
+            CompoundTag tag = row.getTag();
+            if (row.getItem() == Items.PILL.get() && tag != null
+                    && path.equals(tag.getString(PillItem.TAG_PILL_PATH))
+                    && tag.getInt(PouchTags.PILL_REALM) == realm
+                    && tag.getInt(PouchTags.SPIRIT_RANK) == grade) {
+                return row;
+            }
+        }
+        throw new IllegalStateException("no pill row for path " + path
+                + " realm " + realm + " grade " + grade);
+    }
+
+    /**
+     * A48: layer0 must change when only the realm changes.
+     *
+     * @param lowRealm the tint at the ladder's floor realm
+     * @param highRealm the tint at the ladder's top realm
+     * @param who the family name for the failure message
+     */
+    private static void requireRealmDrivesTint(int lowRealm, int highRealm, String who) {
+        if (lowRealm == highRealm) {
+            throw new IllegalStateException(who + " layer0 must change with the realm,"
+                    + " both " + Integer.toHexString(lowRealm));
+        }
+    }
+
+    /**
+     * A35/A48: the grade intensity must still ride on top of the realm colour.
+     *
+     * @param floorGrade the tint at grade 1
+     * @param ceilingGrade the tint at grade 9
+     * @param who the family name for the failure message
+     */
+    private static void requireGradeDrivesTint(int floorGrade, int ceilingGrade,
+                                               String who) {
+        if (floorGrade == ceilingGrade) {
+            throw new IllegalStateException(who + " layer0 must still ride the grade"
+                    + " intensity, both " + Integer.toHexString(floorGrade));
+        }
+    }
+
+    /** A48/A50: a pill row's tint on its own path's ladder (A36). */
+    private static int pillColor(List<ItemStack> rows, Item item, Track path,
+            int tintIndex, int realm, int grade) {
+        return AlchemyTintHelper.getPillTint(rowAt(rows, item, PouchTags.PILL_REALM,
+                realm, PouchTags.SPIRIT_RANK, grade), tintIndex, path);
+    }
+
+    /** A48/A50: an oil row's tint on its infusion path (A37.1: demonic = physical). */
+    private static int oilColor(List<ItemStack> rows, Item item, boolean demonic,
+            int tintIndex, int realm, int grade) {
+        return AlchemyTintHelper.getOilTint(rowAt(rows, item, PouchTags.PILL_REALM,
+                realm, PouchTags.SPIRIT_RANK, grade), tintIndex, demonic);
+    }
+
+    /** A48/A50: a carrier row's tint - the core through its model, the herb shared. */
+    private static int materialColor(List<ItemStack> rows, Item item, int tintIndex,
+            int realm, int grade) {
+        ItemStack row = rowAt(rows, item, SpiritStamps.REALM_STAGE, realm,
+                SpiritStamps.GRADE, grade);
+        return item == Items.BEAST_CORE.get()
+                ? BeastCoreTintHelper.getTint(row, tintIndex)
+                : AlchemyTintHelper.getHerbTint(row, tintIndex);
+    }
+
+    /** A48/A50: a pouch row's tint on its infusion path (A37). */
+    private static int pouchColor(List<ItemStack> rows, Item item, int tintIndex,
+            int realm, int grade) {
+        return AlchemyTintHelper.getPouchTint(rowAt(rows, item, PouchTags.POUCH_REALM,
+                realm, PouchTags.POUCH_GRADE, grade), tintIndex);
     }
 
     /**
