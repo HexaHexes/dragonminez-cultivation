@@ -12,13 +12,13 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * The health cost seam (ruling 5 + BPR): DMZ has no single health
- * funnel - {@code SilentDamage.apply} also carries the paladin
- * damage-redirect and the demon-eye drain - so the multiplier and
- * the Blood Purity divisor land on the two verified player health
- * costs in this class: the active form drains (ki/stamina/health
- * upkeep) and the human ki-charge drain. Damage processing is never
- * scaled.
+ * The health cost seam (ruling 5 + BPR + canon A38): DMZ has no
+ * single health funnel - {@code SilentDamage.apply} also carries the
+ * paladin damage-redirect and the demon-eye drain - so the A38 base
+ * scale, the configured multiplier and the Blood Purity divisor
+ * land on the two verified player health costs in this class: the
+ * active form drains (ki/stamina/health upkeep) and the human
+ * ki-charge drain. Damage processing is never scaled.
  */
 @Mixin(value = TickHandler.class, remap = false)
 public final class HealthCostScaleMixin {
@@ -56,9 +56,9 @@ public final class HealthCostScaleMixin {
     }
 
     /**
-     * One health cost, scaled once: the configured multiplier over
-     * the payer's Blood Purity (a non-player payer reads the neutral
-     * 1.0 divisor; a non-positive amount is stock).
+     * One health cost, scaled once (A38 base scale x the configured
+     * multiplier, over the payer's Blood Purity): a non-player payer
+     * reads the neutral 1.0 divisor; a non-positive amount is stock.
      *
      * @param target the payer
      * @param amount the health about to be paid
@@ -71,8 +71,8 @@ public final class HealthCostScaleMixin {
         Player player = target instanceof Player paid ? paid : null;
         double divisor = CultivationAttributes.purityValue(player,
                 "blood_purity");
-        double scaled = amount * CultivationConfig.healthCostMultiplier()
-                / divisor;
+        double scaled = amount * CultivationConfig.baseCostScale()
+                * CultivationConfig.healthCostMultiplier() / divisor;
         return SilentDamage.apply(target, scaled);
     }
 }

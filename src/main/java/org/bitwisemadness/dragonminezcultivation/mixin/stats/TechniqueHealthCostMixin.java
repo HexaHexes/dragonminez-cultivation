@@ -12,12 +12,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * The tri-beam follow-up's health cost (ruling 5 + BPR): each extra
- * shot prices 10% of the firing player's max health through
- * {@code SilentDamage} - a genuine self-cost, so it carries the
- * configured multiplier over the payer's Blood Purity exactly once
- * (the same seam rule as the form drains; this class has one such
- * call, in {@code requestFollowUp}).
+ * The tri-beam follow-up's health cost (ruling 5 + BPR + canon
+ * A38): each extra shot prices 10% of the firing player's max
+ * health through {@code SilentDamage} - a genuine self-cost, so it
+ * carries the A38 base scale, the configured multiplier over the
+ * payer's Blood Purity exactly once (the same seam rule as the form
+ * drains; this class has one such call, in {@code requestFollowUp}).
  */
 @Mixin(value = KiTechniqueHandler.TriBeam.class, remap = false)
 public final class TechniqueHealthCostMixin {
@@ -26,7 +26,8 @@ public final class TechniqueHealthCostMixin {
     }
 
     /**
-     * Scales the follow-up's health cost.
+     * Scales the follow-up's health cost (A38 base scale x the
+     * configured multiplier, over the payer's Blood Purity).
      *
      * @param target the firing player
      * @param amount the health about to be paid (10% of max)
@@ -44,8 +45,8 @@ public final class TechniqueHealthCostMixin {
         Player player = target instanceof Player paid ? paid : null;
         double divisor = CultivationAttributes.purityValue(player,
                 "blood_purity");
-        double scaled = amount * CultivationConfig.healthCostMultiplier()
-                / divisor;
+        double scaled = amount * CultivationConfig.baseCostScale()
+                * CultivationConfig.healthCostMultiplier() / divisor;
         return SilentDamage.apply(target, scaled, minHealth);
     }
 }

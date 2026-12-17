@@ -3032,6 +3032,119 @@ public final class SmokeGameTests {
     }
 
     /**
+     * The A38 base cost scale: DMZ's raw ki and stamina costs
+     * multiply by {@code costs.baseScale} (default 10.0) at the
+     * funnels the purity divisors divide - the ki and stamina
+     * funnels run here for real (the common mixin array applies on
+     * this server), asserting the default x10, the Blood Purity
+     * divisor composing multiplicatively on top, and the knob
+     * overriding the default. The HP funnels share the same
+     * expression but sit in private call paths a GameTest cannot
+     * reach; their composition is javap-verified instead.
+     */
+    @GameTest(template = "empty")
+    public static void cost_base_scale_composition(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        Resources resources = stats(player).getResources();
+
+        // A38's default ships at 10.0.
+        if (CultivationConfig.baseCostScale() != 10.0D) {
+            throw new IllegalStateException(
+                    "costs.baseScale must default to 10.0, got "
+                            + CultivationConfig.baseCostScale());
+        }
+
+        // Ki funnel: raw x baseScale x kiCostMultiplier, neutral KPR
+        // and no surge on a mock holder (raw 0.5 keeps every spend
+        // inside the mock's small pools - they clamp at the max).
+        resources.addEnergy(1000.0F);
+        float energyBefore = resources.getCurrentEnergy();
+        resources.removeEnergy(0.5F);
+        double spentKi = energyBefore - resources.getCurrentEnergy();
+        double expectedKi = 0.5D * CultivationConfig.baseCostScale()
+                * CultivationConfig.kiCostMultiplier();
+        if (Math.abs(spentKi - expectedKi) > 1.0E-3D) {
+            throw new IllegalStateException(
+                    "ki spend must be raw x baseScale x multiplier, got "
+                            + spentKi + " expected " + expectedKi);
+        }
+
+        // Stamina funnel at neutral Blood Purity, then with the
+        // divisor at 2.0: the purity factor must divide the scaled
+        // cost exactly once (raw x baseScale x multiplier / 2).
+        resources.addStamina(1000.0F);
+        float staminaBefore = resources.getCurrentStamina();
+        resources.removeStamina(0.5F);
+        double spentNeutral = staminaBefore - resources.getCurrentStamina();
+        double expectedNeutral = 0.5D * CultivationConfig.baseCostScale()
+                * CultivationConfig.staminaCostMultiplier();
+        if (Math.abs(spentNeutral - expectedNeutral) > 1.0E-3D) {
+            throw new IllegalStateException(
+                    "stamina spend must be raw x baseScale x multiplier, got "
+                            + spentNeutral + " expected " + expectedNeutral);
+        }
+        Attribute blood = ForgeRegistries.ATTRIBUTES.getValue(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID,
+                        "blood_purity"));
+        if (blood == null) {
+            throw new IllegalStateException(
+                    "blood_purity attribute must register");
+        }
+        AttributeInstance bloodInstance = player.getAttribute(blood);
+        if (bloodInstance == null) {
+            throw new IllegalStateException(
+                    "players must carry blood_purity");
+        }
+        AttributeWrites.addGain(bloodInstance, AspectCatalog.SOURCE, 1.0D);
+        if (CultivationAttributes.purityValue(player,
+                "blood_purity") != 2.0D) {
+            throw new IllegalStateException(
+                    "blood Purity must read 2.0 for the division check");
+        }
+        resources.addStamina(1000.0F);
+        float dividedBefore = resources.getCurrentStamina();
+        resources.removeStamina(0.5F);
+        double spentDivided = dividedBefore - resources.getCurrentStamina();
+        double expectedDivided = expectedNeutral / 2.0D;
+        if (Math.abs(spentDivided - expectedDivided) > 1.0E-3D) {
+            throw new IllegalStateException(
+                    "purity must divide the scaled cost once, got "
+                            + spentDivided + " expected " + expectedDivided);
+        }
+
+        // The knob overrides the default across the whole
+        // composition (set through the spec, reset in finally).
+        java.lang.reflect.Field knob;
+        ForgeConfigSpec.DoubleValue baseScale;
+        try {
+            knob = CultivationConfig.class.getDeclaredField(
+                    "BASE_COST_SCALE");
+            knob.setAccessible(true);
+            baseScale = (ForgeConfigSpec.DoubleValue) knob.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(
+                    "the costs.baseScale knob must stay reachable", e);
+        }
+        try {
+            baseScale.set(20.0D);
+            resources.addEnergy(1000.0F);
+            float knobBefore = resources.getCurrentEnergy();
+            resources.removeEnergy(0.5F);
+            double spentKnob = knobBefore - resources.getCurrentEnergy();
+            double expectedKnob = 0.5D * 20.0D
+                    * CultivationConfig.kiCostMultiplier();
+            if (Math.abs(spentKnob - expectedKnob) > 1.0E-3D) {
+                throw new IllegalStateException(
+                        "the costs.baseScale knob must drive the funnel, got "
+                                + spentKnob + " expected " + expectedKnob);
+            }
+        } finally {
+            baseScale.set(10.0D);
+        }
+        helper.succeed();
+    }
+
+    /**
      * Path match (canon A11): the boost scales only a focus on ITS
      * path - every other path's focus pays the unscaled yield - and
      * research, form and held-item spirit foci belong to the spirit

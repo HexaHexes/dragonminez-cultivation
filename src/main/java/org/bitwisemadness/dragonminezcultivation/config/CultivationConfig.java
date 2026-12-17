@@ -28,6 +28,7 @@ public final class CultivationConfig {
     public static final ForgeConfigSpec SPEC;
 
     private static final ForgeConfigSpec.BooleanValue ENABLED;
+    private static final ForgeConfigSpec.DoubleValue BASE_COST_SCALE;
     private static final ForgeConfigSpec.DoubleValue KI_COST_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue STAMINA_COST_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue HEALTH_COST_MULTIPLIER;
@@ -113,6 +114,20 @@ public final class CultivationConfig {
         ENABLED = builder
                 .comment("no-op (stock DragonMineZ behaviour) - the rollback knob.")
                 .define("enabled", true);
+        builder.pop();
+
+        builder.comment("Base cost scale (canon A38: DMZ's ki, stamina and",
+                "HP costs rise by this factor so Ki Purity and Blood Purity",
+                "have something to offset). One composition point: each cost",
+                "funnel below composes it with that resource's cost",
+                "multiplier and the purity divisor - final = raw x",
+                "baseScale x costMultiplier / purity - at the SAME call",
+                "site, never a second redirect on one site.").push("costs");
+        BASE_COST_SCALE = builder
+                .comment("Multiplier on every ki, stamina and player-health",
+                        "cost at its funnel (10.0 = the ruled default; the",
+                        "purity divisors divide it back down).")
+                .defineInRange("baseScale", 10.0D, 0.1D, 100.0D);
         builder.pop();
 
         builder.comment("Cost scaling (owner ruling: every stamina and health",
@@ -519,6 +534,22 @@ public final class CultivationConfig {
      */
     public static boolean enabled() {
         return !SPEC.isLoaded() || ENABLED.get();
+    }
+
+    /**
+     * The base cost scale (canon A38): the factor DMZ's raw ki,
+     * stamina and player-health costs are multiplied by at their
+     * funnels, so the purity divisors have real magnitude to offset.
+     * Neutral-purity cost = raw x this x the resource's
+     * {@code costMultiplier}; a full 10.0 divisor divides it back.
+     *
+     * @return the base scale (default 10.0)
+     */
+    public static double baseCostScale() {
+        if (!SPEC.isLoaded()) {
+            return 10.0D;
+        }
+        return BASE_COST_SCALE.get();
     }
 
     /**
