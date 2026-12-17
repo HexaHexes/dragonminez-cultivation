@@ -59,11 +59,12 @@ class BeastAuraStyleTest {
 
     @Test
     void ringColorIsTheEnergyLadder() {
-        assertEquals(0x3E6FA3, BeastAuraStyle.ringColor(1));
-        assertEquals(0x73E7FA, BeastAuraStyle.ringColor(12));
+        // A70 re-picked the ladder: realm 1/12 pins follow the palette.
+        assertEquals(0x4076B5, BeastAuraStyle.ringColor(1));
+        assertEquals(0x86ECF3, BeastAuraStyle.ringColor(12));
         // Realm 0 clamps to the first colour, overflow to the twelfth.
-        assertEquals(0x3E6FA3, BeastAuraStyle.ringColor(0));
-        assertEquals(0x73E7FA, BeastAuraStyle.ringColor(99));
+        assertEquals(0x4076B5, BeastAuraStyle.ringColor(0));
+        assertEquals(0x86ECF3, BeastAuraStyle.ringColor(99));
     }
 
     @Test

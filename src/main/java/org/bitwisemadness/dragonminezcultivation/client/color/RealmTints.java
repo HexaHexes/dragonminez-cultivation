@@ -3,15 +3,24 @@ package org.bitwisemadness.dragonminezcultivation.client.color;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
- * The per-path realm colour ladders (canons A34, A35, A36) and the
- * grade-driven layer1 ramp (A50.1): each of the three paths owns
- * twelve DISTINCT realm colours - a smooth progression along its hue
- * family - and the stamped grade modulates layer0's INTENSITY (grade 1
+ * The per-path realm colour ladders (canons A34, A35, A36 + A70) and
+ * the grade-driven layer1 ramp (A50.1): each of the three paths owns
+ * twelve DISTINCT realm colours with genuinely DIVERSE hues - realm
+ * steps jump across hue families instead of ramping one hue (A70) -
+ * and the stamped grade modulates layer0's INTENSITY (grade 1
  * dimmest at 75%, grade 9 full at 100%). layer1 reads the grade's own
  * colour from the silver-to-gold ramp below; every layer0 tint
  * consumer passes its path plus realm and grade, so pills, oils, beast
  * cores, spirit herbs and pouches colour per realm and brighten per
  * grade; future spatial artifacts (the backpack) inherit this helper.
+ *
+ * <p>A70 keeps the three paths reading as distinct families WITHOUT
+ * monochrome ramps through three identity axes (FLAGGED with the hex
+ * tables): each path keeps its realm-1 ANCHOR hue (physical earth,
+ * energy sky, spiritual indigo - the A57 effect anchor), a per-path
+ * SATURATION/VALUE character (physical earthy-warm, energy
+ * luminous-cool, spiritual deep-to-pale violet), and an overall
+ * dim-to-bright arc, while the middle realms roam across families.</p>
  *
  * <p>A35 flags the exact curve: the floor sat at 60% until A48 found
  * that a 40-point grade swing drowned the much finer realm steps (the
@@ -31,52 +40,52 @@ public final class RealmTints {
     /** The realm ladder length (canon A20: 12 realms per path). */
     public static final int REALM_MAX = 12;
 
-    /** Physical path: pale earth climbing to hot red (A34). */
+    /** Physical path: earth and jade roaming to incandescent red (A70). */
     private static final int[] PHYSICAL_COLORS = {
-        0xA08468, // 1  pale earth
-        0xB08457, // 2  sandstone
-        0xBE8349, // 3  ochre
-        0xC9813D, // 4  copper
-        0xD37E33, // 5  bronze
-        0xDC7A2C, // 6  amber
-        0xE47426, // 7  burnt orange
-        0xEB6D22, // 8  ember
-        0xF0641F, // 9  flame
-        0xF25A1E, // 10 red flame
-        0xF04E1F, // 11 deep ember
-        0xEC4222  // 12 hot red
+        0xB69472, // 1  pale earth (anchor)
+        0x788B4B, // 2  moss olive
+        0xC59D59, // 3  sandstone
+        0xC16C33, // 4  copper
+        0x42946B, // 5  jade vitality
+        0xDEB735, // 6  amber gold
+        0xD15D1A, // 7  burnt orange
+        0xB4222C, // 8  crimson
+        0xF04419, // 9  flame
+        0xD32251, // 10 rose red
+        0x7E2531, // 11 deep maroon
+        0xF6331E  // 12 hot red
     };
 
-    /** Energy (ki) path: deep sky climbing to electric ice cyan (A34/A36). */
+    /** Energy (ki) path: sky roaming through teal and storm to electric ice (A70). */
     private static final int[] ENERGY_COLORS = {
-        0x3E6FA3, // 1  deep sky
-        0x3F7AB0, // 2  azure
-        0x4086BE, // 3  sky blue
-        0x4292CB, // 4  bright blue
-        0x459ED7, // 5  ki blue
-        0x48A9E1, // 6  cyan blue
-        0x4CB5E9, // 7  cyan
-        0x51C1EF, // 8  bright cyan
-        0x57CCF3, // 9  ki cyan
-        0x5FD6F6, // 10 pale cyan
-        0x68DFF8, // 11 ice cyan
-        0x73E7FA  // 12 electric ice
+        0x4076B5, // 1  deep sky (anchor)
+        0x41A0C8, // 2  azure
+        0x2FA4B1, // 3  teal
+        0x3BB085, // 4  aurora green
+        0x4562D9, // 5  ki blue
+        0x5936AB, // 6  storm indigo
+        0x35BCDE, // 7  cyan
+        0x2ACBC0, // 8  turquoise
+        0x4EA3E4, // 9  bright azure
+        0x9551C2, // 10 storm violet
+        0x71C2E0, // 11 ice
+        0x86ECF3  // 12 electric ice
     };
 
-    /** Spiritual path: deep indigo climbing to pale mystic violet (A34). */
+    /** Spiritual path: indigo roaming through magenta to auric rose (A70). */
     private static final int[] SPIRITUAL_COLORS = {
-        0x5E4A8C, // 1  deep indigo
-        0x6C4F9E, // 2  violet
-        0x7A54AE, // 3  amethyst
-        0x875ABB, // 4  purple
-        0x9361C6, // 5  royal purple
-        0x9F68CF, // 6  bright violet
-        0xA972D6, // 7  orchid purple
-        0xB37DDB, // 8  lilac
-        0xBD89E0, // 9  bright lilac
-        0xC795E5, // 10 pale orchid
-        0xD1A2EA, // 11 mist orchid
-        0xDBB0EF  // 12 pale mystic
+        0x58439D, // 1  deep indigo (anchor)
+        0x8345BA, // 2  violet
+        0xAE54C9, // 3  amethyst
+        0xCE3BB1, // 4  magenta
+        0x8234B7, // 5  royal purple
+        0xCE46CE, // 6  orchid
+        0xD0397A, // 7  rose violet
+        0xB16ECF, // 8  lilac
+        0xCF78D9, // 9  bright lilac
+        0xDD92D5, // 10 pale orchid
+        0xD491BB, // 11 mist mauve
+        0xE2657E  // 12 auric rose
     };
 
     /** Layer1's grade ramp (A50.1): neutral silver climbing to rich gold, grades 1-9. */
