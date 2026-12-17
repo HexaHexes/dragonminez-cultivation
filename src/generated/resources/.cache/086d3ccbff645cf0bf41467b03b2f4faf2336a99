@@ -1,0 +1,4 @@
+// 1.20.1	2026-12-17T12:49:44.4140092	spirit herb worldgen
+2ab0bfb34ef66eaada0b59ce6e33329d674c5a55 data/dragonminez_cultivation/forge/biome_modifier/spirit_herbs.json
+95aae09c0a8a1aa382f06c22b2483da5d0ea5832 data/dragonminez_cultivation/worldgen/configured_feature/spirit_herbs.json
+410cd33efbdc11b08306cc65a41d7bde3aefd11b data/dragonminez_cultivation/worldgen/placed_feature/spirit_herbs.json

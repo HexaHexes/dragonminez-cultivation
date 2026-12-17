@@ -76,6 +76,12 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue PRESENCE_BEAST_WEIGHT;
     private static final ForgeConfigSpec.DoubleValue PRESENCE_HERB_WEIGHT;
     private static final ForgeConfigSpec.BooleanValue PRESENCE_BIDIRECTIONAL;
+    private static final ForgeConfigSpec.DoubleValue LEY_SPAWN_HERB_ATTEMPTS;
+    private static final ForgeConfigSpec.DoubleValue LEY_SPAWN_BEAST_CHANCE;
+    private static final ForgeConfigSpec.DoubleValue
+            LEY_SPAWN_QUANTITY_EXPONENT;
+    private static final ForgeConfigSpec.DoubleValue LEY_SPAWN_PURITY_SCALE;
+    private static final ForgeConfigSpec.BooleanValue LEY_SPAWN_STOCK_FALLBACK;
     private static final ForgeConfigSpec.BooleanValue TRICKLE_ENABLED;
     private static final ForgeConfigSpec.DoubleValue TRICKLE_RATE_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue FOCUS_RESEARCH_COST;
@@ -376,6 +382,40 @@ public final class CultivationConfig {
                         "upward-only, so only enriching sources move the",
                         "area (the owner may veto to this).")
                 .define("bidirectional", true);
+        builder.pop();
+
+        builder.comment("Spirit spawns on ley (canon A51): spirit herb",
+                "worldgen attempts per chunk and the natural-spawn",
+                "promotion chance for spirit beasts both scale with the",
+                "local ley field's energy quantity and energy purity,",
+                "read through Sky's Ley Lines. An unreadable ley (mod",
+                "absent, ley.enabled=false) resolves through",
+                "stockFallback.").push("spawns");
+        LEY_SPAWN_HERB_ATTEMPTS = builder
+                .comment("Expected herb attempts per chunk at full field",
+                        "strength before the purity bonus: the quantity",
+                        "curve sends ley-free chunks to zero.")
+                .defineInRange("herbAttemptsPerChunk", 1.0D, 0.0D, 64.0D);
+        LEY_SPAWN_BEAST_CHANCE = builder
+                .comment("Chance a natural animal spawn promotes to a spirit",
+                        "beast at full field strength before the purity",
+                        "bonus (0.01 = one in a hundred).")
+                .defineInRange("beastChance", 0.01D, 0.0D, 1.0D);
+        LEY_SPAWN_QUANTITY_EXPONENT = builder
+                .comment("Curve on the site's quantity (0..1): 1.0 scales",
+                        "linearly, higher demands a stronger field for the",
+                        "same rate, lower is lenient.")
+                .defineInRange("quantityExponent", 1.0D, 0.1D, 10.0D);
+        LEY_SPAWN_PURITY_SCALE = builder
+                .comment("Bonus at full purity on top of the quantity gate",
+                        "(the ley rate's own shape): 0.5 makes a pure nexus",
+                        "site 1.5x the base rate.")
+                .defineInRange("purityScale", 0.5D, 0.0D, 10.0D);
+        LEY_SPAWN_STOCK_FALLBACK = builder
+                .comment("Ley unreadable: false ships neutral - no spirit",
+                        "herbs, no spirit beasts; true runs the base rates",
+                        "as if the field were full.")
+                .define("stockFallback", false);
         builder.pop();
         builder.pop();
 
@@ -1017,6 +1057,56 @@ public final class CultivationConfig {
             return true;
         }
         return PRESENCE_BIDIRECTIONAL.get();
+    }
+
+    /**
+     * @return the expected spirit herb attempts per chunk at full field
+     */
+    public static double leySpawnHerbAttemptsPerChunk() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return LEY_SPAWN_HERB_ATTEMPTS.get();
+    }
+
+    /**
+     * @return the spirit beast promotion chance per natural spawn
+     */
+    public static double leySpawnBeastChance() {
+        if (!SPEC.isLoaded()) {
+            return 0.01D;
+        }
+        return LEY_SPAWN_BEAST_CHANCE.get();
+    }
+
+    /**
+     * @return the curve exponent applied to the site's quantity
+     */
+    public static double leySpawnQuantityExponent() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return LEY_SPAWN_QUANTITY_EXPONENT.get();
+    }
+
+    /**
+     * @return the spawn-rate bonus at full ley purity
+     */
+    public static double leySpawnPurityScale() {
+        if (!SPEC.isLoaded()) {
+            return 0.5D;
+        }
+        return LEY_SPAWN_PURITY_SCALE.get();
+    }
+
+    /**
+     * @return what an unreadable ley read pays (false = no spirit spawns)
+     */
+    public static boolean leySpawnStockFallback() {
+        if (!SPEC.isLoaded()) {
+            return false;
+        }
+        return LEY_SPAWN_STOCK_FALLBACK.get();
     }
 
     /**
