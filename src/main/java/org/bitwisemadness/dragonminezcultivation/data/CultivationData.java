@@ -62,6 +62,8 @@ public final class CultivationData {
     private static final String KEY_PILL_PATH = "pillPath";
     private static final String KEY_PILL_MULTIPLIER = "pillMultiplier";
     private static final String KEY_PILL_EXPIRY = "pillExpiry";
+    private static final String KEY_HERB_GRANTS = "herbGrants";
+    private static final String KEY_HERB_GRANT_TOTAL = "herbGrantTotal";
 
     private static final int TRACKS = Track.values().length;
 
@@ -78,6 +80,8 @@ public final class CultivationData {
     private Track pillPath;
     private double pillMultiplier = 1.0D;
     private long pillExpiry;
+    private int herbGrants;
+    private double herbGrantTotal;
 
     /**
      * One active meditation pill boost (canon A11): the path it
@@ -215,6 +219,32 @@ public final class CultivationData {
     /** @return an immutable copy of the focus gains (sync + display) */
     public Map<String, Double> focusGains() {
         return Map.copyOf(focusGains);
+    }
+
+    /** @return how many permanent spirit-herb grants landed (diminishing) */
+    public int herbGrants() {
+        return herbGrants;
+    }
+
+    /** @return lifetime herb-granted aspect points (pre-curve, capped) */
+    public double herbGrantTotal() {
+        return herbGrantTotal;
+    }
+
+    /**
+     * Records one permanent spirit-herb grant (issue #2): the count
+     * feeds the diminishing-returns step, the total feeds the lifetime
+     * cap - both persist and clone with the state.
+     *
+     * @param amount the granted points this eat paid
+     */
+    public void addHerbGrant(double amount) {
+        if (amount <= 0.0D) {
+            return;
+        }
+        herbGrants++;
+        herbGrantTotal += amount;
+        dirty = true;
     }
 
     /**
@@ -636,6 +666,8 @@ public final class CultivationData {
         tag.putString(KEY_PILL_PATH, pillPathId());
         tag.putDouble(KEY_PILL_MULTIPLIER, pillMultiplier);
         tag.putLong(KEY_PILL_EXPIRY, pillExpiry);
+        tag.putInt(KEY_HERB_GRANTS, herbGrants);
+        tag.putDouble(KEY_HERB_GRANT_TOTAL, herbGrantTotal);
         return tag;
     }
 
@@ -696,6 +728,8 @@ public final class CultivationData {
         if (pillPath == null) {
             pillMultiplier = 1.0D;
         }
+        herbGrants = Math.max(0, tag.getInt(KEY_HERB_GRANTS));
+        herbGrantTotal = Math.max(0.0D, tag.getDouble(KEY_HERB_GRANT_TOTAL));
     }
 
     /**
@@ -720,6 +754,8 @@ public final class CultivationData {
         pillPath = other.pillPath;
         pillMultiplier = other.pillMultiplier;
         pillExpiry = other.pillExpiry;
+        herbGrants = other.herbGrants;
+        herbGrantTotal = other.herbGrantTotal;
     }
 
     /** Registers the capability (mod bus). */

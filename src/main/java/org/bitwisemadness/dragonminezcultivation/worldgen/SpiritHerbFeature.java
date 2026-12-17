@@ -23,6 +23,7 @@ import org.bitwisemadness.dragonminezcultivation.block.SpiritHerbBlockEntity;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
 import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritEligibility;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritSpawnMath;
 
@@ -36,16 +37,18 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritSpawnMath;
  */
 public class SpiritHerbFeature extends Feature<NoneFeatureConfiguration> {
 
-    /** The species a wild scatter may pick: first mapping wins (crops). */
-    private static final List<SpiritSpecies.Entry> WILD_SPECIES =
-            SpiritSpecies.ALL.stream()
-                    .filter(entry -> SpiritSpecies
-                            .bySourceBlock(entry.sourceBlock())
-                            .map(found -> found == entry).orElse(false))
-                    .toList();
-
     public SpiritHerbFeature(Codec<NoneFeatureConfiguration> codec) {
         super(codec);
+    }
+
+    /**
+     * The species a wild scatter may pick: the datapack list (issue #2's
+     * A51 flag), falling back to every crop species before any reload.
+     *
+     * @return the eligible wild species, in list order
+     */
+    public static List<SpiritSpecies.Entry> wildSpecies() {
+        return SpiritEligibility.INSTANCE.eligible();
     }
 
     @Override
@@ -59,12 +62,13 @@ public class SpiritHerbFeature extends Feature<NoneFeatureConfiguration> {
         int attempts = SpiritSpawnMath.attempts(
                 CultivationConfig.leySpawnHerbAttemptsPerChunk(), factors,
                 random.nextDouble());
-        if (attempts <= 0 || WILD_SPECIES.isEmpty()) {
+        List<SpiritSpecies.Entry> wild = wildSpecies();
+        if (attempts <= 0 || wild.isEmpty()) {
             return false;
         }
         boolean placed = false;
         for (int attempt = 0; attempt < attempts; attempt++) {
-            placed |= scatter(level, random, chunkX, chunkZ);
+            placed |= scatter(level, random, chunkX, chunkZ, wild);
         }
         return placed;
     }
@@ -106,10 +110,12 @@ public class SpiritHerbFeature extends Feature<NoneFeatureConfiguration> {
      * @param random the chunk's decoration random
      * @param chunkX the chunk's x index
      * @param chunkZ the chunk's z index
+     * @param wild the eligible species this scatter picks from
      * @return whether a stamped spirit herb landed
      */
     private static boolean scatter(WorldGenLevel level, RandomSource random,
-                                   int chunkX, int chunkZ) {
+                                   int chunkX, int chunkZ,
+                                   List<SpiritSpecies.Entry> wild) {
         int x = (chunkX << 4) + random.nextInt(16);
         int z = (chunkZ << 4) + random.nextInt(16);
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
@@ -120,8 +126,7 @@ public class SpiritHerbFeature extends Feature<NoneFeatureConfiguration> {
         if (!level.getBlockState(plant).isAir()) {
             return false;
         }
-        SpiritSpecies.Entry species = WILD_SPECIES
-                .get(random.nextInt(WILD_SPECIES.size()));
+        SpiritSpecies.Entry species = wild.get(random.nextInt(wild.size()));
         Block block = ForgeRegistries.BLOCKS.getValue(species.sourceBlock());
         if (!(block instanceof CropBlock)) {
             return false;

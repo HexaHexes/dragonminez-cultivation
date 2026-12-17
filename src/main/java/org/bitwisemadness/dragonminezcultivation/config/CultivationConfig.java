@@ -99,6 +99,17 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue AURA_FADE_SECONDS;
     private static final ForgeConfigSpec.ConfigValue<String>
             SPIRIT_VARIANTS_DEFAULT_SPECIES;
+    private static final ForgeConfigSpec.IntValue HERB_HIGH_GRADE_THRESHOLD;
+    private static final ForgeConfigSpec.DoubleValue HERB_TEMP_BASE_SECONDS;
+    private static final ForgeConfigSpec.DoubleValue HERB_TEMP_SECONDS_PER_GRADE;
+    private static final ForgeConfigSpec.DoubleValue HERB_TEMP_REALM_STEP;
+    private static final ForgeConfigSpec.DoubleValue HERB_TEMP_AMPLIFIER_PER_GRADE;
+    private static final ForgeConfigSpec.DoubleValue HERB_TEMP_AMPLIFIER_PER_REALM;
+    private static final ForgeConfigSpec.IntValue HERB_TEMP_AMPLIFIER_CAP;
+    private static final ForgeConfigSpec.DoubleValue HERB_PERMANENT_BASE_GAIN;
+    private static final ForgeConfigSpec.DoubleValue HERB_PERMANENT_GRADE_STEP;
+    private static final ForgeConfigSpec.DoubleValue HERB_PERMANENT_DIMINISH_STEP;
+    private static final ForgeConfigSpec.DoubleValue HERB_PERMANENT_TOTAL_CAP;
     private static final ForgeConfigSpec.BooleanValue PILLS_ENABLED;
     private static final ForgeConfigSpec.DoubleValue PILLS_BASE_DURATION_SECONDS;
     private static final ForgeConfigSpec.DoubleValue PILLS_DURATION_REALM_STEP;
@@ -498,6 +509,52 @@ public final class CultivationConfig {
         SPIRIT_VARIANTS_DEFAULT_SPECIES = builder
                 .comment("Entity id summoned by /cultivation beast spawn with no species.")
                 .define("defaultSpecies", "dragonminez:sabertooth");
+        builder.pop();
+
+        builder.comment("Spirit herb eating (issue #2): grades below the",
+                "threshold give a temporary Herb Surge buff scaled by the",
+                "herb's grade and realm; grades at or above it pay a one-time",
+                "aspect gain (species-keyed) with diminishing returns under a",
+                "lifetime cap, always far below the same herb refined into a pill.").push("spiritHerbs");
+        HERB_HIGH_GRADE_THRESHOLD = builder
+                .comment("First grade that pays the permanent gain (5 = grades",
+                        "1-4 buff, 5-9 permanent).")
+                .defineInRange("highGradeThreshold", 5, 1, 9);
+        HERB_TEMP_BASE_SECONDS = builder
+                .comment("Buff seconds for a grade-1 herb at realm 1.")
+                .defineInRange("tempBaseSeconds", 30.0D, 0.0D, 86400.0D);
+        HERB_TEMP_SECONDS_PER_GRADE = builder
+                .comment("Extra buff seconds per grade above 1.")
+                .defineInRange("tempSecondsPerGrade", 15.0D, 0.0D, 86400.0D);
+        HERB_TEMP_REALM_STEP = builder
+                .comment("Extra duration fraction per stamped herb realm stage",
+                        "(0.25 = a realm-4 herb lasts 1.75x the base).")
+                .defineInRange("tempRealmStep", 0.25D, 0.0D, 100.0D);
+        HERB_TEMP_AMPLIFIER_PER_GRADE = builder
+                .comment("Buff amplifier per grade (0.5 = two grades a level).")
+                .defineInRange("tempAmplifierPerGrade", 0.5D, 0.0D, 10.0D);
+        HERB_TEMP_AMPLIFIER_PER_REALM = builder
+                .comment("Buff amplifier per stamped herb realm stage.")
+                .defineInRange("tempAmplifierPerRealm", 0.25D, 0.0D, 10.0D);
+        HERB_TEMP_AMPLIFIER_CAP = builder
+                .comment("Highest buff amplifier a herb may reach.")
+                .defineInRange("tempAmplifierCap", 3, 0, 15);
+        HERB_PERMANENT_BASE_GAIN = builder
+                .comment("Aspect points the threshold grade's first herb grants",
+                        "(pre-curve; the no-cap curve shrinks the landing).")
+                .defineInRange("permanentBaseGain", 0.30D, 0.0D, 1000.0D);
+        HERB_PERMANENT_GRADE_STEP = builder
+                .comment("Extra gain fraction per grade above the threshold",
+                        "(0.25 = a grade-9 herb grants 2x the base).")
+                .defineInRange("permanentGradeStep", 0.25D, 0.0D, 100.0D);
+        HERB_PERMANENT_DIMINISH_STEP = builder
+                .comment("Diminishing-returns step per earlier permanent herb",
+                        "(gain = base / (1 + step x prior grants)).")
+                .defineInRange("permanentDiminishStep", 0.25D, 0.0D, 100.0D);
+        HERB_PERMANENT_TOTAL_CAP = builder
+                .comment("Lifetime cap of herb-granted aspect points per player",
+                        "(the landing is smaller still through the curve).")
+                .defineInRange("permanentTotalCap", 5.0D, 0.0D, 100000.0D);
         builder.pop();
 
         builder.comment("Meditation pills (canon A11): swallowing one pill grants a",
@@ -1138,6 +1195,116 @@ public final class CultivationConfig {
             return "dragonminez:sabertooth";
         }
         return SPIRIT_VARIANTS_DEFAULT_SPECIES.get();
+    }
+
+    /**
+     * @return the first herb grade that pays the permanent gain
+     */
+    public static int herbHighGradeThreshold() {
+        if (!SPEC.isLoaded()) {
+            return 5;
+        }
+        return HERB_HIGH_GRADE_THRESHOLD.get();
+    }
+
+    /**
+     * @return buff seconds for a grade-1 herb at realm 1
+     */
+    public static double herbTempBaseSeconds() {
+        if (!SPEC.isLoaded()) {
+            return 30.0D;
+        }
+        return HERB_TEMP_BASE_SECONDS.get();
+    }
+
+    /**
+     * @return extra buff seconds per grade above 1
+     */
+    public static double herbTempSecondsPerGrade() {
+        if (!SPEC.isLoaded()) {
+            return 15.0D;
+        }
+        return HERB_TEMP_SECONDS_PER_GRADE.get();
+    }
+
+    /**
+     * @return extra duration fraction per stamped herb realm stage
+     */
+    public static double herbTempRealmStep() {
+        if (!SPEC.isLoaded()) {
+            return 0.25D;
+        }
+        return HERB_TEMP_REALM_STEP.get();
+    }
+
+    /**
+     * @return buff amplifier per grade
+     */
+    public static double herbTempAmplifierPerGrade() {
+        if (!SPEC.isLoaded()) {
+            return 0.5D;
+        }
+        return HERB_TEMP_AMPLIFIER_PER_GRADE.get();
+    }
+
+    /**
+     * @return buff amplifier per stamped herb realm stage
+     */
+    public static double herbTempAmplifierPerRealm() {
+        if (!SPEC.isLoaded()) {
+            return 0.25D;
+        }
+        return HERB_TEMP_AMPLIFIER_PER_REALM.get();
+    }
+
+    /**
+     * @return the highest buff amplifier a herb may reach
+     */
+    public static int herbTempAmplifierCap() {
+        if (!SPEC.isLoaded()) {
+            return 3;
+        }
+        return HERB_TEMP_AMPLIFIER_CAP.get();
+    }
+
+    /**
+     * @return aspect points the threshold grade's first herb grants
+     */
+    public static double herbPermanentBaseGain() {
+        if (!SPEC.isLoaded()) {
+            return 0.30D;
+        }
+        return HERB_PERMANENT_BASE_GAIN.get();
+    }
+
+    /**
+     * @return extra gain fraction per grade above the threshold
+     */
+    public static double herbPermanentGradeStep() {
+        if (!SPEC.isLoaded()) {
+            return 0.25D;
+        }
+        return HERB_PERMANENT_GRADE_STEP.get();
+    }
+
+    /**
+     * @return the diminishing-returns step per earlier permanent herb
+     */
+    public static double herbPermanentDiminishStep() {
+        if (!SPEC.isLoaded()) {
+            return 0.25D;
+        }
+        return HERB_PERMANENT_DIMINISH_STEP.get();
+    }
+
+    /**
+     * @return the lifetime cap of herb-granted aspect points per player
+     */
+    public static double herbPermanentTotalCap() {
+        if (!SPEC.isLoaded()) {
+            return 5.0D;
+        }
+        return HERB_PERMANENT_TOTAL_CAP.get();
     }
 
     /**
