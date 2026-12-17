@@ -14,6 +14,7 @@ import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
 import org.bitwisemadness.dragonminezcultivation.pills.PillBoosts;
+import org.bitwisemadness.dragonminezcultivation.util.MultiplierStat;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -38,7 +39,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * budget gate ({@code pays}), its session bookkeeping and its named-place
  * bonus keep running untouched; with our config off every handler calls the
  * original through, so Sparking pays its stock rewards again (the
- * supported rollback).</p>
+ * supported rollback). A40.1 adds the character screen's Multiplier as
+ * one more factor of that yield product, composed after the pill boost.</p>
  */
 @Mixin(value = Meditation.class, remap = false)
 public final class MeditationPayoutRedirectMixin {
@@ -205,6 +207,10 @@ public final class MeditationPayoutRedirectMixin {
         // the boosted path scales, and only here - never in the writers.
         yield = PillBoosts.boosted(yield, data, focus,
                 player.level().getGameTime());
+        // Canon A40.1: the character screen's Multiplier scales the sit
+        // yield - one multiply, composed after the pill's at this single
+        // seam (never a second redirect on the same call).
+        yield = yield * MultiplierStat.of(player);
         // The reservation settles with the payout: only a landed payout
         // spends it, a refused one returns it to the pool (ley v1.1).
         boolean paid = yield > 0.0D

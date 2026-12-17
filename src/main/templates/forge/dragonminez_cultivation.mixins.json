@@ -6,6 +6,7 @@
   "refmap": "dragonminez_cultivation.mixins.refmap.json",
   "client": [
     "client.CharacterStatsDecimalsMixin",
+    "client.CharacterStatsMultiplierLabelMixin",
     "client.CharacterStatsPurityRowsMixin",
     "client.CharacterStatsRealmBonusMixin",
     "client.CreatorLockTooltipMixin",
@@ -35,6 +36,7 @@
     "training.KiGrantTrickleMixin",
     "training.MinigameSessionAccessor",
     "training.MinigameTrickleMixin",
+    "training.MinigameMultiplierReflowMixin",
     "techniques.TechniqueUpgradeCeilingMixin",
     "stats.FormDrainPurityMixin",
     "stats.HealthCostScaleMixin",
@@ -42,6 +44,7 @@
     "stats.KiCostScaleMixin",
     "stats.LeyRecoveryMixin",
     "stats.RealmGradeMultiplierMixin",
+    "stats.StatsDataMultiplierReflowMixin",
     "stats.StaminaCostScaleMixin",
     "stats.TechniqueHealthCostMixin",
     "creation.CreateTechniqueCreationMixin",
@@ -52,7 +55,9 @@
     "xp.EvasionXpRateMixin",
     "xp.ProjectileXpRateMixin",
     "xp.StatsEventsXpRateMixin",
-    "xp.StrikeXpRateMixin"
+    "xp.StrikeXpRateMixin",
+    "quest.AttributePointsRewardMultiplierMixin",
+    "wish.AttributePointsWishMultiplierMixin"
   ],
   "injectors": {
     "defaultRequire": 1
