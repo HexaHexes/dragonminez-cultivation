@@ -27,6 +27,8 @@
     "client.TechniqueDraftAffordMixin"
   ],
   "mixins": [
+    "block.CropBlockEntityBlockMixin",
+    "block.SpiritHarvestDropsMixin",
     "meditation.MeditationPayoutRedirectMixin",
     "meditation.MeditationStatusMixin",
     "techniques.KiAttackDataInvoker",

@@ -31,7 +31,6 @@ import org.bitwisemadness.dragonminezcultivation.network.CultivationNetwork;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.registry.BlockEntities;
-import org.bitwisemadness.dragonminezcultivation.registry.Blocks;
 import org.bitwisemadness.dragonminezcultivation.registry.Effects;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import org.bitwisemadness.dragonminezcultivation.teaching.TeachingReload;
@@ -78,7 +77,6 @@ public final class DragonMineZCultivation {
                 FMLJavaModLoadingContext.get().getModEventBus());
         Items.register(FMLJavaModLoadingContext.get().getModEventBus());
         Effects.register(FMLJavaModLoadingContext.get().getModEventBus());
-        Blocks.REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
         BlockEntities.REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
         CultivationNetwork.register();
         FMLJavaModLoadingContext.get().getModEventBus()

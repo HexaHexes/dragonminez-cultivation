@@ -105,9 +105,12 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -138,6 +141,7 @@ import org.bitwisemadness.dragonminezcultivation.block.SpiritHerbBlockEntity;
 import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 import net.minecraftforge.fml.ModList;
 import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
+import org.bitwisemadness.dragonminezcultivation.registry.BlockEntities;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
 import org.bitwisemadness.dragonminezcultivation.client.color.AlchemyTintHelper;
@@ -2654,12 +2658,14 @@ public final class SmokeGameTests {
     }
 
     /**
->     * The spirit-variant command slice (issue #2): the tree registers, beast
-     * convert tags and stamps a spawned mob, herb convert swaps a planted DMZ
-     * crop for its spirit counterpart by position and by the look raycast,
-     * herb place stamps a fresh block, and both give commands hand out stacks
-     * capped at 16 carrying the stamps the arguments asked for - omitted
-     * arguments roll stamps inside the 1-9 grade and five-class bands.
+     * The spirit-variant command slice (issue #2): the tree registers, beast
+     * convert tags and stamps a spawned mob, herb convert stamps a planted
+     * DMZ crop in place - block unchanged, roll in the block entity - by
+     * position and by the look raycast, herb place plants the source crop
+     * stamped, the harvest seam proves the stamped drop and the silk-touch
+     * carve-out, and both give commands hand out stacks capped at 16
+     * carrying the stamps the arguments asked for - omitted arguments roll
+     * stamps inside the 1-9 grade and five-class bands.
      */
     @GameTest(template = "empty")
     public static void spirit_commands_slice(GameTestHelper helper) {
@@ -2732,26 +2738,36 @@ public final class SmokeGameTests {
         }
         runCommand(dispatcher, spawnSource, "cultivation beast spawn minecraft:cow");
 
-        // herb convert by address: a planted DMZ crop becomes its spirit block.
+        // herb convert by address: the crop keeps its block and gains the stamp.
         Block crop = ForgeRegistries.BLOCKS.getValue(
                 new ResourceLocation("dragonminez", "zenkai_lotus_crop"));
         if (crop == null) {
             throw new IllegalStateException("DMZ's zenkai_lotus_crop must be registered");
         }
-        Block spirit = ForgeRegistries.BLOCKS.getValue(
+        Item herbItem = ForgeRegistries.ITEMS.getValue(
                 new ResourceLocation(DragonMineZCultivation.MOD_ID, "spirit_zenkai_lotus"));
-        if (spirit == null) {
-            throw new IllegalStateException("the zenkai_lotus spirit block must be registered");
+        if (herbItem == null) {
+            throw new IllegalStateException("the zenkai_lotus spirit item must be registered");
         }
+        if (!BlockEntities.SPIRIT_HERB.get().isValid(crop.defaultBlockState())) {
+            throw new IllegalStateException("the spirit herb type must accept crops");
+        }
+        // The test platform floats in air: give every test crop soil, and
+        // keep the crops two blocks apart - a neighbour's shape update
+        // survival-checks a crop and can uproot it in a cascade.
+        helper.setBlock(new BlockPos(2, 0, 0), Blocks.FARMLAND);
+        helper.setBlock(new BlockPos(8, 0, 0), Blocks.FARMLAND);
+        helper.setBlock(new BlockPos(12, 0, 0), Blocks.FARMLAND);
+        helper.setBlock(new BlockPos(16, 0, 0), Blocks.FARMLAND);
         BlockPos plantedRel = new BlockPos(2, 1, 0);
         BlockPos planted = helper.absolutePos(plantedRel);
         helper.setBlock(plantedRel, crop.defaultBlockState());
         runCommand(dispatcher, source,
                 "cultivation herb convert 6 holy " + coords(planted));
-        helper.assertBlockPresent(spirit, plantedRel);
+        helper.assertBlockPresent(crop, plantedRel);
         BlockEntity stored = level.getBlockEntity(planted);
         if (!(stored instanceof SpiritHerbBlockEntity herb)) {
-            throw new IllegalStateException("the spirit block must carry the block entity");
+            throw new IllegalStateException("the crop must carry the block entity");
         }
         if (herb.roll().grade() != 6 || !"holy".equals(herb.roll().bloodlineClass())
                 || herb.roll().realmStage() != 6) {
@@ -2759,12 +2775,48 @@ public final class SmokeGameTests {
                     + herb.roll());
         }
 
+        // harvest: the stamped crop drops its stamped spirit item, while an
+        // unstamped crop and a silk-touch harvest keep the crop's own loot.
+        List<ItemStack> stampedDrops = crop.defaultBlockState().getDrops(
+                lootAt(level, planted, herb, ItemStack.EMPTY));
+        if (stampedDrops.size() != 1 || !stampedDrops.get(0).is(herbItem)
+                || stampedDrops.get(0).getTag() == null
+                || stampedDrops.get(0).getTag().getInt("grade") != 6
+                || !"holy".equals(stampedDrops.get(0).getTag().getString("bloodline_class"))) {
+            throw new IllegalStateException("a stamped crop must drop its stamped spirit"
+                    + " item, got " + stampedDrops);
+        }
+        BlockPos plainRel = new BlockPos(12, 1, 0);
+        BlockPos plain = helper.absolutePos(plainRel);
+        helper.setBlock(plainRel, crop.defaultBlockState());
+        BlockEntity plainStored = level.getBlockEntity(plain);
+        if (!(plainStored instanceof SpiritHerbBlockEntity plainHerb)
+                || plainHerb.isStamped()) {
+            throw new IllegalStateException("a fresh crop must host an unstamped entity");
+        }
+        for (ItemStack stack : crop.defaultBlockState().getDrops(
+                lootAt(level, plain, plainHerb, ItemStack.EMPTY))) {
+            if (stack.is(herbItem)) {
+                throw new IllegalStateException("an unstamped crop must drop its own loot");
+            }
+        }
+        ItemStack silkTool = new ItemStack(net.minecraft.world.item.Items.DIAMOND_HOE);
+        silkTool.enchant(Enchantments.SILK_TOUCH, 1);
+        for (ItemStack stack : crop.defaultBlockState().getDrops(
+                lootAt(level, planted, herb, silkTool))) {
+            if (stack.is(herbItem)) {
+                throw new IllegalStateException("silk touch must keep the crop's own loot");
+            }
+        }
+
         // herb convert by look: the raycast fallback with no position given.
-        BlockPos lookedRel = new BlockPos(3, 1, 0);
+        BlockPos lookedRel = new BlockPos(8, 1, 0);
         BlockPos looked = helper.absolutePos(lookedRel);
-        helper.setBlock(lookedRel, crop.defaultBlockState());
+        // Clear the ray's column first: an air-on-air write is a no-op, while
+        // a real change here would survival-check the crop placed below it.
         helper.setBlock(lookedRel.above(), Blocks.AIR);
         helper.setBlock(lookedRel.above().above(), Blocks.AIR);
+        helper.setBlock(lookedRel, crop.defaultBlockState());
         FakePlayer looker = spiritPlayer(helper, "spirit-looker");
         BlockPos feet = helper.absolutePos(lookedRel.above());
         looker.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
@@ -2781,7 +2833,7 @@ public final class SmokeGameTests {
                     + " probe=" + probe);
         }
         runCommand(dispatcher, spiritSource(looker, helper), "cultivation herb convert");
-        helper.assertBlockPresent(spirit, lookedRel);
+        helper.assertBlockPresent(crop, lookedRel);
         BlockEntity lookedStored = level.getBlockEntity(looked);
         if (!(lookedStored instanceof SpiritHerbBlockEntity lookedHerb)) {
             throw new IllegalStateException("the looked plant must convert too");
@@ -2792,17 +2844,17 @@ public final class SmokeGameTests {
                     + lookedGrade);
         }
 
-        // herb place: the species block lands stamped with the arguments.
-        Block placedSpirit = ForgeRegistries.BLOCKS.getValue(
-                new ResourceLocation(DragonMineZCultivation.MOD_ID, "spirit_meteor_flower"));
-        if (placedSpirit == null) {
-            throw new IllegalStateException("the meteor_flower spirit block must be registered");
+        // herb place: the source crop lands stamped with the arguments.
+        Block placedCrop = ForgeRegistries.BLOCKS.getValue(
+                new ResourceLocation("dragonminez", "meteor_flower_crop"));
+        if (placedCrop == null) {
+            throw new IllegalStateException("DMZ's meteor_flower_crop must be registered");
         }
-        BlockPos placedRel = new BlockPos(4, 1, 0);
+        BlockPos placedRel = new BlockPos(16, 1, 0);
         BlockPos placed = helper.absolutePos(placedRel);
         runCommand(dispatcher, source,
                 "cultivation herb place meteor_flower 9 demon " + coords(placed));
-        helper.assertBlockPresent(placedSpirit, placedRel);
+        helper.assertBlockPresent(placedCrop, placedRel);
         BlockEntity placedStored = level.getBlockEntity(placed);
         if (!(placedStored instanceof SpiritHerbBlockEntity placedHerb)
                 || placedHerb.roll().grade() != 9
@@ -2811,11 +2863,6 @@ public final class SmokeGameTests {
         }
 
         // herb give: twenty items split into stacks of at most sixteen.
-        Item herbItem = ForgeRegistries.ITEMS.getValue(
-                new ResourceLocation(DragonMineZCultivation.MOD_ID, "spirit_zenkai_lotus"));
-        if (herbItem == null) {
-            throw new IllegalStateException("the zenkai_lotus spirit item must be registered");
-        }
         FakePlayer herbGiver = spiritPlayer(helper, "spirit-herb-giver");
         runCommand(dispatcher, spiritSource(herbGiver, helper),
                 "cultivation herb give @s zenkai_lotus 20 5 holy");
@@ -3626,6 +3673,24 @@ public final class SmokeGameTests {
             throw new IllegalStateException(command + " failed: " + exception.getMessage(),
                     exception);
         }
+    }
+
+    /**
+     * A block loot context over the position, built the way a drop path
+     * builds one: origin and tool are the block set's required parameters.
+     *
+     * @param level the test level
+     * @param pos the dropped block's position
+     * @param entity the block entity the context carries
+     * @param tool the harvesting tool
+     * @return the builder, ready for the state's getDrops
+     */
+    private static LootParams.Builder lootAt(ServerLevel level, BlockPos pos,
+            BlockEntity entity, ItemStack tool) {
+        return new LootParams.Builder(level)
+                .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
+                .withParameter(LootContextParams.TOOL, tool)
+                .withOptionalParameter(LootContextParams.BLOCK_ENTITY, entity);
     }
 
     /**

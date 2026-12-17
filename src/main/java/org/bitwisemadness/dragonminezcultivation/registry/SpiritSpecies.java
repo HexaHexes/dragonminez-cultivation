@@ -7,14 +7,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import net.minecraft.resources.ResourceLocation;
-import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 
 /**
  * The one species constant every spirit registry and command builds from:
- * the DMZ plant each spirit variant mirrors, keyed by its block id for the
- * {@code herb convert} lookup. The owner's herb scope: eight crops, the
- * three senzu beans and their seed items - the list changes on the
- * owner's word.
+ * the DMZ crop each spirit variant mirrors, keyed by its block id for the
+ * {@code herb convert} lookup and the {@code herb place} source. The owner's
+ * herb scope: eight crops, the three senzu beans and their seed items - the
+ * list changes on the owner's word.
  */
 public final class SpiritSpecies {
 
@@ -41,21 +40,15 @@ public final class SpiritSpecies {
     /** The species ids, ready for command suggestions. */
     public static final List<String> IDS = ALL.stream().map(Entry::id).toList();
 
-    /** The ids that have a spirit block, for the {@code herb place} argument. */
-    public static final List<String> BLOCK_IDS = ALL.stream()
-            .filter(Entry::blockForm)
-            .map(Entry::id)
-            .toList();
-
     private static final Map<ResourceLocation, Entry> BY_SOURCE_BLOCK =
             new LinkedHashMap<>();
     private static final Random RANDOM = new Random();
 
     static {
         for (Entry entry : ALL) {
-            if (entry.blockForm()) {
-                BY_SOURCE_BLOCK.put(entry.sourceBlock(), entry);
-            }
+            // Seeds mirror their bean's crop, so the crop species is the one
+            // a harvest reads back: the first mapping for a source wins.
+            BY_SOURCE_BLOCK.putIfAbsent(entry.sourceBlock(), entry);
         }
     }
 
@@ -76,7 +69,7 @@ public final class SpiritSpecies {
     }
 
     /**
-     * @param sourceBlock the DMZ plant block id
+     * @param sourceBlock the DMZ crop block id
      * @return the species that plant mirrors, empty when none does
      */
     public static Optional<Entry> bySourceBlock(ResourceLocation sourceBlock) {
@@ -92,41 +85,28 @@ public final class SpiritSpecies {
 
     /**
      * @param speciesId the species id
-     * @return the shared registry path of its block or item
+     * @return the shared registry path of its item
      */
     public static String spiritPath(String speciesId) {
         return SPIRIT_PREFIX + speciesId;
     }
 
-    /**
-     * @param spiritId a block or item registry id of ours
-     * @return the species it belongs to, empty when the id is not ours
-     */
-    public static Optional<String> speciesOf(ResourceLocation spiritId) {
-        String path = spiritId.getPath();
-        return spiritId.getNamespace().equals(DragonMineZCultivation.MOD_ID)
-                && path.startsWith(SPIRIT_PREFIX)
-                ? Optional.of(path.substring(SPIRIT_PREFIX.length()))
-                : Optional.empty();
-    }
-
     private static Entry crop(String id) {
-        return new Entry(id, new ResourceLocation("dragonminez", id + "_crop"), true);
+        return new Entry(id, new ResourceLocation("dragonminez", id + "_crop"));
     }
 
     private static Entry seed(String id, String cropId) {
-        return new Entry(id, new ResourceLocation("dragonminez", cropId + "_crop"), false);
+        return new Entry(id, new ResourceLocation("dragonminez", cropId + "_crop"));
     }
 
     /**
-     * One species: its spirit id, the DMZ plant it mirrors, and whether a
-     * spirit block form exists - the senzu seeds are items only.
+     * One species: its spirit id and the DMZ crop block it mirrors - the
+     * crop both hosts the stamped block entity and names the harvest item.
      *
      * @param id the species id
-     * @param sourceBlock the DMZ plant block id
-     * @param blockForm true when a spirit block registers for the species
+     * @param sourceBlock the DMZ plant block id it mirrors
      */
-    public record Entry(String id, ResourceLocation sourceBlock, boolean blockForm) {
+    public record Entry(String id, ResourceLocation sourceBlock) {
     }
 }
 //?}
