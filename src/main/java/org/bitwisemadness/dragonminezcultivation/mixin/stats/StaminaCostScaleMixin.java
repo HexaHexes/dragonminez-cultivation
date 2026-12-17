@@ -10,13 +10,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 /**
- * The stamina cost seam (ruling 5 + BPR): {@code removeStamina} is
- * DMZ's choke point for every stamina spend (form drains, dashes,
- * dodges, combat), so the configured multiplier and the Blood Purity
- * divisor both land here - exactly one factor per path, at the
- * funnel. The divisor reads this Resources' own holder, so a foreign
- * holder (a boss's own pool) reads the neutral 1.0 and stock costs
- * stand for it.
+ * The stamina cost seam (ruling 5 + BPR + canon A38): {@code
+ * removeStamina} is DMZ's choke point for every stamina spend (form
+ * drains, dashes, dodges, combat), so the A38 base scale, the
+ * configured multiplier and the Blood Purity divisor all land here -
+ * exactly one composition point per path, never a second redirect on
+ * the site. The divisor reads this Resources' own holder, so a
+ * foreign holder (a boss's own pool) reads the neutral 1.0 and stock
+ * costs stand for it.
  */
 @Mixin(value = Resources.class, remap = false)
 public final class StaminaCostScaleMixin {
@@ -25,9 +26,9 @@ public final class StaminaCostScaleMixin {
     }
 
     /**
-     * Scales the incoming stamina spend by the configured multiplier
-     * over the holder's Blood Purity (only positive spends - a
-     * refill is never a cost).
+     * Scales the incoming stamina spend by the A38 base scale and
+     * the configured multiplier over the holder's Blood Purity (only
+     * positive spends - a refill is never a cost).
      *
      * @param value the stamina about to be spent
      * @param amount the same value as the target's argument
@@ -43,8 +44,8 @@ public final class StaminaCostScaleMixin {
         Player holder = self.getPlayer();
         double divisor = CultivationAttributes.purityValue(holder,
                 "blood_purity");
-        return (float) (value * CultivationConfig.staminaCostMultiplier()
-                / divisor);
+        return (float) (value * CultivationConfig.baseCostScale()
+                * CultivationConfig.staminaCostMultiplier() / divisor);
     }
 }
 //?}

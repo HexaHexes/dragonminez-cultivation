@@ -382,7 +382,7 @@ public final class StatsPurityRowsMixin {
             TextUtil.renderAdvancedTooltip(graphics, font, mouseX, mouseY,
                     host.tutorialWidth(), host.tutorialHeight(),
                     PurityRows.title(stat), PurityRows.desc(stat),
-                    PurityRows.extras(stat), 14095410);
+                    PurityRows.rowExtras(stat), 14095410);
         }
     }
 

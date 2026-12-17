@@ -134,21 +134,42 @@ public final class PurityRows {
     }
 
     /**
-     * The tooltip's extras: the bonus stat first (the live divisor,
-     * three decimals - the only decimals in the feature's copy), then
-     * the row's cultivation line when a realm factor moves it.
-     *
-     * <p>The bonus line mirrors the stock corner's value-line
-     * construction verbatim ({@code StatsTexts.hexCorner}'s extras,
-     * CFR StatsTexts.java:595: {@code tr(key).append(": ")
-     * .append(txt(value)).withStyle(AQUA)}) - same {@code tr},
-     * {@code txt} (= {@code MenuPaint.lit}) and AQUA style inputs,
-     * only the content is ours.</p>
+     * The ROW tooltip's extras - the stock character-screen row
+     * construction verbatim (CFR {@code StatsTexts.stat}: the AQUA
+     * {@code Bonus} header at 280 and the GREEN {@code txt("  ...")}
+     * entry at 283; the DMZ screen's loop mirrors it at 641/645):
+     * AQUA header line, GREEN two-space-indented value entry, then
+     * the row's cultivation line (the same line the six stock rows
+     * append). Used by both stat screens' rows; the octagon corners
+     * keep {@link #cornerExtras(int)} (their stock shape differs).
      *
      * @param stat the attribute slot (6 = KPR, 7 = BPR)
-     * @return the extras list, never null
+     * @return the row extras list, never null
      */
-    public static List<Component> extras(int stat) {
+    public static List<Component> rowExtras(int stat) {
+        List<Component> extras = new ArrayList<>(3);
+        extras.add(MenuPaint.tr(BONUS_KEY)
+                .withStyle(ChatFormatting.AQUA));
+        extras.add(MenuPaint.lit("  " + bonusText(divisor(stat)))
+                .withStyle(ChatFormatting.GREEN));
+        Component line = cultivationLineFor(stat);
+        if (line != null) {
+            extras.add(line);
+        }
+        return List.copyOf(extras);
+    }
+
+    /**
+     * The OCTAGON corner tooltip's extras - the stock
+     * {@code hexCorner}'s value-line shape (CFR StatsTexts.java:595:
+     * {@code tr(key).append(": ").append(txt(value)).withStyle(AQUA)}):
+     * the bonus stat as an AQUA {@code Label: value} line, then the
+     * row's cultivation line.
+     *
+     * @param stat the attribute slot (6 = KPR, 7 = BPR)
+     * @return the corner extras list, never null
+     */
+    public static List<Component> cornerExtras(int stat) {
         List<Component> extras = new ArrayList<>(2);
         extras.add(MenuPaint.tr(BONUS_KEY)
                 .append(": ")

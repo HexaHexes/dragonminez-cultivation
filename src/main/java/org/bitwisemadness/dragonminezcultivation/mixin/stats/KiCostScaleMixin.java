@@ -8,14 +8,15 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 /**
- * The global ki-cost increase (ruling 5): {@code removeEnergy} is
- * DMZ's single choke point for player ki spends (research-audited -
- * the fall-damage absorption and demon-eye drain bypasses are not
- * technique/action costs), so the configured multiplier lands here,
- * at the funnel, exactly once - KPR's discount stays at the
- * technique/form computation sites, never both ends of one path.
- * DMZ's own surge tax multiplies inside the same method (their
- * precedent), so the two factors simply compose.
+ * The global ki-cost increase (ruling 5 + canon A38): {@code
+ * removeEnergy} is DMZ's single choke point for player ki spends
+ * (research-audited - the fall-damage absorption and demon-eye drain
+ * bypasses are not technique/action costs), so the configured base
+ * scale (A38, default 10.0) and multiplier land here, at the funnel,
+ * exactly once - KPR's discount stays at the technique/form
+ * computation sites, never both ends of one path. DMZ's own surge tax
+ * multiplies inside the same method (their precedent), so the factors
+ * simply compose: final = raw x baseScale x costMultiplier / KPR.
  */
 @Mixin(value = Resources.class, remap = false)
 public final class KiCostScaleMixin {
@@ -40,7 +41,8 @@ public final class KiCostScaleMixin {
         if (value <= 0.0F) {
             return value;
         }
-        return (float) (value * CultivationConfig.kiCostMultiplier());
+        return (float) (value * CultivationConfig.baseCostScale()
+                * CultivationConfig.kiCostMultiplier());
     }
 }
 //?}
