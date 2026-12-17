@@ -265,6 +265,25 @@ jar {
     }
 }
 
+// Embedded HD resource packs (canon A17): generate.ps1 owns the pack contents
+// in resourcepacks/; this node zips them so the jar ships optional_resourcepacks/
+// *.zip (FML reads only assets/ and data/ from a jar) - EmbeddedPackSource
+// serves them to the Resource Packs menu straight from that classpath entry.
+def embeddedPacks = ['dragonminez_cultivation-64x', 'dragonminez_cultivation-128x']
+def embeddedPacksRoot = layout.buildDirectory.dir('generated/embedded')
+def embeddedPacksDir = embeddedPacksRoot.map { it.dir('optional_resourcepacks') }
+def zipEmbeddedPacks = embeddedPacks.collect { packName ->
+    tasks.register("zipEmbeddedPack-${packName}", Zip) {
+        from(rootProject.file("resourcepacks/${packName}"))
+        destinationDirectory.set(embeddedPacksDir)
+        archiveFileName.set("${packName}.zip")
+    }
+}
+sourceSets.main.resources.srcDir embeddedPacksRoot
+tasks.named('processResources') {
+    dependsOn zipEmbeddedPacks
+}
+
 // production, so mixins here need the mixin annotation processor, a refmap
 // and the `MixinConfigs` manifest attribute - see the multi-loader mixin
 // wiring section in docs/mixin-rules.md. This node ships no mixins yet (M1's
