@@ -1,6 +1,7 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.registry;
 
+import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
@@ -11,18 +12,33 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.client.color.RealmTints;
+import org.bitwisemadness.dragonminezcultivation.pills.PillItem;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
- * The mod's mob-effect registry (canon A30): one beneficial pill
- * effect per cultivation path - the meditation pill's player-facing
- * line is now the vanilla effect HUD (icon + timer), so each path
- * states itself by effect identity.
+ * The mod's mob-effect registry (canons A30 + A56 + A57 + A58): one
+ * beneficial pill effect per (path, pill_type) PAIR, all nine under
+ * ONE uniform id pattern {@code pill_<type>_<path>} (A58 - A30's
+ * {@code pill_body}/{@code pill_ki}/{@code pill_spirit} were renamed
+ * away, replaced never aliased), nourishment and temporary_buff rows
+ * placeholders until their pill families land (flagged), and the
+ * senzu family stays out of the table until M6's restore. The single
+ * resolver {@link #pillEffect(Track, String)} feeds every reader:
+ * consume, the A30 HUD line and the A49 tooltip.
+ *
+ * <p>Colours follow canon A57: pill type is NEVER a colour input -
+ * every effect colour derives from the path's {@link RealmTints}
+ * ladder at one fixed (realm, grade) anchor, so the three type-
+ * variants of a path share a colour (they can never coexist; the
+ * consume replaces sibling effects). RealmTints is pure arithmetic
+ * (no client classes), safe to load here on servers, exactly like
+ * the A7 AlchemyTintHelper precedent.</p>
  *
  * <p>Research: DMZ's {@code MainEffects} ships only combat/status and
  * race effects (STAGGER, STUN, SAIYAN_PASSIVE, MIGHTFRUIT ...),
  * Sparking ships none, and the vanilla list has no cultivation
- * concept - so three effects are minted here, following DMZ's own
+ * concept - so the rows are minted here, following DMZ's own
  * {@code DMZEffect} pattern (the vanilla {@link MobEffect}
  * constructor is protected).</p>
  */
@@ -33,17 +49,69 @@ public final class Effects {
             DeferredRegister.create(ForgeRegistries.MOB_EFFECTS,
                     DragonMineZCultivation.MOD_ID);
 
-    /** Body Tempering (pill_body): the physical path quickens. */
-    public static final RegistryObject<MobEffect> PILL_BODY =
-            EFFECTS.register("pill_body", pill(0xE0A938));
+    /**
+     * The ONE fixed colour anchor every pill effect shares (canon
+     * A57): the path ladder at realm 1 - the path's signature colour
+     * - at grade 9, the A35 intensity at full strength. Type
+     * contributes nothing; R=1/G=9 is the minimal-signal default,
+     * FLAGGED for owner veto (G=1 would be the dim alternative at
+     * the 75% floor).
+     */
+    private static final int EFFECT_REALM_ANCHOR = 1;
+    private static final int EFFECT_GRADE_ANCHOR = RealmTints.GRADE_MAX;
 
-    /** Ki Condensing (pill_ki): the energy path quickens. */
-    public static final RegistryObject<MobEffect> PILL_KI =
-            EFFECTS.register("pill_ki", pill(0x4FA3D1));
+    /** Meditation x physical - pill_meditation_body (A58 uniform id). */
+    public static final RegistryObject<MobEffect> PILL_MEDITATION_BODY =
+            EFFECTS.register("pill_meditation_body",
+                    pill(effectColor(Track.PHYSICAL)));
 
-    /** Spirit Attunement (pill_spirit): the spiritual path quickens. */
-    public static final RegistryObject<MobEffect> PILL_SPIRIT =
-            EFFECTS.register("pill_spirit", pill(0x9B6BCE));
+    /** Meditation x energy - pill_meditation_ki (A58 uniform id). */
+    public static final RegistryObject<MobEffect> PILL_MEDITATION_KI =
+            EFFECTS.register("pill_meditation_ki",
+                    pill(effectColor(Track.ENERGY)));
+
+    /** Meditation x spiritual - pill_meditation_spirit (A58 uniform id). */
+    public static final RegistryObject<MobEffect> PILL_MEDITATION_SPIRIT =
+            EFFECTS.register("pill_meditation_spirit",
+                    pill(effectColor(Track.SPIRITUAL)));
+
+    /** Nourishment x physical (A56 placeholder - family lands later). */
+    public static final RegistryObject<MobEffect> PILL_NOURISHMENT_BODY =
+            EFFECTS.register("pill_nourishment_body",
+                    pill(effectColor(Track.PHYSICAL)));
+
+    /** Nourishment x energy (A56 placeholder - family lands later). */
+    public static final RegistryObject<MobEffect> PILL_NOURISHMENT_KI =
+            EFFECTS.register("pill_nourishment_ki",
+                    pill(effectColor(Track.ENERGY)));
+
+    /** Nourishment x spiritual (A56 placeholder - family lands later). */
+    public static final RegistryObject<MobEffect> PILL_NOURISHMENT_SPIRIT =
+            EFFECTS.register("pill_nourishment_spirit",
+                    pill(effectColor(Track.SPIRITUAL)));
+
+    /** Temporary buff x physical (A56 placeholder - family lands later). */
+    public static final RegistryObject<MobEffect> PILL_TEMPORARY_BUFF_BODY =
+            EFFECTS.register("pill_temporary_buff_body",
+                    pill(effectColor(Track.PHYSICAL)));
+
+    /** Temporary buff x energy (A56 placeholder - family lands later). */
+    public static final RegistryObject<MobEffect> PILL_TEMPORARY_BUFF_KI =
+            EFFECTS.register("pill_temporary_buff_ki",
+                    pill(effectColor(Track.ENERGY)));
+
+    /** Temporary buff x spiritual (A56 placeholder - family lands later). */
+    public static final RegistryObject<MobEffect> PILL_TEMPORARY_BUFF_SPIRIT =
+            EFFECTS.register("pill_temporary_buff_spirit",
+                    pill(effectColor(Track.SPIRITUAL)));
+
+    /** Every registered pill pair (A56): the one-HUD-line sweep. */
+    private static final List<RegistryObject<MobEffect>> ALL_PILL_EFFECTS =
+            List.of(PILL_MEDITATION_BODY, PILL_MEDITATION_KI,
+                    PILL_MEDITATION_SPIRIT, PILL_NOURISHMENT_BODY,
+                    PILL_NOURISHMENT_KI, PILL_NOURISHMENT_SPIRIT,
+                    PILL_TEMPORARY_BUFF_BODY, PILL_TEMPORARY_BUFF_KI,
+                    PILL_TEMPORARY_BUFF_SPIRIT);
 
     /** Herb Surge (issue #2): the low-grade spirit herb's temporary bite. */
     public static final RegistryObject<MobEffect> HERB_SURGE =
@@ -53,7 +121,55 @@ public final class Effects {
     }
 
     /**
-     * The pill effect for one path (canon A30's HUD line).
+     * The paired pill effect (canon A56): effect = f(path, pill_type).
+     * This is the ONE source every reader calls - the consume, the A30
+     * HUD line and the A49 tooltip all resolve through it, so they can
+     * never disagree. An absent type reads as the meditation pair
+     * (mirror of {@link PillItem#typeOrdinal}'s 0-default); a null
+     * path, the senzu type (its own family, M6) and any unknown type
+     * answer null - inert.
+     *
+     * @param path the stamped cultivation path (may be null)
+     * @param pillType the stamped {@code pill_type} value (may be null)
+     * @return that pair's registered effect, or null when inert
+     */
+    public static RegistryObject<MobEffect> pillEffect(Track path,
+            String pillType) {
+        if (path == null) {
+            return null;
+        }
+        String type = pillType == null ? PillItem.TYPE_MEDITATION : pillType;
+        return switch (type) {
+            case PillItem.TYPE_MEDITATION -> pillFor(path);
+            case PillItem.TYPE_NOURISHMENT -> switch (path) {
+                case PHYSICAL -> PILL_NOURISHMENT_BODY;
+                case ENERGY -> PILL_NOURISHMENT_KI;
+                case SPIRITUAL -> PILL_NOURISHMENT_SPIRIT;
+            };
+            case PillItem.TYPE_TEMPORARY_BUFF -> switch (path) {
+                case PHYSICAL -> PILL_TEMPORARY_BUFF_BODY;
+                case ENERGY -> PILL_TEMPORARY_BUFF_KI;
+                case SPIRITUAL -> PILL_TEMPORARY_BUFF_SPIRIT;
+            };
+            // Senzu (and anything else): its own family until M6.
+            default -> null;
+        };
+    }
+
+    /**
+     * Every registered pill pair (canon A56): the sweep that keeps
+     * the A30 rule - one dose, one HUD line - true across types, not
+     * just across paths.
+     *
+     * @return the nine pair registrations, in pairing-table order
+     */
+    public static List<RegistryObject<MobEffect>> allPillEffects() {
+        return ALL_PILL_EFFECTS;
+    }
+
+    /**
+     * The meditation pair for one path (canon A56's default row,
+     * A58 uniform ids): the effect the meditation family resolves.
      *
      * @param path the boosted cultivation path
      * @return that path's registered effect, or null for an unknown path
@@ -63,9 +179,9 @@ public final class Effects {
             return null;
         }
         return switch (path) {
-            case PHYSICAL -> PILL_BODY;
-            case ENERGY -> PILL_KI;
-            case SPIRITUAL -> PILL_SPIRIT;
+            case PHYSICAL -> PILL_MEDITATION_BODY;
+            case ENERGY -> PILL_MEDITATION_KI;
+            case SPIRITUAL -> PILL_MEDITATION_SPIRIT;
         };
     }
 
@@ -79,10 +195,23 @@ public final class Effects {
     }
 
     /**
-     * A beneficial pill effect in the alchemy tint palette (layer0
-     * grade colours: earth gold, spirit blue, high-spirit violet).
+     * The derived effect colour (canon A57): the path's ladder at
+     * the fixed (realm, grade) anchor - the composition is exactly
+     * {@code getRealmColor(path, R)} through the A35 grade
+     * intensity at {@code G}, and pill type never enters.
      *
-     * @param color the HUD/particle colour
+     * @param path the cultivation path whose ladder applies
+     * @return the packed RGB every type-variant of the path shares
+     */
+    private static int effectColor(Track path) {
+        return RealmTints.getRealmColor(path, EFFECT_REALM_ANCHOR,
+                EFFECT_GRADE_ANCHOR);
+    }
+
+    /**
+     * A beneficial pill effect carrying its derived colour.
+     *
+     * @param color the HUD/particle colour (A57 derivation)
      * @return the effect supplier for the register
      */
     private static Supplier<MobEffect> pill(int color) {

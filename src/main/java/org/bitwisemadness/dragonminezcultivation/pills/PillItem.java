@@ -10,6 +10,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -17,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.registries.RegistryObject;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.item.StampedItem;
@@ -26,9 +28,9 @@ import org.bitwisemadness.dragonminezcultivation.registry.Effects;
 /**
  * The meditation pill (canon A11, A30, A41): ONE registry item whose
  * {@code pill_path} stamp ({@code body}/{@code ki}/{@code spirit} -
- * the vocabulary of the three effect ids {@code pill_body}/{@code
- * pill_ki}/{@code pill_spirit} the path still encodes) picks the
- * cultivation path. Right-click use swallows exactly one pill - stack
+ * the path SEGMENT of the uniform effect ids {@code
+ * pill_<type>_body}/{@code pill_<type>_ki}/{@code pill_<type>_spirit}
+ * under canon A58) picks the cultivation path. Right-click use swallows exactly one pill - stack
  * size respected, creative exempt - stamps a temporary boost of the
  * stamped path on the taker's {@link CultivationData}, and applies that
  * path's mob effect for the same tick duration: the vanilla effect HUD
@@ -42,7 +44,9 @@ import org.bitwisemadness.dragonminezcultivation.registry.Effects;
  * the color ladder (tint), the effects and the names, while the
  * {@code pill_type} stamp is semantic family data (meditation /
  * nourishment / senzu / temporary_buff) kept out of the model chain -
- * the three families share the path-keyed art.</p>
+ * the three families share the path-keyed art. Canon A56 pairs that
+ * type with the path for the effect: {@link Effects#pillEffect} is
+ * the single source the consume, the HUD line and the tooltip read.</p>
  *
  * <p>With {@code pills.enabled = false} the use passes through untouched
  * and the pill is never consumed. The feedback is stock: an eating
@@ -52,11 +56,11 @@ public final class PillItem extends Item {
 
     /** The path stamp: {@code body}, {@code ki} or {@code spirit}. */
     public static final String TAG_PILL_PATH = "pill_path";
-    /** Body path stamp value (effect id {@code pill_body}). */
+    /** Body path stamp value - the path segment of {@code pill_*_body}. */
     public static final String PATH_BODY = "body";
-    /** Ki path stamp value (effect id {@code pill_ki}). */
+    /** Ki path stamp value - the path segment of {@code pill_*_ki}. */
     public static final String PATH_KI = "ki";
-    /** Spirit path stamp value (effect id {@code pill_spirit}). */
+    /** Spirit path stamp value - the path segment of {@code pill_*_spirit}. */
     public static final String PATH_SPIRIT = "spirit";
 
     /**
@@ -195,16 +199,26 @@ public final class PillItem extends Item {
 
     /**
      * The one effect instance a dose of this pill applies and its
-     * tooltip lists (canon A49): the consume and the hover text both
-     * build it from the same stamped path + {@link PillBoosts#dose},
-     * so tooltip and applied effect can never disagree.
+     * tooltip lists (canons A49 + A56): the consume and the hover
+     * text both build it from the same stamped (path, pill_type)
+     * pair through {@link Effects#pillEffect} + {@link PillBoosts#
+     * dose}, so tooltip and applied effect can never disagree. The
+     * pair may be inert (null) - senzu and unpaired stamps - in
+     * which case there is no effect to show or apply.
      *
      * @param path the stamped path the pill quickens
+     * @param type the stamped {@code pill_type} (null reads as meditation)
      * @param dose the dose the stack carries
-     * @return the effect instance for the dose's duration
+     * @return the effect instance for the dose's duration, or null
+     *         when the pair is inert
      */
-    private static MobEffectInstance hudEffect(Track path, PillBoosts.Dose dose) {
-        return new MobEffectInstance(Effects.pillFor(path).get(),
+    private static MobEffectInstance hudEffect(Track path, String type,
+                                              PillBoosts.Dose dose) {
+        RegistryObject<MobEffect> effect = Effects.pillEffect(path, type);
+        if (effect == null) {
+            return null;
+        }
+        return new MobEffectInstance(effect.get(),
                 (int) Math.min(dose.durationTicks(), Integer.MAX_VALUE));
     }
 
@@ -233,8 +247,14 @@ public final class PillItem extends Item {
             return;
         }
         StampedItem.appendRealmGrade(stack, path, tooltip);
-        PotionUtils.addPotionTooltip(
-                List.of(hudEffect(path, PillBoosts.dose(stack))), tooltip, 1.0F);
+        // A49 + A56: the tooltip rides the SAME paired effect the
+        // consume applies - one source, Effects.pillEffect.
+        MobEffectInstance effect = hudEffect(path, typeOf(stack),
+                PillBoosts.dose(stack));
+        if (effect == null) {
+            return;
+        }
+        PotionUtils.addPotionTooltip(List.of(effect), tooltip, 1.0F);
     }
 
     /** One swallow: apply the dose and the HUD effect, then eat. */
@@ -260,19 +280,26 @@ public final class PillItem extends Item {
             return InteractionResultHolder.pass(stack);
         }
         PillBoosts.Dose dose = PillBoosts.dose(stack);
+        MobEffectInstance effect = hudEffect(path, typeOf(stack), dose);
+        if (effect == null) {
+            // A56: an inert pair (senzu stamp on this item) applies
+            // no boost and no HUD line - it stays in the hand.
+            return InteractionResultHolder.pass(stack);
+        }
         data.applyPillBoost(path, dose.multiplier(),
                 level.getGameTime() + dose.durationTicks());
-        // One dose, one HUD line: a previous path's pill effect dies
-        // with the boost it was displaying (canon A30).
-        for (Track other : Track.values()) {
-            if (other != path) {
-                player.removeEffect(Effects.pillFor(other).get());
+        // One dose, one HUD line (canon A30): every OTHER pill pair
+        // - any path, any type - dies with the boost it displayed
+        // (A56 generalizes the sweep across the pairing table).
+        for (RegistryObject<MobEffect> other : Effects.allPillEffects()) {
+            if (other.get() != effect.getEffect()) {
+                player.removeEffect(other.get());
             }
         }
         // Same tick value as the boost's expiry: the HUD timer and the
         // paid duration run down together (A30's display rule). The
         // config-bounded dose always fits an int effect duration.
-        player.addEffect(hudEffect(path, dose));
+        player.addEffect(effect);
         if (!player.getAbilities().instabuild) {
             stack.shrink(1);
         }

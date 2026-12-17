@@ -66,6 +66,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraftforge.gametest.GameTestHolder;
@@ -4189,21 +4190,64 @@ public final class SmokeGameTests {
             throw new IllegalStateException("pill_type must resolve the"
                     + " texture ordinal with a meditation default");
         }
-        // A49: a stamped pill lists its effect the way a vanilla potion
-        // does - the same effect identity the consume applies, built
-        // from the same dose - and an unstamped pill lists nothing (A24).
+        // A56: the pairing table - each (path, type) pair resolves its
+        // own effect, an absent type defaults to meditation, and the
+        // senzu pair and a null path stay inert (M6).
+        for (Track path : Track.values()) {
+            Object meditation = Effects.pillEffect(
+                    path, PillItem.TYPE_MEDITATION);
+            Object nourishment = Effects.pillEffect(
+                    path, PillItem.TYPE_NOURISHMENT);
+            Object temporary = Effects.pillEffect(
+                    path, PillItem.TYPE_TEMPORARY_BUFF);
+            if (meditation == null || nourishment == null
+                    || temporary == null || meditation == nourishment
+                    || meditation == temporary || nourishment == temporary
+                    || Effects.pillEffect(path, PillItem.TYPE_SENZU) != null
+                    || Effects.pillEffect(path, null) != meditation) {
+                throw new IllegalStateException("the (path, type) pairing"
+                        + " table must resolve one effect per pair with a"
+                        + " meditation default, got " + path);
+            }
+        }
+        if (Effects.pillEffect(null, PillItem.TYPE_MEDITATION) != null) {
+            throw new IllegalStateException(
+                    "a null path must stay inert (canon A56)");
+        }
+        // A49 + A56: a stamped pill lists its PAIRED effect the way a
+        // vanilla potion does - the same (path, type) pair the consume
+        // applies, built from the same dose - and unstamped lists none.
         List<Component> effectLines = new ArrayList<>();
         ItemStack stampedKi = pathPill(Track.ENERGY);
         stampedKi.getItem().appendHoverText(stampedKi, helper.getLevel(),
                 effectLines, TooltipFlag.NORMAL);
         boolean effectListed = false;
         for (Component line : effectLines) {
-            effectListed |= treeHasKey(line,
-                    Effects.PILL_KI.get().getDescriptionId());
+            effectListed |= treeHasKey(line, Effects.pillEffect(
+                    Track.ENERGY, PillItem.TYPE_MEDITATION)
+                    .get().getDescriptionId());
         }
         if (!effectListed) {
             throw new IllegalStateException("a stamped pill must list its"
                     + " effect like a vanilla potion, got " + effectLines);
+        }
+        // A56: the pair swaps with the type stamp - a ki nourishment
+        // pill lists pill_nourishment_ki, never the meditation pair.
+        effectLines.clear();
+        ItemStack nourishment = pathPill(Track.ENERGY);
+        nourishment.getOrCreateTag().putString(PillItem.TAG_PILL_TYPE,
+                PillItem.TYPE_NOURISHMENT);
+        nourishment.getItem().appendHoverText(nourishment, helper.getLevel(),
+                effectLines, TooltipFlag.NORMAL);
+        boolean pairedListed = false;
+        for (Component line : effectLines) {
+            pairedListed |= treeHasKey(line, Effects.pillEffect(
+                    Track.ENERGY, PillItem.TYPE_NOURISHMENT)
+                    .get().getDescriptionId());
+        }
+        if (!pairedListed) {
+            throw new IllegalStateException("a nourishment pill must list its"
+                    + " paired effect, got " + effectLines);
         }
         effectLines.clear();
         ItemStack unstampedPill = new ItemStack(Items.PILL.get());
@@ -4213,9 +4257,12 @@ public final class SmokeGameTests {
             throw new IllegalStateException("an unstamped pill must list"
                     + " nothing (A24), got " + effectLines);
         }
-        assertConsume(helper, Track.PHYSICAL);
-        assertConsume(helper, Track.ENERGY);
-        assertConsume(helper, Track.SPIRITUAL);
+        assertConsume(helper, Track.PHYSICAL, PillItem.TYPE_MEDITATION);
+        assertConsume(helper, Track.ENERGY, PillItem.TYPE_MEDITATION);
+        assertConsume(helper, Track.SPIRITUAL, PillItem.TYPE_MEDITATION);
+        // A56: a nourishment-stamped pill applies ITS pair, not the
+        // meditation one - same dose math, different effect identity.
+        assertConsume(helper, Track.ENERGY, PillItem.TYPE_NOURISHMENT);
         // A second pill replaces both the boost and the HUD line: the
         // superseded path's effect must not linger (canon A30).
         Player switcher = helper.makeMockPlayer();
@@ -4232,8 +4279,10 @@ public final class SmokeGameTests {
         switcher.setItemInHand(InteractionHand.MAIN_HAND, kiPill);
         kiPill.getItem().use(helper.getLevel(), switcher,
                 InteractionHand.MAIN_HAND);
-        if (switcher.getEffect(Effects.PILL_BODY.get()) != null
-                || switcher.getEffect(Effects.PILL_KI.get()) == null) {
+        if (switcher.getEffect(Effects.pillEffect(Track.PHYSICAL,
+                        PillItem.TYPE_MEDITATION).get()) != null
+                || switcher.getEffect(Effects.pillEffect(Track.ENERGY,
+                        PillItem.TYPE_MEDITATION).get()) == null) {
             throw new IllegalStateException("the ki pill must replace the body"
                     + " pill's HUD line");
         }
@@ -4620,15 +4669,17 @@ public final class SmokeGameTests {
     }
 
     /**
-     * One swallow: the pill applies its path boost and that path's
-     * mob effect for the dose's duration, eats exactly one item off
-     * the stack, and the result is never a pass-through. The path
-     * comes off the stack's {@code pill_path} stamp (canon A41).
+     * One swallow: the pill applies its paired boost and that (path,
+     * pill_type) pair's mob effect for the dose's duration, eats
+     * exactly one item off the stack, and the result is never a
+     * pass-through (canons A41 + A56).
      *
      * @param helper the running test
      * @param expected the path that pill must boost
+     * @param type the pill family the pair resolves through
      */
-    private static void assertConsume(GameTestHelper helper, Track expected) {
+    private static void assertConsume(GameTestHelper helper, Track expected,
+                                      String type) {
         Player player = helper.makeMockPlayer();
         CultivationData data = player.getCapability(CultivationData.INSTANCE)
                 .resolve()
@@ -4637,6 +4688,7 @@ public final class SmokeGameTests {
             throw new IllegalStateException("a fresh state carries no pill boost");
         }
         ItemStack held = pathPill(expected);
+        held.getOrCreateTag().putString(PillItem.TAG_PILL_TYPE, type);
         held.setCount(3);
         PillBoosts.Dose dose = PillBoosts.dose(held);
         player.setItemInHand(InteractionHand.MAIN_HAND, held);
@@ -4662,20 +4714,27 @@ public final class SmokeGameTests {
             throw new IllegalStateException("the boost must carry a live dose, got "
                     + boost);
         }
-        // Canon A30: the mob effect is the player-facing line - its
-        // identity carries the path and its duration mirrors the dose.
-        MobEffectInstance effect = player.getEffect(
-                Effects.pillFor(expected).get());
+        // Canons A30 + A56: the mob effect is the player-facing line -
+        // its identity is the (path, type) pair, duration = the dose.
+        MobEffect applied = Effects.pillEffect(expected, type).get();
+        MobEffectInstance effect = player.getEffect(applied);
         if (effect == null || effect.getAmplifier() != 0
                 || effect.getDuration() != dose.durationTicks()) {
-            throw new IllegalStateException("the pill must apply its path effect"
-                    + " for the dose duration, got " + effect);
+            throw new IllegalStateException("the pill must apply its paired"
+                    + " effect for the dose duration, got " + effect);
         }
+        // One dose, one HUD line across the whole pairing table: no
+        // other pair (path x type) may linger on the taker.
         for (Track other : Track.values()) {
-            if (other != expected && player.getEffect(
-                    Effects.pillFor(other).get()) != null) {
-                throw new IllegalStateException("only the swallowed path's"
-                        + " effect may be active, " + other + " leaked");
+            for (String otherType : new String[] { PillItem.TYPE_MEDITATION,
+                    PillItem.TYPE_NOURISHMENT,
+                    PillItem.TYPE_TEMPORARY_BUFF }) {
+                MobEffect pair = Effects.pillEffect(other, otherType).get();
+                if (pair != applied && player.getEffect(pair) != null) {
+                    throw new IllegalStateException("only the swallowed"
+                            + " pair's effect may be active, "
+                            + other + "/" + otherType + " leaked");
+                }
             }
         }
     }
