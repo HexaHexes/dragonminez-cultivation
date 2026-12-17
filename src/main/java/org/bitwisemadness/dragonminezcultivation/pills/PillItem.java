@@ -37,9 +37,10 @@ import org.bitwisemadness.dragonminezcultivation.registry.Effects;
  *
  * <p>The display name follows canon A25's core pattern: a stamped pill
  * prefixes its path ("Body Meditation Pill"), an unstamped stack keeps
- * the plain "Meditation Pill". The model predicate
- * ({@code PillModelProperties}) reads the same stamp to pick among the
- * three art pairs.</p>
+ * the plain "Meditation Pill". The two axes split per canon A53: the
+ * {@code pill_path} stamp drives the color ladder (tint, effects,
+ * names) while the {@code pill_type} stamp drives texture selection
+ * through {@code PillModelProperties}'s {@code type} predicate.</p>
  *
  * <p>With {@code pills.enabled = false} the use passes through untouched
  * and the pill is never consumed. The feedback is stock: an eating
@@ -55,6 +56,22 @@ public final class PillItem extends Item {
     public static final String PATH_KI = "ki";
     /** Spirit path stamp value (effect id {@code pill_spirit}). */
     public static final String PATH_SPIRIT = "spirit";
+
+    /**
+     * The type stamp (canon A53): the pill FAMILY, which picks the
+     * texture while the path keeps picking the color ladder. Values
+     * flagged for the owner ({@code temporary_buff} spelled in full;
+     * the canon draft reads {@code temp_buff}).
+     */
+    public static final String TAG_PILL_TYPE = "pill_type";
+    /** Meditation family stamp value - shares ONE art, tinted by path. */
+    public static final String TYPE_MEDITATION = "meditation";
+    /** Nourishment family stamp value - placeholder art (flagged). */
+    public static final String TYPE_NOURISHMENT = "nourishment";
+    /** Senzu family stamp value (its sub-variant rides {@code senzu_type}). */
+    public static final String TYPE_SENZU = "senzu";
+    /** Temporary-buff family stamp value - placeholder art (flagged). */
+    public static final String TYPE_TEMPORARY_BUFF = "temporary_buff";
 
     public PillItem() {
         super(new Item.Properties().stacksTo(64));
@@ -80,16 +97,44 @@ public final class PillItem extends Item {
     }
 
     /**
-     * The model-predicate value for a pill stack: 0 = body, 1 = ki,
-     * 2 = spirit, defaulting to 0 (body art) exactly like the beast
-     * core's missing-stamp default (canon A14/A41).
+     * The stamped pill family (canon A53): read from the stack's
+     * {@code pill_type} NBT. The path never answers this - type and
+     * path are the ruling's two independent axes.
      *
      * @param stack the pill stack (may be null)
-     * @return the ordinal of the stamped path, 0 when unstamped
+     * @return the stamped type, or null when missing/unknown (an
+     *         unstamped pill reads as the meditation default)
      */
-    public static int pathOrdinal(ItemStack stack) {
-        Track path = pathOf(stack);
-        return path == null ? 0 : path.ordinal();
+    public static String typeOf(ItemStack stack) {
+        CompoundTag tag = stack == null ? null : stack.getTag();
+        String type = tag == null ? "" : tag.getString(TAG_PILL_TYPE);
+        return switch (type) {
+            case TYPE_MEDITATION, TYPE_NOURISHMENT, TYPE_SENZU,
+                    TYPE_TEMPORARY_BUFF -> type;
+            default -> null;
+        };
+    }
+
+    /**
+     * The model-predicate value for a pill stack (canon A53): the
+     * {@code type} family ordinal - 0 = meditation, 1 = nourishment,
+     * 2 = senzu, 3 = temporary_buff - defaulting to 0 (meditation
+     * art) exactly like the beast core's missing-stamp default (A14).
+     *
+     * @param stack the pill stack (may be null)
+     * @return the ordinal of the stamped type, 0 when unstamped
+     */
+    public static int typeOrdinal(ItemStack stack) {
+        String type = typeOf(stack);
+        if (type == null) {
+            return 0;
+        }
+        return switch (type) {
+            case TYPE_NOURISHMENT -> 1;
+            case TYPE_SENZU -> 2;
+            case TYPE_TEMPORARY_BUFF -> 3;
+            default -> 0;
+        };
     }
 
     /**

@@ -7,21 +7,27 @@
   "overrides": [
     {
       "predicate": {
-        "dragonminez_cultivation:path": 0
+        "dragonminez_cultivation:type": 0
       },
-      "model": "dragonminez_cultivation:item/pill_body"
+      "model": "dragonminez_cultivation:item/pill_meditation"
     },
     {
       "predicate": {
-        "dragonminez_cultivation:path": 1
+        "dragonminez_cultivation:type": 1
       },
-      "model": "dragonminez_cultivation:item/pill_ki"
+      "model": "dragonminez_cultivation:item/pill_nourishment"
     },
     {
       "predicate": {
-        "dragonminez_cultivation:path": 2
+        "dragonminez_cultivation:type": 2
       },
-      "model": "dragonminez_cultivation:item/pill_spirit"
+      "model": "dragonminez_cultivation:item/pill_senzu_health"
+    },
+    {
+      "predicate": {
+        "dragonminez_cultivation:type": 3
+      },
+      "model": "dragonminez_cultivation:item/pill_temporary_buff"
     }
   ]
 }

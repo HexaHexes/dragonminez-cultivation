@@ -1,7 +1,0 @@
-{
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "dragonminez_cultivation:item/pill_spirit_base",
-    "layer1": "dragonminez_cultivation:item/pill_spirit_overlay"
-  }
-}

@@ -16,11 +16,14 @@ import org.bitwisemadness.dragonminezcultivation.pills.SenzuPillItem;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 
 /**
- * The pill family's model predicates (canons A41 and A41.1, mirroring
- * {@link BeastCoreModelProperties}): {@code
- * dragonminez_cultivation:path} resolves to the meditation pill's
- * {@code pill_path} stamp ordinal (0-2, body/ki/spirit) so {@code
- * models/item/pill.json} can override into each art pair, and {@code
+ * The pill family's model predicates (canons A41, A41.1, A53,
+ * mirroring {@link BeastCoreModelProperties}): {@code
+ * dragonminez_cultivation:type} resolves to the meditation pill's
+ * {@code pill_type} stamp ordinal (0-3, meditation/nourishment/senzu/
+ * temporary_buff) so {@code models/item/pill.json} can override into
+ * each family's art - canon A53 splits the axes: type picks the
+ * texture, the path keeps the color ladder (tint/effects/names, no
+ * longer part of the model chain) - and {@code
  * dragonminez_cultivation:senzu_type} resolves to the senzu pill's
  * {@code senzu_type} stamp (0-2, health/ki/stamina) for {@code
  * models/item/pill_senzu.json}.
@@ -36,9 +39,9 @@ import org.bitwisemadness.dragonminezcultivation.registry.Items;
         bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class PillModelProperties {
 
-    /** The model predicate id the overrides in pill.json key on. */
-    public static final ResourceLocation PATH =
-            new ResourceLocation(DragonMineZCultivation.MOD_ID, "path");
+    /** The model predicate id the overrides in pill.json key on (A53). */
+    public static final ResourceLocation TYPE =
+            new ResourceLocation(DragonMineZCultivation.MOD_ID, "type");
 
     /** The model predicate id the overrides in pill_senzu.json key on. */
     public static final ResourceLocation SENZU_TYPE =
@@ -50,7 +53,7 @@ public final class PillModelProperties {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
-            register(Items.PILL.get(), PATH, PillItem::pathOrdinal);
+            register(Items.PILL.get(), TYPE, PillItem::typeOrdinal);
             register(Items.PILL_SENZU.get(), SENZU_TYPE,
                     SenzuPillItem::typeOrdinal);
         });

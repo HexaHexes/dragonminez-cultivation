@@ -99,11 +99,12 @@ public final class TabMatrix {
     }
 
     /**
-     * Every pill's rows, fresh (canons A11 + A41): the ONE pill item
-     * expands across all three path ladders - realm x the unified
+     * Every pill's rows, fresh (canons A11 + A41 + A53): the ONE pill
+     * item expands across all three path ladders - realm x the unified
      * band's kept grades - each stamped with rank, realm, purity 1.0
-     * and its {@code pill_path}, so the tab rows read through the
-     * model predicate, the tint and the dynamic name.
+     * and BOTH axis keys: {@code pill_path} (color ladder, tint/name/
+     * effects) and {@code pill_type} = meditation (texture selection
+     * through the model predicate).
      *
      * @return the pill matrix
      */
@@ -113,8 +114,11 @@ public final class TabMatrix {
             for (Track path : Track.values()) {
                 List<ItemStack> pathRows = alchemyRows(item, path);
                 for (ItemStack row : pathRows) {
-                    row.getOrCreateTag().putString(PillItem.TAG_PILL_PATH,
+                    CompoundTag tag = row.getOrCreateTag();
+                    tag.putString(PillItem.TAG_PILL_PATH,
                             PillItem.pathId(path));
+                    tag.putString(PillItem.TAG_PILL_TYPE,
+                            PillItem.TYPE_MEDITATION);
                 }
                 rows.addAll(pathRows);
             }
