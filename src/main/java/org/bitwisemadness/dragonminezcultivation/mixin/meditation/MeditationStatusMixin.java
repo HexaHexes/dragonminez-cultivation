@@ -2,7 +2,6 @@
 package org.bitwisemadness.dragonminezcultivation.mixin.meditation;
 
 import com.yami.dmzsparking.meditation.Meditation;
-import com.yami.dmzsparking.meditation.MeditationRules;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -262,41 +261,6 @@ public final class MeditationStatusMixin {
             }
         }
         return Component.translatable(key, args);
-    }
-
-    /**
-     * The budget gate (canon A74.3): Sparking's {@code pays(budget,
-     * daily, session, placeBonus)} is the one place a time limit bites
-     * - javap, {@code Meditation.cycle} offset 164 - it feeds the
-     * unpaid branch that raises {@code limit.day}/{@code limit.session}
-     * (and so the session-limit {@code stop}) and gates every payout.
-     * With {@code meditation.noTimeLimits} on, the two budgets are
-     * handed {@link Integer#MAX_VALUE}: {@code Budget.rewards} reads
-     * "spent less than the budget" and always answers yes, so a sit
-     * never runs out and never announces a clock. Sparking's own third
-     * argument is passed through untouched, so the place-bonus rule
-     * (free-bonus dimensions pay nothing) is not a time limit and
-     * keeps its stock behaviour.
-     *
-     * @param budget the sit's budget
-     * @param dailySeconds the configured daily budget
-     * @param sessionSeconds the configured session budget
-     * @param placeBonus whether Sparking's place bonus stands down
-     * @return whether the cycle still pays
-     */
-    @Redirect(method = "cycle", remap = false, at = @At(value = "INVOKE",
-            target = "Lcom/yami/dmzsparking/meditation/MeditationRules;pays"
-                    + "(Lcom/yami/dmzsparking/meditation/MeditationRules$"
-                    + "Budget;IIZ)Z"))
-    private static boolean cultivation$unlimitedBudget(
-            MeditationRules.Budget budget, int dailySeconds,
-            int sessionSeconds, boolean placeBonus) {
-        if (CultivationConfig.meditationNoTimeLimits()) {
-            return MeditationRules.pays(budget, Integer.MAX_VALUE,
-                    Integer.MAX_VALUE, placeBonus);
-        }
-        return MeditationRules.pays(budget, dailySeconds, sessionSeconds,
-                placeBonus);
     }
 
     /**

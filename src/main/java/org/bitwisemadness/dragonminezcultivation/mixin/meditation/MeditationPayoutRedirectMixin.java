@@ -123,19 +123,26 @@ public final class MeditationPayoutRedirectMixin {
     }
 
     /**
-     * The "already training" zone gate (canons A75/A75.1): Sparking
-     * hands {@code cycle}'s training-zone flag (gravity above 1, the
-     * time chamber, the Whis staff dimension) to
-     * {@code MeditationRules.pays}, which answers false for it - the
-     * whole payout block (TP, stat points and this redirect's
-     * cultivation yield alike) is skipped and the session reports
-     * "training". This redirect runs the call through
-     * {@link TrainingZones}, which drops the flag when
-     * {@code meditation.allowTrainingZones} is on (default) so the
-     * budget alone decides, and passes it untouched when the knob is
-     * off - stock Sparking behaviour, byte for byte. The chamber's
-     * rate bonus rides a separate mechanism (the HTC TP multiplier)
-     * and composes in the grant below.
+     * The budget gate - the one {@code pays} call in {@code cycle}
+     * (javap offset 164) now answers both owners' knobs, because two
+     * redirects cannot share one call site (the alpha.89 merge proved
+     * it: the second starved the first, 0/1 injection).
+     *
+     * <p>Canon A75/A75.1 first: {@link TrainingZones} drops the
+     * training-zone flag when {@code meditation.allowTrainingZones} is
+     * on (default) so the budget alone decides, and passes it
+     * untouched when off - stock Sparking behaviour, byte for byte.
+     * The chamber's rate bonus rides a separate mechanism (the HTC TP
+     * multiplier) and composes in the grant below.</p>
+     *
+     * <p>Canon A74.3 second: with {@code meditation.noTimeLimits} on,
+     * the budgets handed to that gate are {@link Integer#MAX_VALUE} -
+     * {@code Budget.rewards} then always answers yes, so a sit never
+     * runs out and never announces a clock. Composition (both default
+     * on): the zone gate decides, the budget substitution only widens
+     * the answer - in a zone with both on, the gate ignores the flag
+     * and the unlimited budget pays; with {@code allowTrainingZones}
+     * off, the stock zone block stands regardless of the budget.</p>
      *
      * @param budget the session budget
      * @param dailySeconds the daily limit
@@ -148,6 +155,10 @@ public final class MeditationPayoutRedirectMixin {
     private static boolean cultivation$trainingZonePays(
             MeditationRules.Budget budget, int dailySeconds,
             int sessionSeconds, boolean trainingZone) {
+        if (CultivationConfig.meditationNoTimeLimits()) {
+            return TrainingZones.pays(budget, Integer.MAX_VALUE,
+                    Integer.MAX_VALUE, trainingZone);
+        }
         return TrainingZones.pays(budget, dailySeconds, sessionSeconds,
                 trainingZone);
     }
