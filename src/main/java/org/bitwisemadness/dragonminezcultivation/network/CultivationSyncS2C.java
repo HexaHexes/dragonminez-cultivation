@@ -21,13 +21,16 @@ import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
  * capability copy is otherwise permanently empty). Sent on login and flushed
  * whenever a mutator marks the state dirty - a server tick listener
  * drains the flag right after the change lands. Carries the focus target
- * and the alchemy research too (the menu reads all of it).
+ * and the alchemy research too (the menu reads all of it), and the
+ * active pill boost (canon A11) so the client copy knows it as well.
  */
 public record CultivationSyncS2C(int[] tiers, double[] progress,
                                  boolean divinity, String focus,
                                  Map<String, Integer> research,
                                  int meditationStage,
-                                 Map<String, Double> focusGains) {
+                                 Map<String, Double> focusGains,
+                                 String pillPath, double pillMultiplier,
+                                 long pillExpiry) {
 
     /**
      * @param packet the packet
@@ -55,6 +58,9 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
             buffer.writeUtf(entry.getKey(), 100);
             buffer.writeDouble(entry.getValue());
         }
+        buffer.writeUtf(packet.pillPath == null ? "" : packet.pillPath, 16);
+        buffer.writeDouble(packet.pillMultiplier);
+        buffer.writeLong(packet.pillExpiry);
     }
 
     /**
@@ -85,8 +91,12 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
         for (int i = 0; i < gainCount; i++) {
             focusGains.put(buffer.readUtf(100), buffer.readDouble());
         }
+        String pillPath = buffer.readUtf(16);
+        double pillMultiplier = buffer.readDouble();
+        long pillExpiry = buffer.readLong();
         return new CultivationSyncS2C(tiers, progress, divinity, focus,
-                research, stage, focusGains);
+                research, stage, focusGains, pillPath, pillMultiplier,
+                pillExpiry);
     }
 
     /**
@@ -101,11 +111,16 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
                     if (Minecraft.getInstance().player != null) {
                         Minecraft.getInstance().player
                                 .getCapability(CultivationData.INSTANCE)
-                                .ifPresent(data -> data.applySync(packet.tiers,
-                                        packet.progress, packet.divinity,
-                                        packet.focus, packet.research,
-                                        packet.meditationStage,
-                                        packet.focusGains));
+                                .ifPresent(data -> {
+                                    data.applySync(packet.tiers,
+                                            packet.progress, packet.divinity,
+                                            packet.focus, packet.research,
+                                            packet.meditationStage,
+                                            packet.focusGains);
+                                    data.applyPillSync(packet.pillPath,
+                                            packet.pillMultiplier,
+                                            packet.pillExpiry);
+                                });
                     }
                 }));
         context.setPacketHandled(true);
@@ -130,7 +145,8 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
         }
         return new CultivationSyncS2C(tiers, progress, data.isDivine(),
                 data.focus(), data.research(), data.meditationStage(),
-                data.focusGains());
+                data.focusGains(), data.pillPathId(), data.pillMultiplier(),
+                data.pillExpiry());
     }
 
     /**

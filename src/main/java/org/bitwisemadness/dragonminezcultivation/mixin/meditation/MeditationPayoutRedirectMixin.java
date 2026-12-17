@@ -13,6 +13,7 @@ import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiSite;
 import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
+import org.bitwisemadness.dragonminezcultivation.pills.PillBoosts;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -200,6 +201,10 @@ public final class MeditationPayoutRedirectMixin {
                 CultivationConfig.meditationTopFactor(), group,
                 cultivation$currentPlaceFactor,
                 site);
+        // The pill boost's one multiply (canon A11): only a focus on
+        // the boosted path scales, and only here - never in the writers.
+        yield = PillBoosts.boosted(yield, data, focus,
+                player.level().getGameTime());
         // The reservation settles with the payout: only a landed payout
         // spends it, a refused one returns it to the pool (ley v1.1).
         boolean paid = yield > 0.0D
