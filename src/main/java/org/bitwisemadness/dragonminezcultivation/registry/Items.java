@@ -212,12 +212,13 @@ public final class Items {
                     () -> new ItemStack(OIL_KI.get()),
                     Items::isOilPath, Items::oilMatrix, null, PILLS_KEY));
 
-    /** The Pouches tab (A55): every pouch's matrix. */
+    /** The Pouches tab (A55): every pouch's matrix plus the plain backpack row. */
     public static final RegistryObject<CreativeModeTab> POUCHES_TAB =
             TABS.register("pouches", () -> buildTab(
                     "itemGroup.dragonminez_cultivation.pouches",
                     () -> new ItemStack(POUCH_PILL.get()),
-                    Items::isPouchPath, Items::pouchMatrix, null, OILS_KEY));
+                    Items::isPouchPath, Items::pouchMatrix,
+                    Items::appendSpatialBackpack, OILS_KEY));
 
     private Items() {
     }
@@ -387,6 +388,21 @@ public final class Items {
      */
     private static Item pouch() {
         return new PouchItem(new Item.Properties().stacksTo(1));
+    }
+
+    /**
+     * The Pouches tab's plain spatial-backpack row (A55 follow-up):
+     * SBP-conditional like its registration (the optional IS the
+     * LoaderAccess guard), shown UNSTAMPED - the stamped max_* caps
+     * are M4b's station craft, not this matrix's. Pouches themselves
+     * keep A24's no-blank-row rule, so this is the tab's only plain
+     * stack.
+     *
+     * @param output the tab sink
+     */
+    public static void appendSpatialBackpack(CreativeModeTab.Output output) {
+        SPATIAL_BACKPACK.ifPresent(object ->
+                output.accept(new ItemStack(object.get())));
     }
 
     /**

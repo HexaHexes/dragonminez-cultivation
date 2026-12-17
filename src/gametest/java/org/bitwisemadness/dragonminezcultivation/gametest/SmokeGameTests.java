@@ -2851,10 +2851,11 @@ public final class SmokeGameTests {
         // band - A22's kept floor/ceiling filter is superseded.
         int grades = TabMatrix.GRADE_MAX - TabMatrix.GRADE_MIN + 1;
 
-        // A41/A53: the ONE pill item expands across all three paths -
-        // rows stamp pill_path (texture/tint/name) and pill_type data.
+        // A41/A53 + the senzu follow-up: meditation spans all three
+        // paths and the senzu pill its three type-mirrored ladders -
+        // both axes x the full grade band (A55).
         List<ItemStack> pills = TabMatrix.pills();
-        int expectedPills = (physical + energy + spiritual) * grades;
+        int expectedPills = 2 * (physical + energy + spiritual) * grades;
         // oil_ki -> energy, oil_demonic -> physical (A37.1).
         List<ItemStack> oils = TabMatrix.oils();
         int expectedOils = (energy + physical) * grades;
@@ -2926,15 +2927,25 @@ public final class SmokeGameTests {
             throw new IllegalStateException("pill rows must stamp an in-band grade,"
                     + " purity 1.0 and the realm tier, got " + pillTag);
         }
-        // A41/A53: every row of the single pill item carries BOTH keys -
-        // pill_path feeds predicate/tint/name/effects, pill_type is the
-        // semantic family data (A53.1, outside the model chain).
+        // A41/A53: meditation rows carry BOTH keys; senzu rows carry
+        // THEIR axis instead - senzu_type + pill_type=senzu, never
+        // pill_path (the tint maps the type onto the path axis).
         for (ItemStack row : pills) {
             CompoundTag tag = row.getTag();
-            if (tag == null || tag.getString(PillItem.TAG_PILL_PATH).isEmpty()
+            if (row.getItem() == Items.PILL_SENZU.get()) {
+                if (tag == null || SenzuPillItem.typeOf(row) == null
+                        || !PillItem.TYPE_SENZU.equals(
+                                tag.getString(PillItem.TAG_PILL_TYPE))
+                        || !tag.getString(PillItem.TAG_PILL_PATH).isEmpty()) {
+                    throw new IllegalStateException("senzu matrix rows must stamp"
+                            + " senzu_type + pill_type=senzu and no pill_path, got "
+                            + tag);
+                }
+            } else if (tag == null
+                    || tag.getString(PillItem.TAG_PILL_PATH).isEmpty()
                     || !PillItem.TYPE_MEDITATION.equals(
                             tag.getString(PillItem.TAG_PILL_TYPE))) {
-                throw new IllegalStateException("every pill matrix row must"
+                throw new IllegalStateException("meditation pill rows must"
                         + " stamp pill_path and pill_type=meditation, got "
                         + tag);
             }
@@ -3132,14 +3143,23 @@ public final class SmokeGameTests {
         CreativeModeTab pouchesTab = Items.POUCHES_TAB.get();
         pouchesTab.buildContents(params);
         boolean pouchShown = false;
+        boolean backpackShown = false;
         for (ItemStack shown : pouchesTab.getDisplayItems()) {
             String path = BuiltInRegistries.ITEM.getKey(shown.getItem()).getPath();
-            if (!path.startsWith("pouch_")) {
+            boolean backpack = "spatial_backpack".equals(path);
+            if (!path.startsWith("pouch_") && !backpack) {
                 throw new IllegalStateException("the Pouches tab must show only"
-                        + " pouches (A55), found " + path);
+                        + " pouches and the backpack (A55), found " + path);
             }
-            pouchShown = true;
-            if (shown.getTag() == null
+            pouchShown |= path.startsWith("pouch_");
+            if (backpack) {
+                backpackShown = true;
+                // The backpack's stamped caps are M4b's work - plain here.
+                if (shown.hasTag()) {
+                    throw new IllegalStateException("the spatial backpack row must"
+                            + " stay plain, got " + shown.getTag());
+                }
+            } else if (shown.getTag() == null
                     || !shown.getTag().contains(AlchemyTintHelper.TAG_POUCH_GRADE)) {
                 throw new IllegalStateException("pouch rows must all be stamped (A24),"
                         + " found a blank " + path);
@@ -3147,6 +3167,10 @@ public final class SmokeGameTests {
         }
         if (!pouchShown) {
             throw new IllegalStateException("the Pouches tab must still show the pouches");
+        }
+        if (backpackShown != Items.SPATIAL_BACKPACK.isPresent()) {
+            throw new IllegalStateException("the spatial backpack row must show iff"
+                    + " Sophisticated Backpacks is loaded, shown=" + backpackShown);
         }
 
         // A24/A47/A50.3: every stamped family shows the ONE combined
@@ -3165,6 +3189,11 @@ public final class SmokeGameTests {
                 helper, Track.ENERGY, "ki pill rows");
         requireRealmGradeLines(pillRow(pills, "spirit", 1, 1),
                 helper, Track.SPIRITUAL, "spirit pill rows");
+        // The first senzu row is the health type - its type-mirrored
+        // ladder is the physical one (ClientColorEvents.senzuPath).
+        requireRealmGradeLines(rowAt(pills, Items.PILL_SENZU.get(),
+                PouchTags.PILL_REALM, 1, PouchTags.SPIRIT_RANK, 1),
+                helper, Track.PHYSICAL, "senzu pill rows");
         requireRealmGradeLines(rowAt(oils, Items.OIL_KI.get(),
                 PouchTags.PILL_REALM, 1, PouchTags.SPIRIT_RANK, 1),
                 helper, Track.ENERGY, "ki oil rows");

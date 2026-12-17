@@ -13,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.pills.PillItem;
+import org.bitwisemadness.dragonminezcultivation.pills.SenzuPillItem;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
@@ -101,11 +102,15 @@ public final class TabMatrix {
 
     /**
      * Every pill's rows, fresh (canons A11 + A41 + A53 + A55): the ONE
-     * pill item expands across all three path ladders - realm x the
-     * full grade band - each stamped with rank, realm, purity 1.0
-     * and BOTH axis keys: {@code pill_path} (texture, tint, name,
-     * effects) and {@code pill_type} = meditation (semantic family
-     * data, A53.1 - outside the model chain).
+     * meditation pill item expands across all three path ladders -
+     * realm x the full grade band - each stamped with rank, realm,
+     * purity 1.0 and BOTH axis keys: {@code pill_path} (texture,
+     * tint, name, effects) and {@code pill_type} = meditation
+     * (semantic family data, A53.1 - outside the model chain). The
+     * senzu pill follows with ITS axis (A41.1 follow-up): three
+     * {@code senzu_type} variants, each on the path ladder its type
+     * mirrors, carrying {@code pill_type} = senzu and never
+     * {@code pill_path} (the tint maps the type onto the path axis).
      *
      * @return the pill matrix
      */
@@ -123,6 +128,36 @@ public final class TabMatrix {
                 }
                 rows.addAll(pathRows);
             }
+        }
+        for (Item item : ourItems(path -> "pill_senzu".equals(path))) {
+            rows.addAll(senzuRows(item));
+        }
+        return rows;
+    }
+
+    /**
+     * The senzu pill's rows (canon A41.1 follow-up): three
+     * {@code senzu_type} variants x their mirrored path ladder x the
+     * full grade band. The type maps onto the path axis exactly as
+     * {@code ClientColorEvents.senzuPath} reads it (health =
+     * physical, ki = energy, stamina = spiritual), so each variant's
+     * {@code pill_realm} rides the ladder its tint will index.
+     *
+     * @param item the senzu pill item
+     * @return the senzu matrix
+     */
+    private static List<ItemStack> senzuRows(Item item) {
+        List<ItemStack> rows = new ArrayList<>();
+        String[] types = {SenzuPillItem.TYPE_HEALTH, SenzuPillItem.TYPE_KI,
+                SenzuPillItem.TYPE_STAMINA};
+        for (int ordinal = 0; ordinal < types.length; ordinal++) {
+            List<ItemStack> typeRows = alchemyRows(item, Track.values()[ordinal]);
+            for (ItemStack row : typeRows) {
+                CompoundTag tag = row.getOrCreateTag();
+                tag.putString(SenzuPillItem.TAG_SENZU_TYPE, types[ordinal]);
+                tag.putString(PillItem.TAG_PILL_TYPE, PillItem.TYPE_SENZU);
+            }
+            rows.addAll(typeRows);
         }
         return rows;
     }
