@@ -2827,10 +2827,11 @@ public final class SmokeGameTests {
     }
 
     /**
-     * M1 pouch insert gates (canons A1, A2, line 26, A20.1): a carried
-     * pouch takes a matching stack, swallows a wrong-category stack and a
-     * nested pouch without moving anything, both click directions are
-     * covered, and the herb filter proves the datapack tag end-to-end.
+     * M1 pouch insert gates (canons A1, A2, line 26, A20.1, A64): a
+     * carried pouch takes a matching stack, swallows a wrong-category
+     * stack and a nested pouch without moving anything, both click
+     * directions are covered, the herb filter proves the datapack tag
+     * end-to-end, and the oils take the pill bag only (A64).
      */
     @GameTest(template = "empty")
     public static void pouch_filters_and_nesting(GameTestHelper helper) {
@@ -2889,6 +2890,23 @@ public final class SmokeGameTests {
         if (wrong.getItem().getCount() != 4 || storedCount(materials) != 8) {
             throw new IllegalStateException("a pill must never enter the materials pouch,"
                     + " slot=" + wrong.getItem() + " stored=" + storedCount(materials));
+        }
+
+        // A64: oils route into the pill bag (they matched nothing before
+        // this ruling) and stay out of the materials pouch.
+        Slot oils = slotWith(new ItemStack(Items.OIL_KI.get(), 4));
+        pouch.overrideStackedOnOther(oils, ClickAction.SECONDARY, player);
+        if (!oils.getItem().isEmpty() || storedCount(pouch) != 20) {
+            throw new IllegalStateException("an oil must insert into the pill bag"
+                    + " (A64), slot=" + oils.getItem()
+                    + " stored=" + storedCount(pouch));
+        }
+        Slot oilWrong = slotWith(new ItemStack(Items.OIL_DEMONIC.get(), 4));
+        materials.overrideStackedOnOther(oilWrong, ClickAction.SECONDARY, player);
+        if (oilWrong.getItem().getCount() != 4 || storedCount(materials) != 8) {
+            throw new IllegalStateException("an oil must never enter the materials"
+                    + " pouch (A64), slot=" + oilWrong.getItem()
+                    + " stored=" + storedCount(materials));
         }
         helper.succeed();
     }
@@ -2992,9 +3010,9 @@ public final class SmokeGameTests {
      * realm+grade-derived capacity (A46.2), and the stamped rows
      * carrying the A50.3 combined realm/grade line in its segment
      * colours (A47), with herb names class-free (A50.4a). Seeds stay
-     * plain (A54.4), the pack-crop tail stamps minus species (A54.3),
-     * and the five category tabs each show only their own family and
-     * chain in the A55 order.
+     * plain (A54.4), the herb matrix holds the SpiritSpecies set only
+     * (A61 reversed the pack-crop expansion), and the five category
+     * tabs each show only their own family and chain in the A55 order.
      */
     @GameTest(template = "empty")
     public static void tab_matrices_shape(GameTestHelper helper) {
@@ -3027,29 +3045,17 @@ public final class SmokeGameTests {
         List<ItemStack> herbs = TabMatrix.herbs();
         int expectedHerbs = (SpiritSpecies.ALL.size() - seedCount) * energy * grades
                 + seedCount;
-        // A54.3: every pack crop resolving in this runtime - the crop
-        // mods are absent from dev, vanilla and DMZ are present.
-        int packResolved = 0;
-        for (String id : TabMatrix.PACK_CROPS) {
-            if (ForgeRegistries.ITEMS.containsKey(new ResourceLocation(id))) {
-                packResolved++;
-            }
-        }
-        List<ItemStack> packCrops = TabMatrix.packCropRows();
-        int expectedPack = packResolved * energy * grades;
         int pouchCount = ourItemCount("pouch_");
         List<ItemStack> pouches = TabMatrix.pouches();
         int expectedPouches = pouchCount * spiritual * grades * 2;
 
         if (pills.size() != expectedPills || oils.size() != expectedOils
                 || cores.size() != expectedCores || herbs.size() != expectedHerbs
-                || packCrops.size() != expectedPack
                 || pouches.size() != expectedPouches) {
             throw new IllegalStateException("matrix sizes must be " + expectedPills + "/"
                     + expectedOils + "/" + expectedCores + "/" + expectedHerbs + "/"
-                    + expectedPack + "/" + expectedPouches + ", got " + pills.size()
-                    + "/" + oils.size() + "/" + cores.size() + "/" + herbs.size()
-                    + "/" + packCrops.size() + "/" + pouches.size());
+                    + expectedPouches + ", got " + pills.size() + "/" + oils.size()
+                    + "/" + cores.size() + "/" + herbs.size() + "/" + pouches.size());
         }
 
         // A55: the full grade band is really present - one cell of the
@@ -3216,20 +3222,6 @@ public final class SmokeGameTests {
                     + " plain seed rows, got " + plainRows);
         }
 
-        // A54.3: every resolved pack crop contributes herb-shaped rows -
-        // stamped, but with no source_species (it has no spirit species).
-        if (packResolved > 0) {
-            CompoundTag packTag = packCrops.get(0).getTag();
-            if (packTag == null
-                    || packTag.getInt(SpiritStamps.REALM_STAGE) < 1
-                    || !TabMatrix.TOP_BLOODLINE_CLASS.equals(
-                            packTag.getString(SpiritStamps.BLOODLINE_CLASS))
-                    || packTag.contains(SpiritStamps.SOURCE_SPECIES)) {
-                throw new IllegalStateException("pack crop rows must carry the"
-                        + " herb stamps minus the species key, got " + packTag);
-            }
-        }
-
         // A55: five category tabs, each showing only its own family.
         CreativeModeTab.ItemDisplayParameters params =
                 new CreativeModeTab.ItemDisplayParameters(
@@ -3252,11 +3244,11 @@ public final class SmokeGameTests {
         for (ItemStack shown : herbsTab.getDisplayItems()) {
             String path = BuiltInRegistries.ITEM.getKey(shown.getItem()).getPath();
             boolean seed = seedPaths.contains(path);
-            boolean packCrop = TabMatrix.PACK_CROPS.contains(
-                    BuiltInRegistries.ITEM.getKey(shown.getItem()).toString());
-            if (!(seed || path.startsWith("spirit_") || packCrop)) {
+            // A61: only the SpiritSpecies set appears - any foreign crop
+            // path fails here.
+            if (!(seed || path.startsWith("spirit_"))) {
                 throw new IllegalStateException("the Spirit Herbs tab must show only"
-                        + " herbs and pack crops, found " + path);
+                        + " DMZ spirit items, found " + path);
             }
             if (seed ? shown.hasTag()
                     : (shown.getTag() == null
@@ -3444,6 +3436,12 @@ public final class SmokeGameTests {
             throw new IllegalStateException("the Spirit Herbs tab must close with the"
                     + " realm" + energy + " grade" + TabMatrix.GRADE_MAX
                     + " cell, got " + herbLastTag);
+        }
+        if (lastHerb == null || !DragonMineZCultivation.MOD_ID.equals(
+                BuiltInRegistries.ITEM.getKey(lastHerb.getItem()).getNamespace())) {
+            throw new IllegalStateException("the Spirit Herbs tab must close on a DMZ"
+                    + " spirit item (A61 - no foreign crop may sort last), got "
+                    + lastHerb);
         }
 
         ItemStack firstPouch = firstStamped(pouchesTab.getDisplayItems());

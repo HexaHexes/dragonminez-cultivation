@@ -46,10 +46,10 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * namespace plus a path predicate, so new items appear without anyone
  * touching tab code. Each tab then appends its canonical matrix of
  * stamped stacks (canon A11/A12 - {@link TabMatrix}); the Spirit
- * Herbs tab adds the pack-crop tail outside the scan (A54.3), and the
- * old catch-all role for unclassified items is retired with the
- * Cultivation tab - an item matching no category tab shows nowhere
- * (FLAG for the owner). Pouches are {@link PouchItem}s (canon A3.3:
+ * Herbs tab shows the SpiritSpecies set only (A61 reversed the
+ * pack-crop expansion), and the old catch-all role for unclassified
+ * items is retired with the Cultivation tab - an item matching no
+ * category tab shows nowhere (FLAG for the owner). Pouches are {@link PouchItem}s (canon A3.3:
  * vanilla BundleItem subclasses); spirit materials stack to
  * {@value #STACK_SIZE} (issue #2), everything else to its own
  * default.</p>
@@ -190,16 +190,15 @@ public final class Items {
                     TabMatrix.CORES_ORDER, null));
 
     /**
-     * The Spirit Herbs tab (A55): every spirit item's matrix plus the
-     * pack-crop tail (A54.3) - rows the namespace scan never sees.
+     * The Spirit Herbs tab (A55): every spirit item's matrix - the
+     * SpiritSpecies set only (A61 reversed the pack-crop expansion).
      */
     public static final RegistryObject<CreativeModeTab> SPIRIT_HERBS_TAB =
             TABS.register("spirit_herbs", () -> buildTab(
                     "itemGroup.dragonminez_cultivation.spirit_herbs",
                     Items::spiritHerbIcon,
-                    Items::isHerbPath, Items::herbMatrix,
-                    TabMatrix::appendPackCrops, TabMatrix.HERBS_ORDER,
-                    BEAST_CORES_KEY));
+                    Items::isHerbPath, Items::herbMatrix, null,
+                    TabMatrix.HERBS_ORDER, BEAST_CORES_KEY));
 
     /** The Pills tab (A55): the single pill item's rows, blank row kept (A24). */
     public static final RegistryObject<CreativeModeTab> PILLS_TAB =
@@ -321,10 +320,10 @@ public final class Items {
     }
 
     /**
-     * The Spirit Herbs tab matrix (canon A12, A55): every spirit item
-     * expands across the energy ladder x the full grade band - seed
-     * rows stay plain (A54.4); the pack-crop tail is appended by the
-     * tab's own extra sink (A54.3).
+     * The Spirit Herbs tab matrix (canon A12, A55, A61): every spirit
+     * item expands across the energy ladder x the full grade band -
+     * seed rows stay plain (A54.4) and only the SpiritSpecies set
+     * appears (A61).
      *
      * @param item the item offered to the matrix
      * @param output the tab sink
@@ -443,14 +442,16 @@ public final class Items {
      * A namespace-scoped tab filtered by registry path, so new items
      * join every matching tab without touching this code. The plain
      * scan comes first, then each shown item's canonical matrix of
-     * stamped stacks (canon A12), then the optional extra sink - the
-     * Spirit Herbs tab's foreign pack-crop tail (A54.3).
+     * stamped stacks (canon A12), sorted into the family's order, then
+     * the optional extra sink - the Pouches tab's backpack spread
+     * (A60.2).
      *
      * @param titleKey the tab's translation key
      * @param icon the tab icon (lazy, after item registration)
      * @param pathFilter which of our items the tab shows
      * @param matrix the stamped variants that item contributes
      * @param extra rows appended after the scan, null when the tab is scan-only
+     * @param order the family's row sort (A60.1), null to keep scan order
      * @param tabBefore chains this tab directly after that key (A55
      *     five-tab chain), null for the chain's first tab
      * @return the built (not yet registered) tab

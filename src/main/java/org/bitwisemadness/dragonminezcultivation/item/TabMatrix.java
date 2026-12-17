@@ -30,9 +30,9 @@ import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
  * grades (A55 supersedes A22's floor/ceiling kept-grade filter) -
  * stamped the way the owner ruled: pills and oils at purity 1.0,
  * pouches in both infusion currencies, spirit carriers at top
- * presentation. The herb half serves the Spirit Herbs tab (A55): our
- * spirit items plus every crop the modpack ships as grab-only stamped
- * rows (A54.3), with the seed species' rows left PLAIN (A54.4).
+ * presentation. The herb half serves the Spirit Herbs tab (A55): the
+ * SpiritSpecies set only - the seed species' rows left PLAIN (A54.4);
+ * A61 reversed the pack-crop expansion (canon A54.3 retired).
  *
  * <p>The realm axis reads the loaded realm ladder first (server truth)
  * and falls back to the shipped ladder tables - the datagen source of
@@ -238,76 +238,6 @@ public final class TabMatrix {
         List<ItemStack> rows = new ArrayList<>();
         for (Item item : ourItems(path -> path.startsWith("pouch_"))) {
             rows.addAll(pouchRows(item));
-        }
-        return rows;
-    }
-
-    /**
-     * A54.3: every crop item the modpack ships, as herb-style stamped
-     * rows - grab-only, since none of them has a spirit species (no
-     * conversion, no {@code source_species} stamp). Ids absent from the
-     * runtime - a pack mod not installed here - are skipped, so a tab
-     * only shows what this pack can actually hand over. Fresh survey
-     * (A51's crop audit, re-derived from the pack): vanilla five, DMZ's
-     * eleven StatCropBlock harvests, FarmersDelight four, hemp from IE
-     * AND nirvana, both CocktailsDelight grapes, Dungeons Delight's
-     * rotbulb = 25 crops.
-     */
-    public static final List<String> PACK_CROPS = List.of(
-            "minecraft:wheat", "minecraft:carrot", "minecraft:potato",
-            "minecraft:beetroot", "minecraft:torchflower",
-            "dragonminez:zenkai_lotus", "dragonminez:aura_lily",
-            "dragonminez:hermit_fern", "dragonminez:kaioshin_fruit",
-            "dragonminez:katchin_sprout", "dragonminez:meteor_flower",
-            "dragonminez:namek_moss", "dragonminez:oozaru_root",
-            "dragonminez:senzu_bean_blue", "dragonminez:senzu_bean_red",
-            "dragonminez:senzu_bean_yellow",
-            "farmersdelight:cabbage", "farmersdelight:onion",
-            "farmersdelight:tomato", "farmersdelight:rice",
-            "immersiveengineering:hemp", "nirvana:hemp",
-            "brewincompatdelight:red_grapes",
-            "brewincompatdelight:white_grapes",
-            "dungeonsdelight:rotbulb");
-
-    /**
-     * The pack-crop rows whose items resolve in this runtime (A54.3),
-     * for the Spirit Herbs tab's tail.
-     *
-     * @return every resolved pack crop's stamped rows
-     */
-    public static List<ItemStack> packCropRows() {
-        List<ItemStack> rows = new ArrayList<>();
-        for (String id : PACK_CROPS) {
-            ResourceLocation key = new ResourceLocation(id);
-            if (!ForgeRegistries.ITEMS.containsKey(key)) {
-                continue;
-            }
-            Item item = ForgeRegistries.ITEMS.getValue(key);
-            if (item != null) {
-                rows.addAll(packCropRows(item));
-            }
-        }
-        return rows;
-    }
-
-    /**
-     * Appends the pack-crop rows to the tab sink (A54.3): the Spirit
-     * Herbs tab's tail runs outside the namespace scan.
-     *
-     * @param output the tab sink
-     */
-    public static void appendPackCrops(CreativeModeTab.Output output) {
-        packCropRows().forEach(output::accept);
-    }
-
-    /** Herb-shaped rows for one pack crop: full stamps, minus the species key. */
-    private static List<ItemStack> packCropRows(Item item) {
-        List<ItemStack> rows = new ArrayList<>();
-        int realms = realmCount(Track.ENERGY);
-        for (int realm = 1; realm <= realms; realm++) {
-            for (int grade = GRADE_MIN; grade <= GRADE_MAX; grade++) {
-                rows.add(materialRow(item, realm, grade, TOP_BLOODLINE_CLASS, null));
-            }
         }
         return rows;
     }
