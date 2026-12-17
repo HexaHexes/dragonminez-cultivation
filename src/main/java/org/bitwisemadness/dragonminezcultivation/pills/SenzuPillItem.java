@@ -1,10 +1,15 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.pills;
 
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.Level;
+import org.bitwisemadness.dragonminezcultivation.item.StampedItem;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
  * The senzu pill (canons A5/A6, A41.1): ONE registry item whose
@@ -69,6 +74,29 @@ public final class SenzuPillItem extends Item {
             return 2;
         }
         return 0;
+    }
+
+    /**
+     * The stamped realm + grade line (canons A24, A47, A50.3): the
+     * type-mapped path ladder renders it exactly like the meditation
+     * pill (health = physical, ki = energy, stamina = spiritual); an
+     * unstamped stack lists nothing (A24 silent-unstamped) and no
+     * effect line until M6.
+     *
+     * @param stack the stack being hovered
+     * @param level the level (may be null)
+     * @param tooltip the tooltip lines
+     * @param flag the tooltip flag
+     */
+    @Override
+    public void appendHoverText(ItemStack stack, Level level,
+                                List<Component> tooltip, TooltipFlag flag) {
+        super.appendHoverText(stack, level, tooltip, flag);
+        if (typeOf(stack) == null) {
+            return;
+        }
+        StampedItem.appendRealmGrade(stack, Track.values()[typeOrdinal(stack)],
+                tooltip);
     }
 
     /**

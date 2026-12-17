@@ -110,11 +110,13 @@ public final class SpiritSpecies {
     }
 
     private static Entry crop(String id) {
-        return new Entry(id, new ResourceLocation("dragonminez", id + "_crop"));
+        return new Entry(id, new ResourceLocation("dragonminez", id + "_crop"),
+                false);
     }
 
     private static Entry seed(String id, String cropId) {
-        return new Entry(id, new ResourceLocation("dragonminez", cropId + "_crop"));
+        return new Entry(id, new ResourceLocation("dragonminez", cropId + "_crop"),
+                true);
     }
 
     /**
@@ -123,8 +125,10 @@ public final class SpiritSpecies {
      *
      * @param id the species id
      * @param sourceBlock the DMZ plant block id it mirrors
+     * @param seed whether the entry is an item-only seed species (A54.4:
+     *     a seed's tab row carries no realm or grade)
      */
-    public record Entry(String id, ResourceLocation sourceBlock) {
+    public record Entry(String id, ResourceLocation sourceBlock, boolean seed) {
     }
 }
 //?}

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.core.registries.Registries;
@@ -34,18 +35,22 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
 /**
  * The mod's item registry and creative tabs: the alchemy slice
  * (pills, oils, pouches), the spirit-variant materials (beast core +
- * one spirit herb per species, issue #2), and three tabs -
- * Cultivation (everything under our namespace), Materials (herbs and
- * cores), and Pills (pills and oils, owner ruling).
+ * one spirit herb per species, issue #2), and FIVE category tabs (A55,
+ * discarding the old Cultivation | Materials | Pills chain) - Beast
+ * Cores, Spirit Herbs, Pills, Oils, Pouches, chained in that order.
  *
  * <p>The class is deliberately additive: later storage work registers
  * into {@link #ITEMS}, and every tab scans the item registry by
  * namespace plus a path predicate, so new items appear without anyone
  * touching tab code. Each tab then appends its canonical matrix of
- * stamped stacks (canon A11/A12 - {@link TabMatrix}). Pouches are
- * {@link PouchItem}s (canon A3.3: vanilla BundleItem subclasses);
- * spirit materials stack to {@value #STACK_SIZE} (issue #2),
- * everything else to its own default.</p>
+ * stamped stacks (canon A11/A12 - {@link TabMatrix}); the Spirit
+ * Herbs tab adds the pack-crop tail outside the scan (A54.3), and the
+ * old catch-all role for unclassified items is retired with the
+ * Cultivation tab - an item matching no category tab shows nowhere
+ * (FLAG for the owner). Pouches are {@link PouchItem}s (canon A3.3:
+ * vanilla BundleItem subclasses); spirit materials stack to
+ * {@value #STACK_SIZE} (issue #2), everything else to its own
+ * default.</p>
  */
 public final class Items {
 
@@ -166,31 +171,54 @@ public final class Items {
         return new StampedItem(properties, Track.ENERGY);
     }
 
-    /** The tab keys the A23 grouping chain reads (Cultivation | Materials | Pills). */
-    private static final ResourceKey<CreativeModeTab> CULTIVATION_KEY =
-            tabKey("cultivation");
-    private static final ResourceKey<CreativeModeTab> MATERIALS_KEY = tabKey("materials");
+    /** The tab keys the A55 five-tab chain reads (Beast Cores | Spirit Herbs | Pills | Oils | Pouches). */
+    private static final ResourceKey<CreativeModeTab> BEAST_CORES_KEY =
+            tabKey("beast_cores");
+    private static final ResourceKey<CreativeModeTab> SPIRIT_HERBS_KEY =
+            tabKey("spirit_herbs");
+    private static final ResourceKey<CreativeModeTab> PILLS_KEY = tabKey("pills");
+    private static final ResourceKey<CreativeModeTab> OILS_KEY = tabKey("oils");
 
-    /** The Cultivation tab: pouches plus whatever neither sibling tab claims (canon A23). */
-    public static final RegistryObject<CreativeModeTab> TAB =
-            TABS.register("cultivation", () -> buildTab(
-                    "itemGroup.dragonminez_cultivation.cultivation",
-                    () -> new ItemStack(PILL.get()), Items::isCultivationPath,
-                    Items::pouchMatrix, null));
-
-    /** The Materials tab: spirit herbs and beast cores, plus the material matrix. */
-    public static final RegistryObject<CreativeModeTab> MATERIALS_TAB =
-            TABS.register("materials", () -> buildTab(
-                    "itemGroup.dragonminez_cultivation.materials",
+    /** The Beast Cores tab (A55): the core matrix only. */
+    public static final RegistryObject<CreativeModeTab> BEAST_CORES_TAB =
+            TABS.register("beast_cores", () -> buildTab(
+                    "itemGroup.dragonminez_cultivation.beast_cores",
                     () -> new ItemStack(BEAST_CORE.get()),
-                    Items::isMaterialPath, Items::materialMatrix, CULTIVATION_KEY));
+                    Items::isCorePath, Items::coreMatrix, null, null));
 
-    /** The Pills tab: pills and oils, plus both alchemy matrices. */
+    /**
+     * The Spirit Herbs tab (A55): every spirit item's matrix plus the
+     * pack-crop tail (A54.3) - rows the namespace scan never sees.
+     */
+    public static final RegistryObject<CreativeModeTab> SPIRIT_HERBS_TAB =
+            TABS.register("spirit_herbs", () -> buildTab(
+                    "itemGroup.dragonminez_cultivation.spirit_herbs",
+                    Items::spiritHerbIcon,
+                    Items::isHerbPath, Items::herbMatrix,
+                    TabMatrix::appendPackCrops, BEAST_CORES_KEY));
+
+    /** The Pills tab (A55): the single pill item's rows, blank row kept (A24). */
     public static final RegistryObject<CreativeModeTab> PILLS_TAB =
             TABS.register("pills", () -> buildTab(
                     "itemGroup.dragonminez_cultivation.pills",
                     () -> new ItemStack(PILL.get()),
-                    Items::isPillPath, Items::pillMatrix, MATERIALS_KEY));
+                    Items::isPillPath, Items::pillMatrix, null,
+                    SPIRIT_HERBS_KEY));
+
+    /** The Oils tab (A55): both oils' stamped rows (A24: never blank). */
+    public static final RegistryObject<CreativeModeTab> OILS_TAB =
+            TABS.register("oils", () -> buildTab(
+                    "itemGroup.dragonminez_cultivation.oils",
+                    () -> new ItemStack(OIL_KI.get()),
+                    Items::isOilPath, Items::oilMatrix, null, PILLS_KEY));
+
+    /** The Pouches tab (A55): every pouch's matrix plus the plain backpack row. */
+    public static final RegistryObject<CreativeModeTab> POUCHES_TAB =
+            TABS.register("pouches", () -> buildTab(
+                    "itemGroup.dragonminez_cultivation.pouches",
+                    () -> new ItemStack(POUCH_PILL.get()),
+                    Items::isPouchPath, Items::pouchMatrix,
+                    Items::appendSpatialBackpack, OILS_KEY));
 
     private Items() {
     }
@@ -220,34 +248,48 @@ public final class Items {
 
     /**
      * @param path the registry path (namespace already filtered)
-     * @return true for beast cores and every spirit herb item
+     * @return true for the beast core (A55: its own tab)
      */
-    private static boolean isMaterialPath(String path) {
-        return "beast_core".equals(path) || path.startsWith("spirit_");
+    private static boolean isCorePath(String path) {
+        return "beast_core".equals(path);
     }
 
     /**
      * @param path the registry path (namespace already filtered)
-     * @return true for the meditation pill, the senzu pill, every
-     *         {@code pill_}-prefixed item and the oils
+     * @return true for every spirit herb item (A55: its own tab)
+     */
+    private static boolean isHerbPath(String path) {
+        return path.startsWith("spirit_");
+    }
+
+    /**
+     * @param path the registry path (namespace already filtered)
+     * @return true for the meditation pill and the senzu pill (A55
+     *     split the oils off into their own tab)
      */
     private static boolean isPillPath(String path) {
-        return "pill".equals(path) || path.startsWith("pill_")
-                || path.startsWith("oil_");
+        return "pill".equals(path) || path.startsWith("pill_");
     }
 
     /**
      * @param path the registry path (namespace already filtered)
-     * @return true for pouches and whatever neither sibling tab claims
-     *     (canon A23: no item shows on two of our tabs)
+     * @return true for both oils (A55: its own tab)
      */
-    private static boolean isCultivationPath(String path) {
-        return !isPillPath(path) && !isMaterialPath(path);
+    private static boolean isOilPath(String path) {
+        return path.startsWith("oil_");
     }
 
     /**
-     * The Pills tab matrix (canon A11): every mapped pill and oil
-     * expands into its ladder's realm x grade cells at purity 1.0.
+     * @param path the registry path (namespace already filtered)
+     * @return true for every pouch (A55: its own tab)
+     */
+    private static boolean isPouchPath(String path) {
+        return path.startsWith("pouch_");
+    }
+
+    /**
+     * The Pills tab matrix (canon A11, A55): the single pill item
+     * expands across all three path ladders x the full grade band.
      *
      * @param item the item offered to the matrix
      * @param output the tab sink
@@ -257,29 +299,48 @@ public final class Items {
         if (id == null || !isPillPath(id.getPath())) {
             return;
         }
-        acceptRows(id.getPath().startsWith("oil_") ? TabMatrix.oils()
-                : TabMatrix.pills(), item, output);
+        acceptRows(TabMatrix.pills(), item, output);
     }
 
     /**
-     * The Materials tab matrix (canon A12): the beast core and every
-     * spirit herb expand across the energy ladder's realm x grade cells
-     * with issue #2's stamps.
+     * The Beast Cores tab matrix (canon A12, A55): the core expands
+     * across the energy ladder x the full grade band, five bloodline
+     * variants per cell.
      *
      * @param item the item offered to the matrix
      * @param output the tab sink
      */
-    public static void materialMatrix(Item item, CreativeModeTab.Output output) {
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
-        if (id == null || !isMaterialPath(id.getPath())) {
-            return;
-        }
-        acceptRows(TabMatrix.materials(), item, output);
+    public static void coreMatrix(Item item, CreativeModeTab.Output output) {
+        acceptRows(TabMatrix.cores(), item, output);
     }
 
     /**
-     * The Cultivation tab matrix (canon A12): every pouch expands into
-     * both infusion currencies; the catch-all scan shows the rest plain.
+     * The Spirit Herbs tab matrix (canon A12, A55): every spirit item
+     * expands across the energy ladder x the full grade band - seed
+     * rows stay plain (A54.4); the pack-crop tail is appended by the
+     * tab's own extra sink (A54.3).
+     *
+     * @param item the item offered to the matrix
+     * @param output the tab sink
+     */
+    public static void herbMatrix(Item item, CreativeModeTab.Output output) {
+        acceptRows(TabMatrix.herbs(), item, output);
+    }
+
+    /**
+     * The Oils tab matrix (canon A11, A55): both oils expand across
+     * their ladders x the full grade band at purity 1.0.
+     *
+     * @param item the item offered to the matrix
+     * @param output the tab sink
+     */
+    public static void oilMatrix(Item item, CreativeModeTab.Output output) {
+        acceptRows(TabMatrix.oils(), item, output);
+    }
+
+    /**
+     * The Pouches tab matrix (canon A12, A55): every pouch expands
+     * into both infusion currencies x the full grade band.
      *
      * @param item the item offered to the matrix
      * @param output the tab sink
@@ -330,13 +391,37 @@ public final class Items {
     }
 
     /**
+     * The Pouches tab's plain spatial-backpack row (A55 follow-up):
+     * SBP-conditional like its registration (the optional IS the
+     * LoaderAccess guard), shown UNSTAMPED - the stamped max_* caps
+     * are M4b's station craft, not this matrix's. Pouches themselves
+     * keep A24's no-blank-row rule, so this is the tab's only plain
+     * stack.
+     *
+     * @param output the tab sink
+     */
+    public static void appendSpatialBackpack(CreativeModeTab.Output output) {
+        SPATIAL_BACKPACK.ifPresent(object ->
+                output.accept(new ItemStack(object.get())));
+    }
+
+    /**
      * @param path the registry path (namespace already filtered)
      * @return false for the four families that never show an unstamped
-     *     row (canon A24: oils, materials, pouches - pills keep theirs)
+     *     row (canon A24: oils, cores, herbs, pouches - pills keep
+     *     theirs; seeds are plain by A54.4, not blank-row mechanics)
      */
     private static boolean showsBlankRow(String path) {
-        return !path.startsWith("oil_") && !path.startsWith("pouch_")
-                && !isMaterialPath(path);
+        return !isOilPath(path) && !isPouchPath(path)
+                && !isCorePath(path) && !isHerbPath(path);
+    }
+
+    /**
+     * @return the first spirit herb as the Spirit Herbs tab icon (A55)
+     */
+    private static ItemStack spiritHerbIcon() {
+        return new ItemStack(Items.spiritItem(SpiritSpecies.ALL.get(0).id())
+                .orElse(BEAST_CORE.get()));
     }
 
     /**
@@ -352,19 +437,22 @@ public final class Items {
      * A namespace-scoped tab filtered by registry path, so new items
      * join every matching tab without touching this code. The plain
      * scan comes first, then each shown item's canonical matrix of
-     * stamped stacks (canon A12).
+     * stamped stacks (canon A12), then the optional extra sink - the
+     * Spirit Herbs tab's foreign pack-crop tail (A54.3).
      *
      * @param titleKey the tab's translation key
      * @param icon the tab icon (lazy, after item registration)
      * @param pathFilter which of our items the tab shows
      * @param matrix the stamped variants that item contributes
-     * @param tabBefore chains this tab directly after that key (canon A23
-     *     grouping), null for the chain's first tab
+     * @param extra rows appended after the scan, null when the tab is scan-only
+     * @param tabBefore chains this tab directly after that key (A55
+     *     five-tab chain), null for the chain's first tab
      * @return the built (not yet registered) tab
      */
     private static CreativeModeTab buildTab(String titleKey,
             Supplier<ItemStack> icon, Predicate<String> pathFilter,
             BiConsumer<Item, CreativeModeTab.Output> matrix,
+            Consumer<CreativeModeTab.Output> extra,
             ResourceKey<CreativeModeTab> tabBefore) {
         CreativeModeTab.Builder builder = CreativeModeTab.builder()
                 .title(Component.translatable(titleKey))
@@ -372,19 +460,23 @@ public final class Items {
         if (tabBefore != null) {
             builder.withTabsBefore(tabBefore);
         }
-        return builder.displayItems((parameters, output) -> ForgeRegistries.ITEMS
-                .getEntries().stream()
-                .filter(entry -> DragonMineZCultivation.MOD_ID.equals(
-                        entry.getKey().location().getNamespace()))
-                .filter(entry -> pathFilter.test(
-                        entry.getKey().location().getPath()))
-                .forEach(entry -> {
-                    // A24: the blank-excluded families show stamped rows only.
-                    if (showsBlankRow(entry.getKey().location().getPath())) {
-                        output.accept(entry.getValue());
-                    }
-                    matrix.accept(entry.getValue(), output);
-                })).build();
+        return builder.displayItems((parameters, output) -> {
+            ForgeRegistries.ITEMS.getEntries().stream()
+                    .filter(entry -> DragonMineZCultivation.MOD_ID.equals(
+                            entry.getKey().location().getNamespace()))
+                    .filter(entry -> pathFilter.test(
+                            entry.getKey().location().getPath()))
+                    .forEach(entry -> {
+                        // A24: the blank-excluded families show stamped rows only.
+                        if (showsBlankRow(entry.getKey().location().getPath())) {
+                            output.accept(entry.getValue());
+                        }
+                        matrix.accept(entry.getValue(), output);
+                    });
+            if (extra != null) {
+                extra.accept(output);
+            }
+        }).build();
     }
 
     private static ResourceKey<CreativeModeTab> tabKey(String path) {
