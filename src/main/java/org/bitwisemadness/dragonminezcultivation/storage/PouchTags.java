@@ -6,6 +6,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.item.PouchCategory;
+import org.bitwisemadness.dragonminezcultivation.item.TabMatrix;
 
 /**
  * Every stamped NBT key the alchemy items carry - the single server-side
@@ -22,9 +23,9 @@ import org.bitwisemadness.dragonminezcultivation.item.PouchCategory;
  */
 public final class PouchTags {
 
-    /** Pill quality rank, int 0-5; layer0 tint colour (canon A7). */
+    /** Pill grade, int 1-9 on the unified ladder (A23); stamped for A16 rarity (A26 tint reads the realm). */
     public static final String SPIRIT_RANK = "crafter_spirit_rank";
-    /** Pouch grade, int 0-5; layer0 tint colour (canon A7). */
+    /** Pouch grade, int 1-9 on the unified ladder (A23); stamped for A16 rarity (A26 tint reads the realm). */
     public static final String POUCH_GRADE = "pouch_grade";
     /** Pill/bean purity, float 0-1, default 0.5 (canon A7). */
     public static final String PURITY = "purity";
@@ -85,11 +86,11 @@ public final class PouchTags {
 
     /**
      * @param pouch the pouch stack
-     * @param grade the grade to stamp, clamped to the 0-5 tint ladder
+     * @param grade the grade to stamp, clamped to the unified 1-9 band (A23)
      */
     public static void setPouchGrade(ItemStack pouch, int grade) {
         pouch.getOrCreateTag().putInt(POUCH_GRADE,
-                Mth.clamp(grade, 0, 5));
+                Mth.clamp(grade, TabMatrix.GRADE_MIN, TabMatrix.GRADE_MAX));
     }
 
     /**

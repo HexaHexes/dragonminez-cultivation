@@ -37,15 +37,20 @@ class PouchKindTest {
     void materialsPouchHoldsHerbsCoresAndRarityMaterials() {
         assertEquals(Optional.of(PouchCategory.CORE),
                 PouchKind.MATERIALS.categoryOf(CORE));
-        assertEquals(Optional.of(PouchCategory.HERB),
-                PouchKind.MATERIALS.categoryOf(HERB));
         assertEquals(Optional.of(PouchCategory.RARITY_MATERIAL),
                 PouchKind.MATERIALS.categoryOf(RARITY));
         assertTrue(PouchKind.MATERIALS.categoryOf(PILL).isEmpty(), "pills are not materials");
         assertTrue(PouchKind.MATERIALS.categoryOf(GEM).isEmpty(), "gems have their own pouch");
-        // The herb match is a prefix, so species the parallel branch adds join unedited.
-        assertEquals(Optional.of(PouchCategory.HERB),
-                PouchKind.MATERIALS.categoryOf("dragonminez_cultivation:spirit_new_crop"));
+        // A20.1: herb membership moved to #dragonminez_cultivation:spirit_herbs,
+        // so the pure table stops claiming herb ids - the gametest proves the tag.
+        assertTrue(PouchKind.MATERIALS.categoryOf(HERB).isEmpty(),
+                "herb ids resolve through the datapack tag now");
+        assertTrue(PouchKind.MATERIALS.categoryOf(
+                "dragonminez_cultivation:spirit_new_crop").isEmpty(),
+                "even a new species id waits for the tag, not the table");
+        // The tab's species derivation keeps its prefix seam for display.
+        assertEquals(Optional.of("zenkai_lotus"),
+                PouchKind.spiritSpecies("dragonminez_cultivation:spirit_zenkai_lotus"));
     }
 
     @Test

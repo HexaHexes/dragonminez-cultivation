@@ -1,7 +1,6 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.registry;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +10,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -64,25 +64,25 @@ public final class Items {
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB,
                     DragonMineZCultivation.MOD_ID);
 
-    /** Body-tempering pill (right-click: body-path meditation boost). */
+    /** Body Meditation Pill (A25 rename): right-click grants the body-path meditation boost (#58); blank row, tint getPillTint. */
     public static final RegistryObject<Item> PILL_BODY =
             ITEMS.register("pill_body", () -> new PillItem(Track.PHYSICAL));
 
-    /** Ki-condensing pill (right-click: ki-path meditation boost). */
+    /** Ki Meditation Pill (A25 rename): right-click grants the ki-path meditation boost (#58); blank row, tint getPillTint. */
     public static final RegistryObject<Item> PILL_KI =
             ITEMS.register("pill_ki", () -> new PillItem(Track.ENERGY));
 
-    /** Spirit pill (right-click: spirit-path meditation boost). */
+    /** Spirit Meditation Pill (A25 rename): right-click grants the spirit-path meditation boost (#58); blank row, tint getPillTint. */
     public static final RegistryObject<Item> PILL_SPIRIT =
             ITEMS.register("pill_spirit", () -> new PillItem(Track.SPIRITUAL));
 
-    /** Ki-nourishing oil (plain Item, tint getOilTint, demonic=false). */
+    /** Ki-nourishing oil (stamped rows only, tint getOilTint, demonic=false). */
     public static final RegistryObject<Item> OIL_KI =
-            ITEMS.register("oil_ki", Items::stackable);
+            ITEMS.register("oil_ki", () -> oil(Track.ENERGY));
 
-    /** Demonic-nourishing oil (plain Item, tint getOilTint, demonic=true). */
+    /** Demonic-nourishing oil (stamped rows only, tint getOilTint, demonic=true; A37.1: physical path). */
     public static final RegistryObject<Item> OIL_DEMONIC =
-            ITEMS.register("oil_demonic", Items::stackable);
+            ITEMS.register("oil_demonic", () -> oil(Track.PHYSICAL));
 
     /** Pill pouch - vanilla bundle behavior (canon A3.3). */
     public static final RegistryObject<Item> POUCH_PILL =
@@ -105,11 +105,11 @@ public final class Items {
     public static final RegistryObject<Item> POUCH_GEM =
             APO_THEOSIS_ITEMS.register("pouch_gem", Items::pouch);
 
-    /** The harvestable core of a promoted spirit beast (issue #2). */
+    /** The harvestable core of a promoted spirit beast (issue #2), realm-stamped (A16/A24). */
     public static final RegistryObject<Item> BEAST_CORE =
             ITEMS.register("beast_core",
-                    () -> new Item(new Item.Properties()
-                            .stacksTo(STACK_SIZE)));
+                    () -> new StampedItem(new Item.Properties()
+                            .stacksTo(STACK_SIZE), Track.ENERGY));
 
     /** One spirit herb item per species (issue #2), by species id. */
     private static final Map<String, RegistryObject<Item>> SPIRIT =
@@ -119,31 +119,36 @@ public final class Items {
         for (SpiritSpecies.Entry entry : SpiritSpecies.ALL) {
             SPIRIT.put(entry.id(),
                     ITEMS.register(SpiritSpecies.spiritPath(entry.id()),
-                            () -> new Item(new Item.Properties()
-                                    .stacksTo(STACK_SIZE))));
+                            () -> new StampedItem(new Item.Properties()
+                                    .stacksTo(STACK_SIZE), Track.ENERGY)));
         }
     }
 
-    /** The Cultivation tab: everything under our namespace, plus the pouch matrix. */
+    /** The tab keys the A23 grouping chain reads (Cultivation | Materials | Pills). */
+    private static final ResourceKey<CreativeModeTab> CULTIVATION_KEY =
+            tabKey("cultivation");
+    private static final ResourceKey<CreativeModeTab> MATERIALS_KEY = tabKey("materials");
+
+    /** The Cultivation tab: pouches plus whatever neither sibling tab claims (canon A23). */
     public static final RegistryObject<CreativeModeTab> TAB =
             TABS.register("cultivation", () -> buildTab(
                     "itemGroup.dragonminez_cultivation.cultivation",
-                    () -> new ItemStack(PILL_KI.get()), path -> true,
-                    Items::pouchMatrix));
+                    () -> new ItemStack(PILL_KI.get()), Items::isCultivationPath,
+                    Items::pouchMatrix, null));
 
     /** The Materials tab: spirit herbs and beast cores, plus the material matrix. */
     public static final RegistryObject<CreativeModeTab> MATERIALS_TAB =
             TABS.register("materials", () -> buildTab(
                     "itemGroup.dragonminez_cultivation.materials",
                     () -> new ItemStack(BEAST_CORE.get()),
-                    Items::isMaterialPath, Items::materialMatrix));
+                    Items::isMaterialPath, Items::materialMatrix, CULTIVATION_KEY));
 
     /** The Pills tab: pills and oils, plus both alchemy matrices. */
     public static final RegistryObject<CreativeModeTab> PILLS_TAB =
             TABS.register("pills", () -> buildTab(
                     "itemGroup.dragonminez_cultivation.pills",
                     () -> new ItemStack(PILL_KI.get()),
-                    Items::isPillPath, Items::pillMatrix));
+                    Items::isPillPath, Items::pillMatrix, MATERIALS_KEY));
 
     private Items() {
     }
@@ -185,6 +190,15 @@ public final class Items {
      */
     private static boolean isPillPath(String path) {
         return path.startsWith("pill_") || path.startsWith("oil_");
+    }
+
+    /**
+     * @param path the registry path (namespace already filtered)
+     * @return true for pouches and whatever neither sibling tab claims
+     *     (canon A23: no item shows on two of our tabs)
+     */
+    private static boolean isCultivationPath(String path) {
+        return !isPillPath(path) && !isMaterialPath(path);
     }
 
     /**
@@ -246,9 +260,20 @@ public final class Items {
         }
     }
 
-    /** A plain 64-stack alchemy good (pill or oil), realm-stamped rarity (A16). */
+    /** A plain 64-stack pill (blank row kept by canon A24; no realm lines). */
     private static Item stackable() {
         return new StampedItem(new Item.Properties().stacksTo(64));
+    }
+
+    /**
+     * A nourishing oil: 64-stack stamped with its realm for the name,
+     * tooltip and rarity lines (canons A11/A16/A24).
+     *
+     * @param track the ladder its {@code pill_realm} axis reads
+     * @return the oil item
+     */
+    private static Item oil(Track track) {
+        return new StampedItem(new Item.Properties().stacksTo(64), track);
     }
 
     /**
@@ -261,6 +286,16 @@ public final class Items {
     }
 
     /**
+     * @param path the registry path (namespace already filtered)
+     * @return false for the four families that never show an unstamped
+     *     row (canon A24: oils, materials, pouches - pills keep theirs)
+     */
+    private static boolean showsBlankRow(String path) {
+        return !path.startsWith("oil_") && !path.startsWith("pouch_")
+                && !isMaterialPath(path);
+    }
+
+    /**
      * A namespace-scoped tab filtered by registry path, so new items
      * join every matching tab without touching this code. The plain
      * scan comes first, then each shown item's canonical matrix of
@@ -270,26 +305,38 @@ public final class Items {
      * @param icon the tab icon (lazy, after item registration)
      * @param pathFilter which of our items the tab shows
      * @param matrix the stamped variants that item contributes
+     * @param tabBefore chains this tab directly after that key (canon A23
+     *     grouping), null for the chain's first tab
      * @return the built (not yet registered) tab
      */
     private static CreativeModeTab buildTab(String titleKey,
             Supplier<ItemStack> icon, Predicate<String> pathFilter,
-            BiConsumer<Item, CreativeModeTab.Output> matrix) {
-        return CreativeModeTab.builder()
+            BiConsumer<Item, CreativeModeTab.Output> matrix,
+            ResourceKey<CreativeModeTab> tabBefore) {
+        CreativeModeTab.Builder builder = CreativeModeTab.builder()
                 .title(Component.translatable(titleKey))
-                .icon(icon)
-                .displayItems((parameters, output) -> {
-                    List<Item> shown = new ArrayList<>();
-                    ForgeRegistries.ITEMS.getEntries().stream()
-                            .filter(entry -> DragonMineZCultivation.MOD_ID.equals(
-                                    entry.getKey().location().getNamespace()))
-                            .filter(entry -> pathFilter.test(
-                                    entry.getKey().location().getPath()))
-                            .forEach(entry -> shown.add(entry.getValue()));
-                    shown.forEach(output::accept);
-                    shown.forEach(item -> matrix.accept(item, output));
-                })
-                .build();
+                .icon(icon);
+        if (tabBefore != null) {
+            builder.withTabsBefore(tabBefore);
+        }
+        return builder.displayItems((parameters, output) -> ForgeRegistries.ITEMS
+                .getEntries().stream()
+                .filter(entry -> DragonMineZCultivation.MOD_ID.equals(
+                        entry.getKey().location().getNamespace()))
+                .filter(entry -> pathFilter.test(
+                        entry.getKey().location().getPath()))
+                .forEach(entry -> {
+                    // A24: the blank-excluded families show stamped rows only.
+                    if (showsBlankRow(entry.getKey().location().getPath())) {
+                        output.accept(entry.getValue());
+                    }
+                    matrix.accept(entry.getValue(), output);
+                })).build();
+    }
+
+    private static ResourceKey<CreativeModeTab> tabKey(String path) {
+        return ResourceKey.create(Registries.CREATIVE_MODE_TAB,
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, path));
     }
 }
 //?}

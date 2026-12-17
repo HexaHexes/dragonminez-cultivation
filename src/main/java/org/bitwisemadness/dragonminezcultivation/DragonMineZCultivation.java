@@ -19,6 +19,7 @@ import org.bitwisemadness.dragonminezcultivation.datagen.FengShuiProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.ProgressionProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RecipeRemovalProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RealmLadderProvider;
+import org.bitwisemadness.dragonminezcultivation.datagen.SpiritHerbTagProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.TrickleProvider;
 import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiReload;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusReconcile;
@@ -88,6 +89,8 @@ public final class DragonMineZCultivation {
                 .addListener(LeyInterop::onCommonSetup);
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(RealmLadderProvider::onGatherData);
+        FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(SpiritHerbTagProvider::onGatherData);
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(AlchemyProvider::onGatherData);
         FMLJavaModLoadingContext.get().getModEventBus()

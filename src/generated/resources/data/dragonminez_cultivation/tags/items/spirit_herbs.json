@@ -1,0 +1,19 @@
+{
+  "replace": false,
+  "values": [
+    "dragonminez_cultivation:spirit_zenkai_lotus",
+    "dragonminez_cultivation:spirit_aura_lily",
+    "dragonminez_cultivation:spirit_hermit_fern",
+    "dragonminez_cultivation:spirit_kaioshin_fruit",
+    "dragonminez_cultivation:spirit_katchin_sprout",
+    "dragonminez_cultivation:spirit_meteor_flower",
+    "dragonminez_cultivation:spirit_namek_moss",
+    "dragonminez_cultivation:spirit_oozaru_root",
+    "dragonminez_cultivation:spirit_senzu_blue",
+    "dragonminez_cultivation:spirit_senzu_red",
+    "dragonminez_cultivation:spirit_senzu_yellow",
+    "dragonminez_cultivation:spirit_senzu_bean_seeds_blue",
+    "dragonminez_cultivation:spirit_senzu_bean_seeds_red",
+    "dragonminez_cultivation:spirit_senzu_bean_seeds_yellow"
+  ]
+}

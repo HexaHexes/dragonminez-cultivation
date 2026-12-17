@@ -1,6 +1,7 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.item;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -9,7 +10,9 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.SlotAccess;
 import net.minecraft.world.entity.player.Player;
@@ -19,8 +22,11 @@ import net.minecraft.world.item.BundleItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.Level;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
 
 /**
@@ -34,14 +40,25 @@ import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
  * or {@code getRemainingCapacity}): every insert runs the pouch's
  * category filter (A1/A2), the nesting ban (no pouch and no collapsed
  * backpack ever nests inside a pouch) and the per-category stamped
- * {@code current_*_capacity} lock against the config ceiling. Extract,
- * drop-on-use and the tooltip are untouched.</p>
+ * {@code current_*_capacity} bound against the config ceiling. Pouches
+ * carry no slot array - the bound is recomputed from NBT and config on
+ * every insert, so the size resizes dynamically and never shrinks
+ * except when the config ceiling itself is lowered (canon A39).
+ * Extract, drop-on-use and the tooltip are untouched.</p>
  */
 public class PouchItem extends BundleItem {
 
     /** Apotheosis rarity materials; the tag ships with Apotheosis and stays empty without it. */
     private static final TagKey<Item> RARITY_MATERIALS_TAG =
             TagKey.create(Registries.ITEM, new ResourceLocation("apotheosis", "rarity_materials"));
+
+    /**
+     * The Materials pouch's herb filter (canon A20.1): a plain TagKey
+     * construction - no tag registry touch at class-init - so the tag may
+     * be read at insert time, the only moment datapack tags exist.
+     */
+    private static final TagKey<Item> SPIRIT_HERBS_TAG = ItemTags.create(
+            new ResourceLocation(DragonMineZCultivation.MOD_ID, "spirit_herbs"));
 
     /** Pouch ids no {@link PouchKind} claims yet, warned once each (FocusWriters' shape). */
     private static final Set<String> UNKNOWN_KIND_WARNED = ConcurrentHashMap.newKeySet();
@@ -208,9 +225,17 @@ public class PouchItem extends BundleItem {
         if (byId.isPresent()) {
             return byId;
         }
-        return kind == PouchKind.MATERIALS && stack.is(RARITY_MATERIALS_TAG)
-                ? Optional.of(PouchCategory.RARITY_MATERIAL)
-                : Optional.empty();
+        if (kind == PouchKind.MATERIALS) {
+            // Tag reads happen here, inside the insert hook - the only
+            // moment a datapack's tags are loaded (canon A20.1).
+            if (stack.is(SPIRIT_HERBS_TAG)) {
+                return Optional.of(PouchCategory.HERB);
+            }
+            if (stack.is(RARITY_MATERIALS_TAG)) {
+                return Optional.of(PouchCategory.RARITY_MATERIAL);
+            }
+        }
+        return Optional.empty();
     }
 
     private static Optional<PouchKind> knownKind(ItemStack pouch) {
@@ -238,6 +263,23 @@ public class PouchItem extends BundleItem {
     @Override
     public Rarity getRarity(ItemStack stack) {
         return StampedItem.rarityOf(stack);
+    }
+
+    /**
+     * The vanilla fullness line plus the stamped realm and grade lines
+     * (canon A24; the pouches stamp the Spirit ladder); unstamped
+     * pouches keep only the vanilla line.
+     *
+     * @param stack the stack being named
+     * @param level the level
+     * @param tooltip the tooltip being built
+     * @param flag the tooltip flag
+     */
+    @Override
+    public void appendHoverText(ItemStack stack, Level level,
+                                List<Component> tooltip, TooltipFlag flag) {
+        super.appendHoverText(stack, level, tooltip, flag);
+        StampedItem.appendRealmGrade(stack, Track.SPIRITUAL, tooltip);
     }
 
     private static void restoreParked(Slot slot, ItemStack parked) {

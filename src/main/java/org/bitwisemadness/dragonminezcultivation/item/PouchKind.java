@@ -11,10 +11,13 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
  * and key logic - no Minecraft classes, so the unit suite exercises the
  * whole table without a game runtime.
  *
- * <p>Membership is a small code table kept union-merge tolerant: the herb
- * entries match every {@code dragonminez_cultivation:spirit_*} item the
- * spirit-variant slice registers (in flight), so new species join the herb
- * category without an edit here. Senzu-plant herb ids arrive with M3a.</p>
+ * <p>Membership is a small code table kept union-merge tolerant: the
+ * herb category is no longer enumerated here at all - it resolves
+ * through the datapack tag {@code #dragonminez_cultivation:spirit_herbs}
+ * at insert time (canon A20.1, checked on the stack in
+ * {@link PouchItem}), so packs extend the herb set without a code
+ * change. The id tables cover the beans, pills, beast core, rarity
+ * materials and gems. Senzu-plant herb ids arrive with M3a.</p>
  */
 public enum PouchKind {
     /** Pill Bag: graded DMZ senzu beans plus our alchemy pills (canon A1). */
@@ -192,9 +195,8 @@ public enum PouchKind {
         if (BEAST_CORE.equals(itemId)) {
             return Optional.of(PouchCategory.CORE);
         }
-        if (itemId.startsWith(SPIRIT_HERB_PREFIX)) {
-            return Optional.of(PouchCategory.HERB);
-        }
+        // Herbs resolve through #dragonminez_cultivation:spirit_herbs on
+        // the stack (A20.1), not through this id table.
         return RARITY_MATERIALS.contains(itemId) ? Optional.of(PouchCategory.RARITY_MATERIAL)
                 : Optional.empty();
     }

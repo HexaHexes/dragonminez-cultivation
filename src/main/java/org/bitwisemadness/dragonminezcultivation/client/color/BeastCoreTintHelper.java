@@ -4,35 +4,28 @@ package org.bitwisemadness.dragonminezcultivation.client.color;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
 
 /**
- * Tint functions for the beast core (canon A14/A19): layer0 carries
- * the realm color (the ki-path ladder's realm names, six buckets) and
- * layer1 the bloodline hue lerped from a dark base by purity, so one
- * item model serves all five art pairs.
+ * Tint functions for the beast core (canons A14, A34-A37): layer0
+ * carries the KI (energy) path's realm colour at the stamped grade's
+ * intensity from {@link RealmTints} (the confirmed A36 path) and layer1
+ * the bloodline hue lerped from a dark base by purity, so one item
+ * model serves all five art pairs.
  *
- * <p>NBT schema: {@code realm_stage} (int, 1-based, the material
- * realm axis), {@code purity} (float 0-1, default 0.5), and the
- * {@code bloodline_class} stamp read through {@link #bloodlineFromNbt}.
+ * <p>NBT schema: {@code realm_stage} (int realm stage), {@code grade}
+ * (int 1-9 - the intensity input), {@code purity} (float 0-1, default
+ * 0.5), and the {@code bloodline_class} stamp read through
+ * {@link #bloodlineFromNbt}.
  * </p>
  */
 public final class BeastCoreTintHelper {
-    public static final String TAG_PURITY = "purity";
 
     /** The five bloodline classes in canon order (SpiritRoll order). */
     public enum Bloodline {
         MORTAL, SPIRIT, DEMON, HOLY, DIVINE
     }
-
-    private static final int[] REALM_COLORS = {
-        0x9E9E9E, // Realm 0 - Mortal / Crude
-        0x78C257, // Realm 1 - Low Spirit
-        0x4FA3D1, // Realm 2 - Mid Spirit
-        0x9B6BCE, // Realm 3 - High Spirit
-        0xE0A938, // Realm 4 - Earth / Core
-        0xF26D4B  // Realm 5 - Heaven / Immortal
-    };
 
     // Bloodline gleam targets for layer1: the owner's helper values
     // (RGB -> packed), e.g. MORTAL(0xD8,0xCF,0xBE).
@@ -50,17 +43,18 @@ public final class BeastCoreTintHelper {
      * Colors one layer of the two-layer beast core model.
      *
      * @param stack the core stack
-     * @param tintIndex 0 for layer0 (realm), 1 for layer1 (bloodline)
+     * @param tintIndex 0 for layer0 (ki-path realm colour at grade intensity), 1 for layer1 (bloodline)
      * @param bloodline the stack's bloodline class
      * @return the tint color for that layer
      */
     public static int getTint(ItemStack stack, int tintIndex, Bloodline bloodline) {
         CompoundTag tag = stack.getTag();
-        int realm = readRealm(tag);
         float purity = getPurity(tag);
 
         if (tintIndex == 0) {
-            return getRealmColor(realm);
+            int realm = readRealm(tag);
+            int grade = tag != null ? tag.getInt(SpiritStamps.GRADE) : 0;
+            return RealmTints.getRealmColor(Track.ENERGY, realm, grade);
         }
         if (tintIndex == 1) {
             return getBloodlineColor(purity, bloodline);
@@ -97,16 +91,9 @@ public final class BeastCoreTintHelper {
     }
 
     private static float getPurity(CompoundTag tag) {
-        return tag != null && tag.contains(TAG_PURITY)
-            ? Mth.clamp(tag.getFloat(TAG_PURITY), 0.0F, 1.0F)
+        return tag != null && tag.contains("purity")
+            ? Mth.clamp(tag.getFloat("purity"), 0.0F, 1.0F)
             : 0.5F;
-    }
-
-    private static int getRealmColor(int realm) {
-        // The six colors are the ki-path ladder's realm names
-        // (A19): 12 shipped realms bucket two-per-color, 1-based.
-        int index = (Math.max(realm, 1) - 1) * REALM_COLORS.length / 12;
-        return REALM_COLORS[Mth.clamp(index, 0, REALM_COLORS.length - 1)];
     }
 
     private static int getBloodlineColor(float purity, Bloodline bloodline) {

@@ -16,13 +16,16 @@ import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderTables;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
 
 /**
- * The creative-tab variant matrices (canons A11, A12): every mapped item
- * expands into its full realm x grade cells with the stamps the owner
- * ruled - pills and oils at purity 1.0, pouches in both infusion
- * currencies, spirit carriers across their 1-9 grade band.
+ * The creative-tab variant matrices (canons A11, A12, A22, A23): every
+ * mapped item expands across the unified ladder - 12 realms x grades
+ * 1-9, of which the creative tab keeps only each realm's floor and
+ * ceiling grade (A22) - stamped the way the owner ruled: pills and oils
+ * at purity 1.0, pouches in both infusion currencies, spirit carriers
+ * across their grade band at top presentation.
  *
  * <p>The realm axis reads the loaded realm ladder first (server truth)
  * and falls back to the shipped ladder tables - the datagen source of
@@ -32,11 +35,11 @@ import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
  */
 public final class TabMatrix {
 
-    /** The tint ladder's grade band: pills, oils and pouches share it (A7/A11/A12). */
-    public static final int MAX_ALCHEMY_GRADE = 5;
-    /** The spirit carriers' grade band (issue #2's SpiritRoll 1-9). */
-    public static final int MIN_MATERIAL_GRADE = 1;
-    public static final int MAX_MATERIAL_GRADE = 9;
+    /** The unified grade band (canon A23/A23.1): every family stamps 1-9. */
+    public static final int GRADE_MIN = 1;
+    public static final int GRADE_MAX = 9;
+    /** A22: the creative matrices keep only each realm's floor and ceiling grade. */
+    public static final List<Integer> KEPT_GRADES = List.of(GRADE_MIN, GRADE_MAX);
     /** The top bloodline class matrix rows carry (issue #2's class list). */
     public static final String TOP_BLOODLINE_CLASS = "divine";
 
@@ -52,7 +55,8 @@ public final class TabMatrix {
 
     /**
      * Appends one pill's or oil's rows (canon A11): its ladder x the
-     * 0-5 tint grades, each stamped with rank, realm and purity 1.0.
+     * unified band's kept grades, each stamped with rank, realm and
+     * purity 1.0.
      *
      * @param item the pill or oil
      * @param track the ladder its {@code pill_realm} reads; null = unmapped, plain stack only
@@ -79,9 +83,9 @@ public final class TabMatrix {
     }
 
     /**
-     * Appends one pouch's rows (canon A12): the Spirit ladder x the 0-5
-     * tint grades in both infusion currencies; capacity keys stay out
-     * until M6 stamps them.
+     * Appends one pouch's rows (canon A12): the Spirit ladder x the
+     * unified band's kept grades in both infusion currencies; capacity
+     * keys stay out until M6 stamps them.
      *
      * @param item the pouch
      * @param output the tab sink
@@ -91,7 +95,8 @@ public final class TabMatrix {
     }
 
     /**
-     * Every pill's rows, fresh (canon A11).
+     * Every pill's rows, fresh (canon A11): its ladder x the unified
+     * band's kept grades, each stamped with rank, realm and purity 1.0.
      *
      * @return the pill matrix
      */
@@ -123,7 +128,10 @@ public final class TabMatrix {
     }
 
     /**
-     * Every beast core's and spirit herb's rows, fresh (canon A12).
+     * Every beast core's and spirit herb's rows, fresh (canon A12): the
+     * energy ladder x the unified band's kept grades - and the beast
+     * core additionally across every bloodline class, so the creative
+     * tab shows all five art variants through the model predicate.
      *
      * @return the material matrix
      */
@@ -140,7 +148,8 @@ public final class TabMatrix {
     }
 
     /**
-     * Every pouch's rows, fresh (canon A12).
+     * Every pouch's rows, fresh (canon A12): the Spirit ladder x the
+     * unified band's kept grades in both infusion currencies.
      *
      * @return the pouch matrix
      */
@@ -166,6 +175,24 @@ public final class TabMatrix {
                 : RealmLadderTables.ladder(track).tiers().size();
     }
 
+    /**
+     * The realm's display name for the stamped-realm tooltip (canon A24):
+     * the loaded ladder first, the shipped tables as the fallback.
+     *
+     * @param track the realm ladder
+     * @param realm the 1-based realm stage
+     * @return the tier's name, null when the realm is out of range
+     */
+    static String realmName(Track track, int realm) {
+        Optional<RealmLadder> ladder = RealmLadderManager.INSTANCE.ladder(track);
+        RealmLadder resolved = ladder.isPresent() ? ladder.get()
+                : RealmLadderTables.ladder(track);
+        if (realm < 1 || realm > resolved.tiers().size()) {
+            return null;
+        }
+        return resolved.tiers().get(realm - 1).name();
+    }
+
     private static List<ItemStack> alchemyRows(Item item, Track track) {
         List<ItemStack> rows = new ArrayList<>();
         if (track == null) {
@@ -173,7 +200,7 @@ public final class TabMatrix {
         }
         int realms = realmCount(track);
         for (int realm = 1; realm <= realms; realm++) {
-            for (int grade = 0; grade <= MAX_ALCHEMY_GRADE; grade++) {
+            for (int grade : KEPT_GRADES) {
                 ItemStack stack = new ItemStack(item);
                 CompoundTag tag = stack.getOrCreateTag();
                 tag.putInt(PouchTags.SPIRIT_RANK, grade);
@@ -189,28 +216,42 @@ public final class TabMatrix {
         List<ItemStack> rows = new ArrayList<>();
         int realms = realmCount(Track.ENERGY);
         for (int realm = 1; realm <= realms; realm++) {
-            for (int grade = MIN_MATERIAL_GRADE; grade <= MAX_MATERIAL_GRADE; grade++) {
-                ItemStack stack = new ItemStack(item);
-                CompoundTag tag = stack.getOrCreateTag();
-                tag.putInt(PouchTags.SPIRIT_GRADE, grade);
-                tag.putString(PouchTags.BLOODLINE_CLASS, TOP_BLOODLINE_CLASS);
-                tag.putInt(PouchTags.REALM_STAGE, realm);
-                tag.putFloat(PouchTags.ENERGY_DENSITY, TOP_ENERGY_DENSITY);
-                tag.putFloat(PouchTags.ENERGY_AMOUNT, ENERGY_PER_GRADE * grade);
-                if (species != null) {
-                    tag.putString(PouchTags.SOURCE_SPECIES, species);
+            for (int grade : KEPT_GRADES) {
+                if (species == null) {
+                    // The beast core carries the bloodline axis: five class
+                    // variants per realm x grade, for the model predicate.
+                    for (String bloodline : SpiritRoll.BLOODLINE_CLASSES) {
+                        rows.add(materialRow(item, realm, grade, bloodline, null));
+                    }
+                } else {
+                    rows.add(materialRow(item, realm, grade,
+                            TOP_BLOODLINE_CLASS, species));
                 }
-                rows.add(stack);
             }
         }
         return rows;
+    }
+
+    private static ItemStack materialRow(Item item, int realm, int grade,
+                                         String bloodline, String species) {
+        ItemStack stack = new ItemStack(item);
+        CompoundTag tag = stack.getOrCreateTag();
+        tag.putInt(PouchTags.SPIRIT_GRADE, grade);
+        tag.putString(PouchTags.BLOODLINE_CLASS, bloodline);
+        tag.putInt(PouchTags.REALM_STAGE, realm);
+        tag.putFloat(PouchTags.ENERGY_DENSITY, TOP_ENERGY_DENSITY);
+        tag.putFloat(PouchTags.ENERGY_AMOUNT, ENERGY_PER_GRADE * grade);
+        if (species != null) {
+            tag.putString(PouchTags.SOURCE_SPECIES, species);
+        }
+        return stack;
     }
 
     private static List<ItemStack> pouchRows(Item item) {
         List<ItemStack> rows = new ArrayList<>();
         int realms = realmCount(Track.SPIRITUAL);
         for (int realm = 1; realm <= realms; realm++) {
-            for (int grade = 0; grade <= MAX_ALCHEMY_GRADE; grade++) {
+            for (int grade : KEPT_GRADES) {
                 rows.add(pouchRow(item, realm, grade, PouchTags.INFUSION_KI));
                 rows.add(pouchRow(item, realm, grade, PouchTags.INFUSION_DEMONIC));
             }
@@ -227,14 +268,14 @@ public final class TabMatrix {
         return stack;
     }
 
-    /** A11's per-path ladders: body = physical, ki = energy, spirit = spiritual; oils map by name. */
+    /** A11's per-path ladders: body = physical, ki = energy, spirit = spiritual; oils follow their demonic flag (A37.1: demonic = physical). */
     private static Track alchemyTrack(String path) {
         return switch (path) {
             case "pill_body" -> Track.PHYSICAL;
             case "pill_ki" -> Track.ENERGY;
             case "pill_spirit" -> Track.SPIRITUAL;
             case "oil_ki" -> Track.ENERGY;
-            case "oil_demonic" -> Track.SPIRITUAL;
+            case "oil_demonic" -> Track.PHYSICAL;
             // An unmapped pill/oil keeps its plain stack only (M3a maps the rest).
             default -> null;
         };
