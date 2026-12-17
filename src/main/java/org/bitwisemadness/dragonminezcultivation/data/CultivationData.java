@@ -701,13 +701,13 @@ public final class CultivationData {
     /**
      * Keeps cultivation across death and respawn (game bus). The
      * AttributeMap does not travel with the clone (vanilla copies no
-     * attributes, DMZ clones only StatsData), so the ki Purity
-     * divisor is rebuilt from the ledger - remove first, then re-add,
-     * which keeps the rebuild idempotent across death and dimension
-     * changes alike. The pill boost does NOT survive death: vanilla
-     * clears mob effects on respawn (ServerPlayer.copyFrom carries
-     * none), so the internal state dies with the HUD line (canon A30)
-     * instead of paying out invisibly.
+     * attributes, DMZ clones only StatsData), so the purity divisors are
+     * rebuilt from the ledger - remove first, then re-add, which keeps
+     * the rebuild idempotent across death and dimension changes alike.
+     * The pill boost does NOT survive death: vanilla clears mob effects
+     * on respawn (ServerPlayer.copyFrom carries none), so the internal
+     * state dies with the HUD line (canon A30) instead of paying out
+     * invisibly.
      *
      * @param event the clone event
      */
@@ -723,25 +723,28 @@ public final class CultivationData {
             }
         }
         if (revived != null) {
-            restoreKiPurity(event.getEntity(), revived);
+            restorePurity(event.getEntity(), revived, AspectCatalog.KI_PURITY);
+            restorePurity(event.getEntity(), revived,
+                    AspectCatalog.BLOOD_PURITY);
         }
     }
 
     /**
-     * Re-applies one accumulated ki Purity gain as the cultivation
+     * Re-applies one accumulated purity gain as the cultivation
      * modifier on the clone's fresh AttributeMap.
      *
      * @param player the clone receiving the divisor
      * @param data their cultivation state (carries the ledger)
+     * @param aspectId the purity aspect ({@code ki_purity} / {@code blood_purity})
      */
-    private static void restoreKiPurity(Player player, CultivationData data) {
-        double gain = data.focusGain(AspectCatalog.KI_PURITY);
+    private static void restorePurity(Player player, CultivationData data,
+                                      String aspectId) {
+        double gain = data.focusGain(aspectId);
         if (gain <= 0.0D) {
             return;
         }
         Attribute attribute = ForgeRegistries.ATTRIBUTES.getValue(
-                new ResourceLocation(DragonMineZCultivation.MOD_ID,
-                        AspectCatalog.KI_PURITY));
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, aspectId));
         AttributeInstance instance = attribute == null
                 ? null : player.getAttribute(attribute);
         if (instance == null) {

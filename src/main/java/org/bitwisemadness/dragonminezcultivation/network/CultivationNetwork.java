@@ -9,8 +9,9 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 /**
  * This mod's packet channel: the price sync (WP4-D2) - the datapack
  * prices are server-only data the client must know to display and lock
- * truthfully - the cultivation state sync, and the focus pick travelling
- * back from the menu's selector.
+ * truthfully - the cultivation state sync, the focus pick travelling
+ * back from the menu's selector, and the KPR/BPR AP purchase (the
+ * stat screens' {@code +} buttons on rows 6/7).
  */
 public final class CultivationNetwork {
 
@@ -46,6 +47,9 @@ public final class CultivationNetwork {
                 CultivationSyncS2C::handle);
         CHANNEL.registerMessage(packetId++, FocusC2S.class,
                 FocusC2S::encode, FocusC2S::decode, FocusC2S::handle);
+        CHANNEL.registerMessage(packetId++, IncreasePurityC2S.class,
+                IncreasePurityC2S::encode, IncreasePurityC2S::decode,
+                IncreasePurityC2S::handle);
     }
 }
 //?}

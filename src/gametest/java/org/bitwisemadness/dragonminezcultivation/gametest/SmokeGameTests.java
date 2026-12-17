@@ -37,6 +37,8 @@ import com.dragonminez.common.stats.character.BonusStats;
 import com.dragonminez.common.stats.character.BonusStats.StatBonus;
 import com.dragonminez.common.config.ConfigManager;
 import com.dragonminez.common.config.FormConfig;
+import com.dragonminez.common.stats.character.Resources;
+import org.bitwisemadness.dragonminezcultivation.attribute.PurityPurchase;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -72,6 +74,7 @@ import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
 import org.bitwisemadness.dragonminezcultivation.pills.PillBoosts;
+import org.bitwisemadness.dragonminezcultivation.realm.RealmGradeMultiplier;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
@@ -113,6 +116,7 @@ import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusReconcile;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusWriters;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
+import org.bitwisemadness.dragonminezcultivation.trickle.MinigameRow;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleManager;
 import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiCodec;
 import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiElements;
@@ -2111,6 +2115,144 @@ public final class SmokeGameTests {
     }
 
     /**
+     * The 7th/8th-stat scope (rulings 3 and 4 + the flagged track
+     * mapping): both purity attributes register neutral on players,
+     * the PHYSICAL focus gains the blood Purity aspect (which grows
+     * its modifier, never a bonus entry), the purity rows answer
+     * their focus track, and the excluded channel holds - a
+     * training-minigame row naming a purity stat is rejected by
+     * {@link MinigameRow}'s codec, because DMZ's six stats are all
+     * such a row may train.
+     */
+    @GameTest(template = "empty")
+    public static void purity_stats_scope(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+
+        // Ruling 4: both attributes ship under our namespace, neutral
+        // 1.0, range 1.0-10.0, carried by players from day one.
+        Attribute kiPurity = ForgeRegistries.ATTRIBUTES.getValue(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID,
+                        "ki_purity"));
+        Attribute bloodPurity = ForgeRegistries.ATTRIBUTES.getValue(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID,
+                        "blood_purity"));
+        if (kiPurity == null || bloodPurity == null
+                || CultivationAttributes.KI_PURITY.get() != kiPurity
+                || CultivationAttributes.BLOOD_PURITY.get() != bloodPurity) {
+            throw new IllegalStateException(
+                    "both purity attributes must register under our namespace");
+        }
+        if (bloodPurity.getDefaultValue() != 1.0D) {
+            throw new IllegalStateException(
+                    "blood_purity must ship 1.0-neutral, got "
+                            + bloodPurity.getDefaultValue());
+        }
+        // AttributeMap only tracks client-syncable attributes in its
+        // dirty set, so without the flag a purchase never reaches the
+        // client rows (the owner's stats-menu bug), pinned headless.
+        if (!kiPurity.isClientSyncable()
+                || !bloodPurity.isClientSyncable()) {
+            throw new IllegalStateException(
+                    "both purity attributes must be client-syncable"
+                            + " (server writes would never reach the"
+                            + " stat rows)");
+        }
+        AttributeInstance carried = player.getAttribute(bloodPurity);
+        if (carried == null || carried.getValue() != 1.0D) {
+            throw new IllegalStateException(
+                    "players must carry a neutral blood_purity from day one");
+        }
+
+        // Ruling 4: the PHYSICAL focus gains blood Purity, and its
+        // payout grows the attribute through the modifier path (the
+        // ledger records the same amount).
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+        if (!AspectCatalog.aspectIds(Track.PHYSICAL)
+                .contains(AspectCatalog.BLOOD_PURITY)
+                || !AspectCatalog.aspectIds(Track.ENERGY)
+                .contains(AspectCatalog.KI_PURITY)) {
+            throw new IllegalStateException(
+                    "PHYSICAL must offer blood_purity and ENERGY ki_purity");
+        }
+        double before = CultivationAttributes.purityValue(player,
+                AspectCatalog.BLOOD_PURITY);
+        if (!FocusWriters.pay(player, data,
+                MeditationYield.parseFocus("aspect:" + AspectCatalog.BLOOD_PURITY),
+                10.0D)) {
+            throw new IllegalStateException(
+                    "the blood Purity aspect must take the payout");
+        }
+        if (CultivationAttributes.purityValue(player,
+                AspectCatalog.BLOOD_PURITY) <= before
+                || data.focusGain(AspectCatalog.BLOOD_PURITY) <= 0.0D) {
+            throw new IllegalStateException(
+                    "the blood Purity payout must grow the divisor and ledger");
+        }
+
+        // The payout landed as a modifier: the BonusStats buckets
+        // stay empty (a purity aspect is a cost divisor, not feeding).
+        AspectCatalog.payBonus(stats(player).getBonusStats(),
+                AspectCatalog.BLOOD_PURITY, 5.0D);
+        for (String bucket : new String[]{"STR", "SKP", "RES", "VIT", "PWR",
+                "ENE"}) {
+            if (!stats(player).getBonusStats().getBonuses(bucket).isEmpty()) {
+                throw new IllegalStateException(
+                        "a purity aspect must never land as a BonusStats entry"
+                                + " (bucket " + bucket + " is not empty)");
+            }
+        }
+
+        // The rows' cultivation line reads this mapping (flagged
+        // owner default): ki Purity rides ENERGY, blood Purity PHYSICAL.
+        if (RealmGradeMultiplier.trackForAspect(AspectCatalog.KI_PURITY)
+                != Track.ENERGY
+                || RealmGradeMultiplier.trackForAspect(
+                        AspectCatalog.BLOOD_PURITY) != Track.PHYSICAL) {
+            throw new IllegalStateException(
+                    "the purity rows must state their focus track's realm factor");
+        }
+
+        // The cost funnels: the configured factors ship as real
+        // increases (ruling 5) and the BPR divisor reads neutral here.
+        if (CultivationConfig.kiCostMultiplier() <= 1.0D
+                || CultivationConfig.staminaCostMultiplier() <= 1.0D
+                || CultivationConfig.healthCostMultiplier() <= 1.0D) {
+            throw new IllegalStateException(
+                    "every cost multiplier must default above 1.0, got "
+                            + CultivationConfig.kiCostMultiplier() + "/"
+                            + CultivationConfig.staminaCostMultiplier() + "/"
+                            + CultivationConfig.healthCostMultiplier());
+        }
+
+        // Ruling 3: the excluded channel holds - a minigame row may
+        // train DMZ's six stats only, so every purity key fails the
+        // codec and a stock key still parses.
+        JsonObject row = new JsonObject();
+        row.addProperty("id", "minigame_control");
+        row.addProperty("stat", "kip");
+        row.addProperty("rate", 1.0D);
+        for (String rejected : new String[]{"kip", "ki_purity",
+                "blood_purity"}) {
+            row.addProperty("stat", rejected);
+            if (MinigameRow.CODEC.parse(JsonOps.INSTANCE, row)
+                    .result().isPresent()) {
+                throw new IllegalStateException(
+                        "a minigame row must reject the purity stat '" + rejected
+                                + "' (ruling 3)");
+            }
+        }
+        row.addProperty("stat", "ene");
+        if (MinigameRow.CODEC.parse(JsonOps.INSTANCE, row)
+                .result().isEmpty()) {
+            throw new IllegalStateException(
+                    "a stock six-stat minigame row must still parse");
+        }
+        helper.succeed();
+    }
+
+    /**
      * The spirit-variant command slice (issue #2): the tree registers, beast
      * convert tags and stamps a spawned mob, herb convert swaps a planted DMZ
      * crop for its spirit counterpart by position and by the look raycast,
@@ -2390,6 +2532,100 @@ public final class SmokeGameTests {
         if (switched == null || switched.path() != Track.ENERGY) {
             throw new IllegalStateException("the ki pill must replace the boost,"
                     + " got " + switched);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The AP purchase channel (owner ruling 3 + ruling 4's scale):
+     * pending attribute points spend onto the purity attributes
+     * through their ONE composition point - the gain is the points'
+     * span in divisor units (0 points = neutral 1.0, the anchor's
+     * points = the full 10.0 ceiling), the anchor caps the stat, the
+     * ledger records the write so the death rebuild reproduces it,
+     * and a non-purity key or a dead click spends nothing.
+     */
+    @GameTest(template = "empty")
+    public static void purity_ap_purchase(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        Resources resources = stats(player).getResources();
+        int anchor = CultivationConfig.purityStatAnchor();
+        if (anchor != 10000) {
+            throw new IllegalStateException(
+                    "the anchor ships at the ruled 10000, got " + anchor);
+        }
+        if (CultivationAttributes.statValue(player, "ki_purity") != 0
+                || CultivationAttributes.purityValue(player,
+                        "ki_purity") != 1.0D) {
+            throw new IllegalStateException(
+                    "the stat must start neutral at 0 points");
+        }
+
+        // A normal click: 10 AP in, 10 points (and the matching
+        // divisor gain) out, the pool down by the same amount.
+        resources.addPendingAttributePoints(10);
+        int before = resources.getPendingAttributePoints();
+        int spent = PurityPurchase.buy(player, "ki_purity", 10);
+        double expected = 1.0D + 10.0D
+                * CultivationAttributes.DIVISOR_SPAN / anchor;
+        if (spent != 10 || resources.getPendingAttributePoints()
+                != before - 10) {
+            throw new IllegalStateException(
+                    "a click must spend its AP exactly once");
+        }
+        if (CultivationAttributes.statValue(player, "ki_purity") != 10
+                || Math.abs(CultivationAttributes.purityValue(player,
+                        "ki_purity") - expected) > 1.0E-9D) {
+            throw new IllegalStateException(
+                    "10 AP must buy exactly 10 points of divisor");
+        }
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "CultivationData missing"));
+        if (Math.abs(data.focusGain("ki_purity")
+                - (expected - 1.0D)) > 1.0E-9D) {
+            throw new IllegalStateException(
+                    "the purchase must ledger like a focus payout"
+                            + " (death rebuild reads the ledger)");
+        }
+
+        // The anchor is the cap (ruling 4: anchor points = full
+        // 10.0): the rest of the pool buys up to it, then stops.
+        resources.addPendingAttributePoints(anchor);
+        int rest = PurityPurchase.buy(player, "ki_purity",
+                Integer.MAX_VALUE);
+        if (rest != anchor - 10 || CultivationAttributes.statValue(
+                player, "ki_purity") != anchor) {
+            throw new IllegalStateException(
+                    "the pool must cap at the anchor, spent " + rest);
+        }
+        if (Math.abs(CultivationAttributes.purityValue(player,
+                "ki_purity") - 10.0D) > 1.0E-9D) {
+            throw new IllegalStateException(
+                    "the anchor's points must be the full 10.0 benefit");
+        }
+        if (PurityPurchase.buy(player, "ki_purity", 10) != 0) {
+            throw new IllegalStateException(
+                    "a capped stat must refuse further purchases");
+        }
+
+        // The whitelist (ruling 3): only the two purity stats, only
+        // positive clicks - a DMZ main stat never moves here.
+        if (PurityPurchase.buy(player, "str", 10) != 0
+                || PurityPurchase.buy(player, "ki_purity", 0) != 0
+                || PurityPurchase.buy(player, "ki_purity", -5) != 0) {
+            throw new IllegalStateException(
+                    "only positive clicks on purity stats may spend AP");
+        }
+
+        // BPR rides the same channel.
+        resources.addPendingAttributePoints(7);
+        if (PurityPurchase.buy(player, "blood_purity", 7) != 7
+                || CultivationAttributes.statValue(player,
+                        "blood_purity") != 7) {
+            throw new IllegalStateException(
+                    "blood Purity must be purchasable like ki Purity");
         }
         helper.succeed();
     }
@@ -2717,6 +2953,18 @@ public final class SmokeGameTests {
             throw new IllegalStateException("handed-out stacks must carry stamps");
         }
         return stamp;
+    }
+
+    /**
+     * The mock player's DMZ stats (the bonus-bucket lookup's owner).
+     *
+     * @param player the test player
+     * @return their stats
+     */
+    private static StatsData stats(Player player) {
+        return player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("StatsData missing"));
     }
 }
 //?}
