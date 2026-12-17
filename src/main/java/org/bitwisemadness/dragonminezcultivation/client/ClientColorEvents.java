@@ -44,9 +44,8 @@ public final class ClientColorEvents {
     @SubscribeEvent
     public static void onRegisterItemColors(RegisterColorHandlersEvent.Item event) {
         // Pills (A36/A41): ONE registration per family - layer0 = the
-        // stamped path's palette (body = physical, ki = energy, spirit
-        // = spiritual) at grade intensity, the path read off pill_path
-        // NBT (unstamped defaults to physical, the body-art default).
+        // stamped path's palette at grade intensity, the path read off
+        // pill_path NBT (unstamped defaults to physical/body art).
         event.register(
             (stack, tintIndex) -> AlchemyTintHelper.getPillTint(
                 stack, tintIndex, pillPath(stack)),

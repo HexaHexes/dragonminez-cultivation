@@ -187,7 +187,11 @@ public enum PouchKind {
         if (SENZU_BEANS.contains(itemId)) {
             return Optional.of(PouchCategory.BEAN);
         }
-        return itemId.startsWith(PILL_PREFIX) ? Optional.of(PouchCategory.PILL)
+        // A41: the ONE pill item is the bare id; the senzu pill and
+        // any future pill_* family join by prefix.
+        return itemId.equals(OUR_PREFIX + "pill")
+                || itemId.startsWith(PILL_PREFIX)
+                ? Optional.of(PouchCategory.PILL)
                 : Optional.empty();
     }
 

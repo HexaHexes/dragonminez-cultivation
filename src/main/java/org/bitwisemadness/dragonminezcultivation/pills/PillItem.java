@@ -1,6 +1,7 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.pills;
 
+import java.util.List;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -13,6 +14,8 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.level.Level;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
@@ -127,6 +130,48 @@ public final class PillItem extends Item {
         return super.getName(stack);
     }
 
+    /**
+     * The one effect instance a dose of this pill applies and its
+     * tooltip lists (canon A49): the consume and the hover text both
+     * build it from the same stamped path + {@link PillBoosts#dose},
+     * so tooltip and applied effect can never disagree.
+     *
+     * @param path the stamped path the pill quickens
+     * @param dose the dose the stack carries
+     * @return the effect instance for the dose's duration
+     */
+    private static MobEffectInstance hudEffect(Track path, PillBoosts.Dose dose) {
+        return new MobEffectInstance(Effects.pillFor(path).get(),
+                (int) Math.min(dose.durationTicks(), Integer.MAX_VALUE));
+    }
+
+    /**
+     * The pill lists its effect the way a vanilla potion does (canon
+     * A49): effect name (+ amplifier if any) + duration, rendered by
+     * the vanilla {@code PotionUtils.addPotionTooltip(List, List,
+     * float)} list overload for identical styling - chosen over the
+     * ItemStack overload because that one reads potion NBT ({@code
+     * Potion}/{@code CustomPotionEffects}) our pill never carries.
+     * An unstamped stack lists nothing (A24's silent-unstamped rule);
+     * the senzu pill lists nothing until its restore effect lands (M6).
+     *
+     * @param stack the stack being hovered
+     * @param level the level (may be null)
+     * @param tooltip the tooltip lines
+     * @param flag the tooltip flag
+     */
+    @Override
+    public void appendHoverText(ItemStack stack, Level level,
+                                List<Component> tooltip, TooltipFlag flag) {
+        super.appendHoverText(stack, level, tooltip, flag);
+        Track path = pathOf(stack);
+        if (path == null) {
+            return;
+        }
+        PotionUtils.addPotionTooltip(
+                List.of(hudEffect(path, PillBoosts.dose(stack))), tooltip, 1.0F);
+    }
+
     /** One swallow: apply the dose and the HUD effect, then eat. */
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player,
@@ -162,8 +207,7 @@ public final class PillItem extends Item {
         // Same tick value as the boost's expiry: the HUD timer and the
         // paid duration run down together (A30's display rule). The
         // config-bounded dose always fits an int effect duration.
-        player.addEffect(new MobEffectInstance(Effects.pillFor(path).get(),
-                (int) Math.min(dose.durationTicks(), Integer.MAX_VALUE)));
+        player.addEffect(hudEffect(path, dose));
         if (!player.getAbilities().instabuild) {
             stack.shrink(1);
         }

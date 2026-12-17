@@ -2156,6 +2156,15 @@ public final class SmokeGameTests {
             throw new IllegalStateException("an unstamped senzu pill must keep"
                     + " the plain name");
         }
+        // A49: the senzu pill lists no effect yet - its restore lands
+        // with the pill branch (M6).
+        List<Component> senzuLines = new ArrayList<>();
+        stampedSenzu.getItem().appendHoverText(stampedSenzu,
+                helper.getLevel(), senzuLines, TooltipFlag.NORMAL);
+        if (!senzuLines.isEmpty()) {
+            throw new IllegalStateException("the senzu pill lists no effect"
+                    + " until M6, got " + senzuLines);
+        }
         for (String id : new String[] {
                 "pouch_pill", "pouch_materials", "pouch_gem"}) {
             ResourceLocation key = new ResourceLocation(
@@ -2579,7 +2588,8 @@ public final class SmokeGameTests {
         boolean pouchShown = false;
         for (ItemStack shown : cultivation.getDisplayItems()) {
             String path = BuiltInRegistries.ITEM.getKey(shown.getItem()).getPath();
-            if (path.startsWith("pill_") || path.startsWith("oil_")
+            if ("pill".equals(path) || path.startsWith("pill_")
+                    || path.startsWith("oil_")
                     || path.startsWith("spirit_") || path.equals("beast_core")) {
                 throw new IllegalStateException("the Cultivation tab must not repeat"
                         + " another tab's items, found " + path);
@@ -2619,7 +2629,8 @@ public final class SmokeGameTests {
                 throw new IllegalStateException("oil rows must all be stamped (A24),"
                         + " found a blank " + shown);
             }
-            blankPill |= path.startsWith("pill_") && !shown.hasTag();
+            blankPill |= ("pill".equals(path) || path.startsWith("pill_"))
+                    && !shown.hasTag();
         }
         if (!blankPill) {
             throw new IllegalStateException("pills keep their blank rows (A24 asymmetry)");
@@ -2672,6 +2683,34 @@ public final class SmokeGameTests {
         for (Component line : lines) {
             if (line.getContents() instanceof TranslatableContents contents
                     && key.equals(contents.getKey())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Deep variant for composed lines (canon A49): the vanilla potion
+     * tooltip wraps the effect key inside {@code potion.withDuration},
+     * so the search walks siblings and translatable args too.
+     *
+     * @param component the component tree being searched
+     * @param key the translation key to look for
+     * @return whether the tree carries the key anywhere
+     */
+    private static boolean treeHasKey(Component component, String key) {
+        if (component.getContents() instanceof TranslatableContents contents) {
+            if (key.equals(contents.getKey())) {
+                return true;
+            }
+            for (Object arg : contents.getArgs()) {
+                if (arg instanceof Component child && treeHasKey(child, key)) {
+                    return true;
+                }
+            }
+        }
+        for (Component sibling : component.getSiblings()) {
+            if (treeHasKey(sibling, key)) {
                 return true;
             }
         }
@@ -3007,6 +3046,30 @@ public final class SmokeGameTests {
                 new ItemStack(Items.PILL.get()).getHoverName().getString())) {
             throw new IllegalStateException("pill names must compose from"
                     + " pill_path");
+        }
+        // A49: a stamped pill lists its effect the way a vanilla potion
+        // does - the same effect identity the consume applies, built
+        // from the same dose - and an unstamped pill lists nothing (A24).
+        List<Component> effectLines = new ArrayList<>();
+        ItemStack stampedKi = pathPill(Track.ENERGY);
+        stampedKi.getItem().appendHoverText(stampedKi, helper.getLevel(),
+                effectLines, TooltipFlag.NORMAL);
+        boolean effectListed = false;
+        for (Component line : effectLines) {
+            effectListed |= treeHasKey(line,
+                    Effects.PILL_KI.get().getDescriptionId());
+        }
+        if (!effectListed) {
+            throw new IllegalStateException("a stamped pill must list its"
+                    + " effect like a vanilla potion, got " + effectLines);
+        }
+        effectLines.clear();
+        ItemStack unstampedPill = new ItemStack(Items.PILL.get());
+        unstampedPill.getItem().appendHoverText(unstampedPill,
+                helper.getLevel(), effectLines, TooltipFlag.NORMAL);
+        if (!effectLines.isEmpty()) {
+            throw new IllegalStateException("an unstamped pill must list"
+                    + " nothing (A24), got " + effectLines);
         }
         assertConsume(helper, Track.PHYSICAL);
         assertConsume(helper, Track.ENERGY);
