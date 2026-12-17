@@ -17,10 +17,11 @@ import org.bitwisemadness.dragonminezcultivation.pills.PillItem;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
- * The mod's mob-effect registry (canons A30 + A56 + A57): one
- * beneficial pill effect per (path, pill_type) PAIR - the meditation
- * row keeps the shipped ids ({@code pill_body}/{@code pill_ki}/
- * {@code pill_spirit}), nourishment and temporary_buff rows are
+ * The mod's mob-effect registry (canons A30 + A56 + A57 + A58): one
+ * beneficial pill effect per (path, pill_type) PAIR, all nine under
+ * ONE uniform id pattern {@code pill_<type>_<path>} (A58 - A30's
+ * {@code pill_body}/{@code pill_ki}/{@code pill_spirit} were renamed
+ * away, replaced never aliased), nourishment and temporary_buff rows
  * placeholders until their pill families land (flagged), and the
  * senzu family stays out of the table until M6's restore. The single
  * resolver {@link #pillEffect(Track, String)} feeds every reader:
@@ -59,17 +60,20 @@ public final class Effects {
     private static final int EFFECT_REALM_ANCHOR = 1;
     private static final int EFFECT_GRADE_ANCHOR = RealmTints.GRADE_MAX;
 
-    /** Meditation x physical - Body Tempering (pill_body, shipped id). */
-    public static final RegistryObject<MobEffect> PILL_BODY =
-            EFFECTS.register("pill_body", pill(effectColor(Track.PHYSICAL)));
+    /** Meditation x physical - pill_meditation_body (A58 uniform id). */
+    public static final RegistryObject<MobEffect> PILL_MEDITATION_BODY =
+            EFFECTS.register("pill_meditation_body",
+                    pill(effectColor(Track.PHYSICAL)));
 
-    /** Meditation x energy - Ki Condensing (pill_ki, shipped id). */
-    public static final RegistryObject<MobEffect> PILL_KI =
-            EFFECTS.register("pill_ki", pill(effectColor(Track.ENERGY)));
+    /** Meditation x energy - pill_meditation_ki (A58 uniform id). */
+    public static final RegistryObject<MobEffect> PILL_MEDITATION_KI =
+            EFFECTS.register("pill_meditation_ki",
+                    pill(effectColor(Track.ENERGY)));
 
-    /** Meditation x spiritual - Spirit Attunement (pill_spirit, shipped id). */
-    public static final RegistryObject<MobEffect> PILL_SPIRIT =
-            EFFECTS.register("pill_spirit", pill(effectColor(Track.SPIRITUAL)));
+    /** Meditation x spiritual - pill_meditation_spirit (A58 uniform id). */
+    public static final RegistryObject<MobEffect> PILL_MEDITATION_SPIRIT =
+            EFFECTS.register("pill_meditation_spirit",
+                    pill(effectColor(Track.SPIRITUAL)));
 
     /** Nourishment x physical (A56 placeholder - family lands later). */
     public static final RegistryObject<MobEffect> PILL_NOURISHMENT_BODY =
@@ -103,10 +107,11 @@ public final class Effects {
 
     /** Every registered pill pair (A56): the one-HUD-line sweep. */
     private static final List<RegistryObject<MobEffect>> ALL_PILL_EFFECTS =
-            List.of(PILL_BODY, PILL_KI, PILL_SPIRIT,
-                    PILL_NOURISHMENT_BODY, PILL_NOURISHMENT_KI,
-                    PILL_NOURISHMENT_SPIRIT, PILL_TEMPORARY_BUFF_BODY,
-                    PILL_TEMPORARY_BUFF_KI, PILL_TEMPORARY_BUFF_SPIRIT);
+            List.of(PILL_MEDITATION_BODY, PILL_MEDITATION_KI,
+                    PILL_MEDITATION_SPIRIT, PILL_NOURISHMENT_BODY,
+                    PILL_NOURISHMENT_KI, PILL_NOURISHMENT_SPIRIT,
+                    PILL_TEMPORARY_BUFF_BODY, PILL_TEMPORARY_BUFF_KI,
+                    PILL_TEMPORARY_BUFF_SPIRIT);
 
     /** Herb Surge (issue #2): the low-grade spirit herb's temporary bite. */
     public static final RegistryObject<MobEffect> HERB_SURGE =
@@ -163,8 +168,8 @@ public final class Effects {
     }
 
     /**
-     * The meditation pair for one path (canons A30 + A56's default
-     * row): the shipped effect ids the meditation family keeps.
+     * The meditation pair for one path (canon A56's default row,
+     * A58 uniform ids): the effect the meditation family resolves.
      *
      * @param path the boosted cultivation path
      * @return that path's registered effect, or null for an unknown path
@@ -174,9 +179,9 @@ public final class Effects {
             return null;
         }
         return switch (path) {
-            case PHYSICAL -> PILL_BODY;
-            case ENERGY -> PILL_KI;
-            case SPIRITUAL -> PILL_SPIRIT;
+            case PHYSICAL -> PILL_MEDITATION_BODY;
+            case ENERGY -> PILL_MEDITATION_KI;
+            case SPIRITUAL -> PILL_MEDITATION_SPIRIT;
         };
     }
 

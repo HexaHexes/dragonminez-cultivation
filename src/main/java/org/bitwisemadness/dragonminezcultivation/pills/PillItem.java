@@ -28,9 +28,9 @@ import org.bitwisemadness.dragonminezcultivation.registry.Effects;
 /**
  * The meditation pill (canon A11, A30, A41): ONE registry item whose
  * {@code pill_path} stamp ({@code body}/{@code ki}/{@code spirit} -
- * the vocabulary of the three effect ids {@code pill_body}/{@code
- * pill_ki}/{@code pill_spirit} the path still encodes) picks the
- * cultivation path. Right-click use swallows exactly one pill - stack
+ * the path SEGMENT of the uniform effect ids {@code
+ * pill_<type>_body}/{@code pill_<type>_ki}/{@code pill_<type>_spirit}
+ * under canon A58) picks the cultivation path. Right-click use swallows exactly one pill - stack
  * size respected, creative exempt - stamps a temporary boost of the
  * stamped path on the taker's {@link CultivationData}, and applies that
  * path's mob effect for the same tick duration: the vanilla effect HUD
@@ -56,11 +56,11 @@ public final class PillItem extends Item {
 
     /** The path stamp: {@code body}, {@code ki} or {@code spirit}. */
     public static final String TAG_PILL_PATH = "pill_path";
-    /** Body path stamp value (effect id {@code pill_body}). */
+    /** Body path stamp value - the path segment of {@code pill_*_body}. */
     public static final String PATH_BODY = "body";
-    /** Ki path stamp value (effect id {@code pill_ki}). */
+    /** Ki path stamp value - the path segment of {@code pill_*_ki}. */
     public static final String PATH_KI = "ki";
-    /** Spirit path stamp value (effect id {@code pill_spirit}). */
+    /** Spirit path stamp value - the path segment of {@code pill_*_spirit}. */
     public static final String PATH_SPIRIT = "spirit";
 
     /**
