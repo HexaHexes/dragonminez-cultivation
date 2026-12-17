@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -66,6 +67,13 @@ public final class CultivationScreen extends MenuFrame {
     private static final int DIVIDER_COLOUR = -12168592;
     private static final int BAND_INFO = -277220;
     private static final int BAND_STATISTICS = -450972;
+
+    /**
+     * The stats-tooltip colour every stock character-screen tooltip
+     * carries (canon A45: our hovers match that visual style) - the
+     * band colours above are for the band headers, not tooltips.
+     */
+    private static final int TIP_COLOUR = 14095410;
     private static final int LABEL_COLOUR = -3287836;
     private static final int VALUE_COLOUR = -1;
     private static final int ROW_COLOUR = -1250068;
@@ -299,20 +307,30 @@ public final class CultivationScreen extends MenuFrame {
                     x1 - gradeWidth, y + 9, SMALL_COLOUR, false, 0.7F);
             Component realmTitle = MenuPaint.tr(
                     "gui.dragonminez_cultivation.menu.realm_line",
-                    MenuPaint.tr(track.labelKey()), view.tier().name());
+                    MenuPaint.tr(track.labelKey()), view.tier().name())
+                    .withStyle(ChatFormatting.BOLD);
             if (over(mouseX, mouseY, x0, y - 1, x1 - x0, 9)) {
                 tooltip(graphics, tipX, tipY, realmTitle,
-                        view.realmLines(), List.of(),
-                        BAND_INFO);
+                        view.realmLines(),
+                        List.of(view.realmProgressLine()),
+                        TIP_COLOUR);
             } else if (over(mouseX, mouseY, x0, y + 8, x1 - x0, 8)) {
-                tooltip(graphics, tipX, tipY, grade,
-                        view.gradeLines(), List.of(), BAND_INFO);
+                tooltip(graphics, tipX, tipY,
+                        MenuPaint.tr(
+                                "gui.dragonminez_cultivation.menu.grade_line",
+                                String.valueOf(view.grade()),
+                                String.valueOf(view.tier().layers()))
+                                .withStyle(ChatFormatting.BOLD),
+                        view.gradeLines(),
+                        List.of(view.gradeProgressLine()),
+                        TIP_COLOUR);
             } else if (over(mouseX, mouseY, x0, y + 17, x1 - x0, 5)) {
                 // The contribution line is gone (owner ruling); its
                 // hover stays, now carrying the track's own tooltip.
                 tooltip(graphics, tipX, tipY, realmTitle,
-                        view.realmLines(), List.of(),
-                        BAND_INFO);
+                        view.realmLines(),
+                        List.of(view.realmProgressLine()),
+                        TIP_COLOUR);
             }
             y += pitch;
         }
@@ -374,9 +392,13 @@ public final class CultivationScreen extends MenuFrame {
             MenuPaint.text(graphics, minecraft.font, state, x0, y + 9,
                     SMALL_COLOUR, false, 0.7F);
             if (over(mouseX, mouseY, x0, y - 1, x1 - x0, 18)) {
-                tooltip(graphics, tipX, tipY, label,
-                        familyLines(family, unlocked, minecraft),
-                        List.of(), BAND_STATISTICS);
+                tooltip(graphics, tipX, tipY,
+                        MenuPaint.tr("gui.dragonminez_cultivation.alchemy."
+                                + family.id())
+                                .withStyle(ChatFormatting.BOLD),
+                        familyLines(family, unlocked),
+                        familyValueLines(family, unlocked, minecraft),
+                        TIP_COLOUR);
             }
             y += pitch;
         }
@@ -427,16 +449,14 @@ public final class CultivationScreen extends MenuFrame {
         }
 
         /**
-         * @return the hover's realm lines: the realm's progress with
-         *     two decimals, the breakthrough state, and what the path
-         *     improves
+         * @return the hover's narrative lines: the breakthrough
+         *     state, what lies beyond and what the path improves
+         *     (plain, the stock desc style - the number lives in
+         *     {@link #realmProgressLine()}, the stock AQUA value
+         *     convention)
          */
         List<Component> realmLines() {
             List<Component> lines = new ArrayList<>();
-            lines.add(MenuPaint.tr(
-                    "gui.dragonminez_cultivation.tooltip.realmProgress",
-                    String.valueOf(grade()),
-                    String.valueOf(tier().layers())));
             if (progress >= tier().layers()) {
                 lines.add(MenuPaint.tr(
                         "gui.dragonminez_cultivation.tooltip.ready"));
@@ -455,15 +475,24 @@ public final class CultivationScreen extends MenuFrame {
         }
 
         /**
-         * @return the hover's grade lines: how far the grade has
-         *     opened (two decimals of its hundred), the ladder's
-         *     shape, and the full-grade note when it brims
+         * @return the hover's value line (the grade's place in the
+         *     tier), AQUA like the stock stats tooltips' value lines
+         */
+        Component realmProgressLine() {
+            return MenuPaint.tr(
+                    "gui.dragonminez_cultivation.tooltip.realmProgress",
+                    String.valueOf(grade()),
+                    String.valueOf(tier().layers()))
+                    .withStyle(ChatFormatting.AQUA);
+        }
+
+        /**
+         * @return the hover's narrative lines: the ladder's shape
+         *     and the full-grade note (plain, the stock desc style -
+         *     the number lives in {@link #gradeProgressLine()})
          */
         List<Component> gradeLines() {
             List<Component> lines = new ArrayList<>();
-            lines.add(MenuPaint.tr(
-                    "gui.dragonminez_cultivation.tooltip.gradeProgress",
-                    String.format(Locale.ROOT, "%.2f", gradeProgress())));
             lines.add(MenuPaint.tr(
                     "gui.dragonminez_cultivation.tooltip.gradeLadder",
                     String.valueOf(tier().layers())));
@@ -474,28 +503,60 @@ public final class CultivationScreen extends MenuFrame {
             }
             return lines;
         }
+
+        /**
+         * @return the hover's value line (the meridians opened),
+         *     AQUA like the stock stats tooltips' value lines
+         */
+        Component gradeProgressLine() {
+            return MenuPaint.tr(
+                    "gui.dragonminez_cultivation.tooltip.gradeProgress",
+                    String.format(Locale.ROOT, "%.2f", gradeProgress()))
+                    .withStyle(ChatFormatting.AQUA);
+        }
     }
 
     /**
-     * The alchemy hover's lines: research state, the spirit-realm
-     * ceiling (gated families only) and the family's flavour.
+     * The alchemy hover's narrative lines: research state and the
+     * family's flavour (plain, the stock desc style - the numbers
+     * live in {@link #familyValueLines}, the stock AQUA value
+     * convention).
      *
      * @param family the alchemy family
      * @param unlocked the unlocked tier count
-     * @param minecraft the client
      * @return the hover's description lines
      */
     private static List<Component> familyLines(AlchemyFamily family,
-                                               int unlocked,
-                                               Minecraft minecraft) {
+                                               int unlocked) {
         List<Component> lines = new ArrayList<>();
         if (unlocked <= 0) {
             lines.add(MenuPaint.tr(
                     "gui.dragonminez_cultivation.tooltip.alchemy.none"));
-        } else {
+        }
+        lines.add(MenuPaint.tr("gui.dragonminez_cultivation.tooltip.alchemy."
+                + family.id()));
+        return lines;
+    }
+
+    /**
+     * The alchemy hover's value lines: tiers unlocked and the
+     * spirit-realm ceiling when the family is gated (AQUA, the
+     * stock stats tooltips' value-line style).
+     *
+     * @param family the alchemy family
+     * @param unlocked the unlocked tier count
+     * @param minecraft the client
+     * @return the hover's extras entries
+     */
+    private static List<Component> familyValueLines(AlchemyFamily family,
+                                                    int unlocked,
+                                                    Minecraft minecraft) {
+        List<Component> lines = new ArrayList<>();
+        if (unlocked > 0) {
             lines.add(MenuPaint.tr(
                     "gui.dragonminez_cultivation.tooltip.alchemy.progress",
-                    unlocked, family.tiers().size()));
+                    unlocked, family.tiers().size())
+                    .withStyle(ChatFormatting.AQUA));
         }
         // The ruling's de-gated families never report a spirit ceiling.
         String ceiling = DeGatedFamilies.contains(family.id())
@@ -503,10 +564,9 @@ public final class CultivationScreen extends MenuFrame {
         if (ceiling != null) {
             lines.add(MenuPaint.tr(
                     "gui.dragonminez_cultivation.tooltip.alchemy.ceiling",
-                    ceiling));
+                    ceiling)
+                    .withStyle(ChatFormatting.AQUA));
         }
-        lines.add(MenuPaint.tr("gui.dragonminez_cultivation.tooltip.alchemy."
-                + family.id()));
         return lines;
     }
 

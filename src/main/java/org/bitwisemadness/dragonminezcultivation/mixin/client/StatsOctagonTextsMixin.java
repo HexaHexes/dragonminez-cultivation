@@ -144,7 +144,7 @@ public final class StatsOctagonTextsMixin {
         if (stat != PurityRows.KPR && stat != PurityRows.BPR) {
             return extras;
         }
-        return PurityRows.extras(stat);
+        return PurityRows.cornerExtras(stat);
     }
 }
 //?}
