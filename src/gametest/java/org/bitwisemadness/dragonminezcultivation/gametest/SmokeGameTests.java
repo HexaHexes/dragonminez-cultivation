@@ -53,6 +53,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -2928,6 +2930,51 @@ public final class SmokeGameTests {
                     + " stored entry, slot=" + empty.getItem()
                     + " stored=" + storedCount(plain));
         }
+
+        // A60.3: the tooltip reports the pouch's own capacity - the
+        // stamped realm/grade floor (A46.2), the config ceiling when
+        // unstamped (A39) - never the vanilla hardcoded 64 line.
+        int realms = RealmLadderManager.INSTANCE
+                .requireLadder(Track.SPIRITUAL).tiers().size();
+        ItemStack tabLow = null;
+        for (ItemStack row : TabMatrix.pouches()) {
+            if (row.getItem() == Items.POUCH_PILL.get()) {
+                tabLow = row;
+                break;
+            }
+        }
+        if (tabLow == null) {
+            throw new IllegalStateException("the matrix must carry a pill pouch row");
+        }
+        int floorCap = PouchKind.derivedCapacity(
+                CultivationConfig.maxCapacity(PouchCategory.BEAN), 1, 1, realms)
+                + PouchKind.derivedCapacity(
+                CultivationConfig.maxCapacity(PouchCategory.PILL), 1, 1, realms);
+        List<Component> display = new ArrayList<>();
+        tabLow.getItem().appendHoverText(tabLow, helper.getLevel(), display,
+                TooltipFlag.NORMAL);
+        if (hasTranslatable(display, "item.minecraft.bundle.fullness")
+                || !hasTranslatableArg(display,
+                        "gui.dragonminez_cultivation.tooltip.pouchCapacity", "0")
+                || !hasTranslatableArg(display,
+                        "gui.dragonminez_cultivation.tooltip.pouchCapacity",
+                        String.valueOf(floorCap))) {
+            throw new IllegalStateException("a stamped pouch must report its derived"
+                    + " floor " + floorCap + " without the vanilla 64 line, got "
+                    + display);
+        }
+        display.clear();
+        plain.getItem().appendHoverText(plain, helper.getLevel(), display,
+                TooltipFlag.NORMAL);
+        int configCap = CultivationConfig.maxCapacity(PouchCategory.BEAN)
+                + CultivationConfig.maxCapacity(PouchCategory.PILL);
+        if (hasTranslatable(display, "item.minecraft.bundle.fullness")
+                || !hasTranslatableArg(display,
+                        "gui.dragonminez_cultivation.tooltip.pouchCapacity",
+                        String.valueOf(configCap))) {
+            throw new IllegalStateException("an unstamped pouch must report the config"
+                    + " ceiling " + configCap + ", got " + display);
+        }
         helper.succeed();
     }
 
@@ -3247,7 +3294,7 @@ public final class SmokeGameTests {
         CreativeModeTab pouchesTab = Items.POUCHES_TAB.get();
         pouchesTab.buildContents(params);
         boolean pouchShown = false;
-        boolean backpackShown = false;
+        int backpackRows = 0;
         for (ItemStack shown : pouchesTab.getDisplayItems()) {
             String path = BuiltInRegistries.ITEM.getKey(shown.getItem()).getPath();
             boolean backpack = "spatial_backpack".equals(path);
@@ -3257,11 +3304,16 @@ public final class SmokeGameTests {
             }
             pouchShown |= path.startsWith("pouch_");
             if (backpack) {
-                backpackShown = true;
-                // The backpack's stamped caps are M4b's work - plain here.
-                if (shown.hasTag()) {
-                    throw new IllegalStateException("the spatial backpack row must"
-                            + " stay plain, got " + shown.getTag());
+                backpackRows++;
+                // A60.2: the spread carries the pouch tint keys; max_storage
+                // stays M4b's stamp (the wrapper keeps SBP sizing until then).
+                if (shown.getTag() == null
+                        || !shown.getTag().contains(AlchemyTintHelper.TAG_POUCH_REALM)
+                        || !shown.getTag().contains(AlchemyTintHelper.TAG_POUCH_GRADE)
+                        || shown.getTag().getString(
+                                AlchemyTintHelper.TAG_INFUSION_TYPE).isEmpty()) {
+                    throw new IllegalStateException("backpack rows must carry the"
+                            + " pouch tint keys (A60.2), got " + shown.getTag());
                 }
             } else if (shown.getTag() == null
                     || !shown.getTag().contains(AlchemyTintHelper.TAG_POUCH_GRADE)) {
@@ -3272,9 +3324,148 @@ public final class SmokeGameTests {
         if (!pouchShown) {
             throw new IllegalStateException("the Pouches tab must still show the pouches");
         }
-        if (backpackShown != Items.SPATIAL_BACKPACK.isPresent()) {
-            throw new IllegalStateException("the spatial backpack row must show iff"
-                    + " Sophisticated Backpacks is loaded, shown=" + backpackShown);
+        if ((backpackRows > 0) != Items.SPATIAL_BACKPACK.isPresent()) {
+            throw new IllegalStateException("the spatial backpack rows must show iff"
+                    + " Sophisticated Backpacks is loaded, rows=" + backpackRows);
+        }
+        if (Items.SPATIAL_BACKPACK.isPresent()) {
+            // A60.2: the full spread (both infusions x ladder x grades)
+            // and the renamed display name.
+            if (backpackRows != 2 * spiritual * grades) {
+                throw new IllegalStateException("the backpack spread must be 2 x "
+                        + spiritual + " x " + grades + " rows, got " + backpackRows);
+            }
+            for (ItemStack shown : pouchesTab.getDisplayItems()) {
+                if (!"spatial_backpack".equals(
+                        BuiltInRegistries.ITEM.getKey(shown.getItem()).getPath())) {
+                    continue;
+                }
+                if (!"Spatial Backpack".equals(shown.getHoverName().getString())) {
+                    throw new IllegalStateException("the backpack must be named"
+                            + " Spatial Backpack (A60.2), got "
+                            + shown.getHoverName().getString());
+                }
+                break;
+            }
+        }
+
+        // A60.1: every tab's rows follow the family sort - the walk
+        // pins every step, the ends pin the extremes.
+        requireTabOrder(coresTab.getDisplayItems(), TabMatrix.CORES_ORDER,
+                "Beast Cores");
+        requireTabOrder(herbsTab.getDisplayItems(), TabMatrix.HERBS_ORDER,
+                "Spirit Herbs");
+        requireTabOrder(pillsTab.getDisplayItems(), TabMatrix.PILL_ORDER, "Pills");
+        requireTabOrder(oilsTab.getDisplayItems(), TabMatrix.OILS_ORDER, "Oils");
+        requireTabOrder(pouchesTab.getDisplayItems(), TabMatrix.POUCHES_ORDER,
+                "Pouches");
+
+        ItemStack firstCore = firstStamped(coresTab.getDisplayItems());
+        CompoundTag coreFirstTag = firstCore == null ? null : firstCore.getTag();
+        if (coreFirstTag == null
+                || !"mortal".equals(
+                        coreFirstTag.getString(SpiritStamps.BLOODLINE_CLASS))
+                || coreFirstTag.getInt(SpiritStamps.REALM_STAGE) != 1
+                || coreFirstTag.getInt(SpiritStamps.GRADE) != 1) {
+            throw new IllegalStateException("the Beast Cores tab must open with"
+                    + " mortal/realm1/grade1, got " + coreFirstTag);
+        }
+        ItemStack lastCore = lastStamped(coresTab.getDisplayItems());
+        CompoundTag coreLastTag = lastCore == null ? null : lastCore.getTag();
+        if (coreLastTag == null
+                || !"divine".equals(
+                        coreLastTag.getString(SpiritStamps.BLOODLINE_CLASS))
+                || coreLastTag.getInt(SpiritStamps.REALM_STAGE) != energy
+                || coreLastTag.getInt(SpiritStamps.GRADE) != TabMatrix.GRADE_MAX) {
+            throw new IllegalStateException("the Beast Cores tab must close with"
+                    + " divine/realm" + energy + "/grade" + TabMatrix.GRADE_MAX
+                    + ", got " + coreLastTag);
+        }
+
+        ItemStack firstPill = firstStamped(pillsTab.getDisplayItems());
+        CompoundTag pillFirstTag = firstPill == null ? null : firstPill.getTag();
+        if (pillFirstTag == null || firstPill.getItem() != Items.PILL.get()
+                || !"body".equals(pillFirstTag.getString(PillItem.TAG_PILL_PATH))
+                || pillFirstTag.getInt(PouchTags.PILL_REALM) != 1
+                || pillFirstTag.getInt(PouchTags.SPIRIT_RANK) != 1) {
+            throw new IllegalStateException("the Pills tab must open with the"
+                    + " meditation body realm1 grade1 row, got " + pillFirstTag);
+        }
+        ItemStack lastPill = lastStamped(pillsTab.getDisplayItems());
+        CompoundTag pillLastTag = lastPill == null ? null : lastPill.getTag();
+        if (pillLastTag == null || lastPill.getItem() != Items.PILL_SENZU.get()
+                || !"stamina".equals(
+                        pillLastTag.getString(SenzuPillItem.TAG_SENZU_TYPE))
+                || pillLastTag.getInt(PouchTags.PILL_REALM) != spiritual
+                || pillLastTag.getInt(PouchTags.SPIRIT_RANK) != TabMatrix.GRADE_MAX) {
+            throw new IllegalStateException("the Pills tab must close with the senzu"
+                    + " stamina top cell, got " + pillLastTag);
+        }
+
+        ItemStack firstOil = firstStamped(oilsTab.getDisplayItems());
+        CompoundTag oilFirstTag = firstOil == null ? null : firstOil.getTag();
+        if (oilFirstTag == null || firstOil.getItem() != Items.OIL_DEMONIC.get()
+                || oilFirstTag.getInt(PouchTags.PILL_REALM) != 1
+                || oilFirstTag.getInt(PouchTags.SPIRIT_RANK) != 1) {
+            throw new IllegalStateException("the Oils tab must open with the demonic"
+                    + " realm1 grade1 row (physical path first), got " + oilFirstTag);
+        }
+        ItemStack lastOil = lastStamped(oilsTab.getDisplayItems());
+        CompoundTag oilLastTag = lastOil == null ? null : lastOil.getTag();
+        if (oilLastTag == null || lastOil.getItem() != Items.OIL_KI.get()
+                || oilLastTag.getInt(PouchTags.PILL_REALM) != energy
+                || oilLastTag.getInt(PouchTags.SPIRIT_RANK) != TabMatrix.GRADE_MAX) {
+            throw new IllegalStateException("the Oils tab must close with the ki"
+                    + " top cell, got " + oilLastTag);
+        }
+
+        ItemStack firstHerb = null;
+        for (ItemStack row : herbsTab.getDisplayItems()) {
+            firstHerb = row;
+            break;
+        }
+        if (firstHerb == null || firstHerb.hasTag()
+                || !"spirit_senzu_bean_seeds_blue".equals(
+                        BuiltInRegistries.ITEM.getKey(firstHerb.getItem()).getPath())) {
+            throw new IllegalStateException("the Spirit Herbs tab must open with the"
+                    + " plain blue senzu seed row, got " + firstHerb);
+        }
+        ItemStack lastHerb = lastStamped(herbsTab.getDisplayItems());
+        CompoundTag herbLastTag = lastHerb == null ? null : lastHerb.getTag();
+        if (herbLastTag == null
+                || herbLastTag.getInt(SpiritStamps.REALM_STAGE) != energy
+                || herbLastTag.getInt(SpiritStamps.GRADE) != TabMatrix.GRADE_MAX) {
+            throw new IllegalStateException("the Spirit Herbs tab must close with the"
+                    + " realm" + energy + " grade" + TabMatrix.GRADE_MAX
+                    + " cell, got " + herbLastTag);
+        }
+
+        ItemStack firstPouch = firstStamped(pouchesTab.getDisplayItems());
+        CompoundTag pouchFirstTag = firstPouch == null ? null : firstPouch.getTag();
+        if (pouchFirstTag == null || firstPouch.getItem() != Items.POUCH_MATERIALS.get()
+                || !PouchTags.INFUSION_DEMONIC.equals(
+                        pouchFirstTag.getString(AlchemyTintHelper.TAG_INFUSION_TYPE))
+                || pouchFirstTag.getInt(PouchTags.POUCH_REALM) != 1
+                || pouchFirstTag.getInt(PouchTags.POUCH_GRADE) != 1) {
+            throw new IllegalStateException("the Pouches tab must open with the"
+                    + " pouch_materials demonic realm1 grade1 row (id tiebreak),"
+                    + " got " + pouchFirstTag);
+        }
+        ItemStack lastPouch = lastStamped(pouchesTab.getDisplayItems());
+        CompoundTag pouchLastTag = lastPouch == null ? null : lastPouch.getTag();
+        if (pouchLastTag == null
+                || !PouchTags.INFUSION_KI.equals(
+                        pouchLastTag.getString(AlchemyTintHelper.TAG_INFUSION_TYPE))
+                || pouchLastTag.getInt(PouchTags.POUCH_REALM) != spiritual
+                || pouchLastTag.getInt(PouchTags.POUCH_GRADE) != TabMatrix.GRADE_MAX) {
+            throw new IllegalStateException("the Pouches tab must close with the ki"
+                    + " top cell, got " + pouchLastTag);
+        }
+        if (Items.SPATIAL_BACKPACK.isPresent()
+                && !"spatial_backpack".equals(
+                        BuiltInRegistries.ITEM.getKey(lastPouch.getItem()).getPath())) {
+            throw new IllegalStateException("with SBP loaded the Pouches tab must"
+                    + " close on the backpack's ki top cell, got " + lastPouch);
         }
 
         // A24/A47/A50.3: every stamped family shows the ONE combined
@@ -3655,6 +3846,83 @@ public final class SmokeGameTests {
             }
         }
         return false;
+    }
+
+    /**
+     * @param lines the tooltip lines being asserted on
+     * @param key the translation key to look for
+     * @param arg the rendered argument a line must carry
+     * @return whether a line with that key carries the argument
+     */
+    private static boolean hasTranslatableArg(List<Component> lines, String key,
+                                              String arg) {
+        Component found = findTranslatable(lines, key);
+        if (found == null
+                || !(found.getContents() instanceof TranslatableContents contents)) {
+            return false;
+        }
+        for (Object value : contents.getArgs()) {
+            if (String.valueOf(value).equals(arg)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param display the tab's display items in order
+     * @return the first row that carries a stamp, null when none does
+     */
+    private static ItemStack firstStamped(Collection<ItemStack> display) {
+        for (ItemStack row : display) {
+            if (row.hasTag()) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @param display the tab's display items in order
+     * @return the last row that carries a stamp, null when none does
+     */
+    private static ItemStack lastStamped(Collection<ItemStack> display) {
+        ItemStack last = null;
+        for (ItemStack row : display) {
+            if (row.hasTag()) {
+                last = row;
+            }
+        }
+        return last;
+    }
+
+    /**
+     * A60.1: the tab's rows follow the family's sort keys - every step
+     * along the display stays non-decreasing (plain rows carry no keys
+     * and sort first; List.sort is stable, so equal keys keep
+     * insertion order).
+     *
+     * @param display the tab's display items in order
+     * @param order the comparator the tab sorts with
+     * @param who the tab name for the failure message
+     */
+    private static void requireTabOrder(Collection<ItemStack> display,
+            Comparator<ItemStack> order, String who) {
+        ItemStack previous = null;
+        for (ItemStack row : display) {
+            if (previous != null && order.compare(previous, row) > 0) {
+                throw new IllegalStateException("the " + who + " tab must follow the"
+                        + " A60.1 sort, but " + describe(previous) + " precedes "
+                        + describe(row));
+            }
+            previous = row;
+        }
+    }
+
+    private static String describe(ItemStack row) {
+        CompoundTag tag = row.getTag();
+        return BuiltInRegistries.ITEM.getKey(row.getItem())
+                + (tag == null ? " plain" : " " + tag);
     }
 
     private static int storedCount(ItemStack pouch) {
