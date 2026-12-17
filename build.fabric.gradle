@@ -65,6 +65,15 @@ sourceSets.main.resources.srcDir generateModMetadata
 // them); the folder appears once runData has produced it.
 sourceSets.main.resources.srcDir rootProject.file('src/generated/resources')
 
+// ...except the registry-bound worldgen rows, which stay forge-node only:
+// this node registers no content either (the entrypoint hook is empty), so
+// the feature key would dangle and fail datapack loading in any fabric
+// instance - the same fatal the neoforge gametest hit. The jar assertion
+// unions the jars, so the forge jar still ships every row.
+sourceSets.main.resources.exclude(
+        'data/dragonminez_cultivation/worldgen/**',
+        'data/dragonminez_cultivation/forge/**')
+
 repositories {
     mavenCentral()
 }
