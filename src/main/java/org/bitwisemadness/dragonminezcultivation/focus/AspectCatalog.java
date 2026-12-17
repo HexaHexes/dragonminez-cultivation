@@ -26,14 +26,14 @@ import org.bitwisemadness.dragonminezcultivation.util.NoCapCurve;
 
 /**
  * The focus system's aspect vocabulary (owner ruling: the focus
- * re-homes to DMZ's six main stats plus the unified ki sub-stat):
+ * re-homes to DMZ's six main stats plus the two purity sub-stats):
  * every aspect id the picker offers maps to the attribute whose
  * current value drives its no-cap curve, and every payout lands as a
- * DMZ bonus stat - except ki Purity, which keeps its modifier.
+ * DMZ bonus stat - except the purities, which keep their modifier.
  *
- * <p>Physical aspects are STR, SKP, RES and VIT; energy aspects are
- * PWR, ENE and KI PURITY (the additive discount layer the ki
- * density/purity pair used to split across - density and purity
+ * <p>Physical aspects are STR, SKP, RES, VIT and BLOOD PURITY; energy
+ * aspects are PWR, ENE and KI PURITY (the additive discount layer the
+ * ki density/purity pair used to split across - density and purity
  * aspects cease to exist). The six main-stat aspects stop writing
  * attribute bases (owner ruling: realm/grade multipliers replace the
  * flat feeding): each landed pay upserts one entry through DMZ's
@@ -41,11 +41,11 @@ import org.bitwisemadness.dragonminezcultivation.util.NoCapCurve;
  * and passes every other stat through - named {@link #BONUS_NAME}
  * for every stat (owner ruling: the entry shows inside its own
  * stat's tooltip, so the name carries no stat) and valued at the
- * aspect's accumulated ledger total, so a re-pay and a
- * reconcile land on the same number. ki Purity's write stays an
- * attribute modifier: it is a cost divisor, not stat feeding. An
- * unknown or unregistered id logs once and pays nothing (decision
- * 9's log-and-skip).</p>
+ * aspect's accumulated ledger total, so a re-pay and a reconcile
+ * land on the same number. The purities' write stays an attribute
+ * modifier: they are cost divisors, not stat feeding. An unknown or
+ * unregistered id logs once and pays nothing (decision 9's
+ * log-and-skip).</p>
  */
 public final class AspectCatalog {
 
@@ -59,9 +59,13 @@ public final class AspectCatalog {
     /** The ki Purity aspect id (the paused rename, folded in here). */
     public static final String KI_PURITY = "ki_purity";
 
+    /** The blood Purity aspect id (the 8th-stat ruling). */
+    public static final String BLOOD_PURITY = "blood_purity";
+
     /** Every aspect id, in picker order (config keys follow this list). */
     public static final List<String> IDS = List.of(
-            "str", "skp", "res", "vit", "pwr", "ene", KI_PURITY);
+            "str", "skp", "res", "vit", "pwr", "ene", KI_PURITY,
+            BLOOD_PURITY);
 
     private static final Map<String, Aspect> ASPECTS = Map.ofEntries(
             Map.entry("str",
@@ -77,10 +81,13 @@ public final class AspectCatalog {
             Map.entry("ene",
                     new Aspect("ene", "dragonminez:energy")),
             Map.entry(KI_PURITY, new Aspect(KI_PURITY,
-                    "dragonminez_cultivation:ki_purity")));
+                    "dragonminez_cultivation:ki_purity")),
+            Map.entry(BLOOD_PURITY, new Aspect(BLOOD_PURITY,
+                    "dragonminez_cultivation:blood_purity")));
 
     private static final Map<Track, List<String>> TRACK_ASPECTS = Map.of(
-            Track.PHYSICAL, List.of("str", "skp", "res", "vit"),
+            Track.PHYSICAL, List.of("str", "skp", "res", "vit",
+                    BLOOD_PURITY),
             Track.ENERGY, List.of("pwr", "ene", KI_PURITY),
             Track.SPIRITUAL, List.of());
 
@@ -91,7 +98,7 @@ public final class AspectCatalog {
     }
 
     /**
-     * @param id the aspect id ({@code str} ... {@code ki_purity})
+     * @param id the aspect id ({@code str} ... {@code blood_purity})
      * @return the aspect, or null for an unknown id
      */
     public static Aspect get(String id) {
@@ -152,7 +159,7 @@ public final class AspectCatalog {
                 bonuses.addBonusSplit(aspectId.toUpperCase(Locale.ROOT),
                         BONUS_NAME, "+", total, true);
             default -> {
-                // ki Purity pays its modifier, never a bonus entry.
+                // The purities pay their modifier, never a bonus entry.
             }
         }
     }
@@ -210,7 +217,9 @@ public final class AspectCatalog {
         if (delta <= 0.0D) {
             return false;
         }
-        if (KI_PURITY.equals(aspect.id())) {
+        if (KI_PURITY.equals(aspect.id())
+                || BLOOD_PURITY.equals(aspect.id())) {
+            // The purities pay their modifier, never a bonus entry.
             AttributeWrites.addGain(instance, SOURCE, delta);
         } else {
             payBonus(stats.getBonusStats(), aspect.id(),

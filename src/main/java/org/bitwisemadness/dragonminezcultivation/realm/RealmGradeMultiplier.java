@@ -30,8 +30,9 @@ import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
  * ENERGY covers PWR and ENE, and SPIRITUAL is attribute-less. The
  * aspect map answers the stats-page rows, whose aspects name the
  * track that feeds them: RES rides PHYSICAL because its payouts land
- * in DEF and STM, and ki Purity has no factor - it is a cost
- * divisor.</p>
+ * in DEF and STM, and the purity aspects ride their focus track so
+ * the KPR/BPR rows state their realm factor (owner default - both
+ * are cost divisors, their value itself never scales with realms).</p>
  */
 public final class RealmGradeMultiplier {
 
@@ -67,7 +68,10 @@ public final class RealmGradeMultiplier {
     /**
      * The track an aspect feeds - the stats-page rows' side of the
      * same mapping (their aspects name their track, see the class
-     * doc for RES and ki Purity).
+     * doc for RES). The purity aspects ride their focus track so the
+     * KPR and BPR rows can state their realm factor (owner default:
+     * ki Purity -> ENERGY, blood Purity -> PHYSICAL, matching the
+     * focus picker's track lists).
      *
      * @param aspectId the aspect id
      * @return the owning track, or null when no realm scales it
@@ -77,8 +81,8 @@ public final class RealmGradeMultiplier {
             return null;
         }
         return switch (aspectId) {
-            case "str", "skp", "res", "vit" -> Track.PHYSICAL;
-            case "pwr", "ene" -> Track.ENERGY;
+            case "str", "skp", "res", "vit", "blood_purity" -> Track.PHYSICAL;
+            case "pwr", "ene", "ki_purity" -> Track.ENERGY;
             default -> null;
         };
     }

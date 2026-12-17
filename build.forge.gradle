@@ -161,6 +161,9 @@ dependencies {
     // target (cultivation#6 - All Rights Reserved, so compile against it,
     // never ship it). File id = the pack's installed dmzsparking-1.5.1.
     modCompileOnly 'curse.maven:dmzsparking-1663613:9657085'
+    // The left-plate fit test reads Sparking's own CharacterFit/FrameRules
+    // (pure geometry, no Minecraft classes) - same never-ship rule.
+    testCompileOnly 'curse.maven:dmzsparking-1663613:9657085'
 
     // Ley economy: Sky's Ley Lines is the area-energy source (the ley
     // spec) - compile against its LGPL API through the one interop class,
@@ -190,7 +193,7 @@ test {
 // signal. Keep expectedTests in sync with the @GameTest methods in the forge
 // variant of SmokeGameTests.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-    def expectedTests = 29
+    def expectedTests = 31
     doFirst {
         // 1.20.1's GameTest runner resolves template="empty" from
         // run/gameteststructures (1.21.1 falls back to a built-in), so the

@@ -26,6 +26,10 @@ public final class CultivationConfig {
     public static final ForgeConfigSpec SPEC;
 
     private static final ForgeConfigSpec.BooleanValue ENABLED;
+    private static final ForgeConfigSpec.DoubleValue KI_COST_MULTIPLIER;
+    private static final ForgeConfigSpec.DoubleValue STAMINA_COST_MULTIPLIER;
+    private static final ForgeConfigSpec.DoubleValue HEALTH_COST_MULTIPLIER;
+    private static final ForgeConfigSpec.IntValue PURITY_STAT_ANCHOR;
     private static final ForgeConfigSpec.DoubleValue PROGRESS_RATE_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue REALM_MULTIPLIER_PER_GRADE;
     private static final ForgeConfigSpec.DoubleValue CURVE_EXPONENT;
@@ -90,6 +94,48 @@ public final class CultivationConfig {
         ENABLED = builder
                 .comment("no-op (stock DragonMineZ behaviour) - the rollback knob.")
                 .define("enabled", true);
+        builder.pop();
+
+        builder.comment("Cost scaling (owner ruling: every stamina and health",
+                "cost, and every ki cost, rises by a configurable factor so the",
+                "purity divisors have something to bite on). Exactly one factor",
+                "per path: the multiplier applies at its resource's funnel, the",
+                "purity divisor at the technique/form computation sites (ki) or",
+                "the same funnel (stamina/health) - never both ends of one path.").push("ki");
+        KI_COST_MULTIPLIER = builder
+                .comment("Multiplier on every ki spend (the removeEnergy funnel,",
+                        "1.5 = +50% over stock - the tuning knob). The KPR",
+                        "discount divides at the technique/form computation",
+                        "sites, so the two compose exactly once each.")
+                .defineInRange("costMultiplier", 1.5D, 0.1D, 100.0D);
+        builder.pop();
+        builder.push("stamina");
+        STAMINA_COST_MULTIPLIER = builder
+                .comment("Multiplier on every stamina spend (the removeStamina",
+                        "funnel); Blood Purity divides the same spend once.")
+                .defineInRange("costMultiplier", 1.5D, 0.1D, 100.0D);
+        builder.pop();
+        builder.push("health");
+        HEALTH_COST_MULTIPLIER = builder
+                .comment("Multiplier on every player health cost (the form",
+                        "drains, the human charge drain and the tri-beam",
+                        "follow-up - damage processing is never scaled); Blood",
+                        "Purity divides the same cost once.")
+                .defineInRange("costMultiplier", 1.5D, 0.1D, 100.0D);
+        builder.pop();
+
+        builder.comment("The 7th/8th stat's scale (owner ruling: stat value",
+                "10000 is the full cost-divisor benefit, smooth from neutral",
+                "at 0 - the anchor is this knob). The stat's storage stays",
+                "the ki/blood Purity attribute: 1.0 neutral -> 10.0 ceiling,",
+                "and the stat points are that span read in anchor units",
+                "(0 -> 1.0, anchor -> 10.0). One composition point - the",
+                "attribute - so no path is scaled twice.").push("purity");
+        PURITY_STAT_ANCHOR = builder
+                .comment("Stat points at which the divisor reaches the 10.0",
+                        "ceiling (10000 = 1 point is 1/10000th of the span;",
+                        "raise it to make each point worth less).")
+                .defineInRange("statAnchor", 10000, 1, 1000000);
         builder.pop();
 
         builder.comment("Realm progression").push("realm");
@@ -413,6 +459,60 @@ public final class CultivationConfig {
      */
     public static boolean enabled() {
         return !SPEC.isLoaded() || ENABLED.get();
+    }
+
+    /**
+     * The ki cost multiplier at the {@code removeEnergy} funnel (ruling
+     * 5): 1.5 ships a +50% baseline the KPR discount then divides.
+     *
+     * @return the multiplier every ki spend carries
+     */
+    public static double kiCostMultiplier() {
+        if (!SPEC.isLoaded()) {
+            return 1.5D;
+        }
+        return KI_COST_MULTIPLIER.get();
+    }
+
+    /**
+     * The stamina cost multiplier at the {@code removeStamina} funnel
+     * (ruling 5).
+     *
+     * @return the multiplier every stamina spend carries
+     */
+    public static double staminaCostMultiplier() {
+        if (!SPEC.isLoaded()) {
+            return 1.5D;
+        }
+        return STAMINA_COST_MULTIPLIER.get();
+    }
+
+    /**
+     * The health cost multiplier at the player health-cost sites
+     * (ruling 5).
+     *
+     * @return the multiplier every health cost carries
+     */
+    public static double healthCostMultiplier() {
+        if (!SPEC.isLoaded()) {
+            return 1.5D;
+        }
+        return HEALTH_COST_MULTIPLIER.get();
+    }
+
+    /**
+     * The 7th/8th stat's anchor (ruling 4): the stat points at which
+     * the cost divisor reaches its 10.0 ceiling - stat value 0 is the
+     * neutral 1.0 divisor, this value is the full benefit, and the
+     * scale between them is smooth.
+     *
+     * @return the anchor stat value (default 10000)
+     */
+    public static int purityStatAnchor() {
+        if (!SPEC.isLoaded()) {
+            return 10000;
+        }
+        return PURITY_STAT_ANCHOR.get();
     }
 
     /**
