@@ -47,6 +47,7 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.core.NonNullList;
 import java.util.Optional;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeType;
 import org.bitwisemadness.dragonminezcultivation.recipe.RefineRecipe;
@@ -371,6 +372,20 @@ public final class AlchemyGameTests {
                 throw new IllegalStateException(path + " must be craftable in a"
                         + " crafting table (RecipeType.CRAFTING), got "
                         + recipe.getType());
+            }
+            // JEI blind-casts the CRAFTING list to CraftingRecipe; a
+            // plain Recipe crashed the pack client (crash-2026-12-18).
+            // Read via getClass so SpotBugs cannot prove it statically.
+            boolean craftingRecipe = false;
+            for (Class<?> iface : recipe.getClass().getInterfaces()) {
+                if (iface == CraftingRecipe.class) {
+                    craftingRecipe = true;
+                }
+            }
+            if (!craftingRecipe) {
+                throw new IllegalStateException(path + " must implement"
+                        + " CraftingRecipe for JEI's cast, got "
+                        + recipe.getClass().getName());
             }
         }
         if (shipped.size() != SpiritSpecies.ESSENCE_CROPS.size() + 1

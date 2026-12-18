@@ -7,8 +7,9 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingBookCategory;
+import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.inventory.CraftingContainer;
@@ -47,7 +48,7 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
  * refine" falls out of the per-crop ingredient list: the recipe rows
  * name the eight textured crops only.</p>
  */
-public class RefineRecipe implements Recipe<CraftingContainer> {
+public class RefineRecipe implements CraftingRecipe {
 
     /** The serializer's registry path - the datapack type is {@code dragonminez_cultivation:refine}. */
     public static final String SERIALIZER_PATH = "refine";
@@ -179,6 +180,19 @@ public class RefineRecipe implements Recipe<CraftingContainer> {
     @Override
     public RecipeType<?> getType() {
         return RecipeType.CRAFTING;
+    }
+
+    /**
+     * The recipe-book category (Forge's {@code CraftingRecipe} contract):
+     * a crafting-table recipe must categorize for the recipe book;
+     * {@link CraftingBookCategory#MISC} fits a spirit-material
+     * conversion (not building, redstone or equipment).
+     *
+     * @return the misc category
+     */
+    @Override
+    public CraftingBookCategory category() {
+        return CraftingBookCategory.MISC;
     }
 
     /**
