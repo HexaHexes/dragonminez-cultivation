@@ -1,3 +1,4 @@
+//? if forge {
 package org.bitwisemadness.dragonminezcultivation.registry;
 
 import java.util.LinkedHashMap;
@@ -161,3 +162,4 @@ public final class SpiritSpecies {
     public record Entry(String id, ResourceLocation sourceBlock, boolean seed) {
     }
 }
+//?}
