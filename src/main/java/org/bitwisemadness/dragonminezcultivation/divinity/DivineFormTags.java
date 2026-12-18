@@ -30,10 +30,11 @@ import org.slf4j.Logger;
  * <p>The shipped file
  * ({@code data/dragonminez_cultivation/divine_forms/default.json})
  * enumerates the A93 type-heuristic set (every god/divine-typed
- * group) plus A93.1's frost-demon rows, so behavior is preserved
- * out of the box while the set stays data-editable. Cross-pack
- * {@code replace} is NOT honoured (files merge additively): to
- * remove a row, edit the shipped file - FLAGGED for the owner.</p>
+ * group), A93.1's frost-demon row and A93.4's Ultra Instinct /
+ * Ultra Ego rows, so behavior is preserved out of the box while
+ * the set stays data-editable. Cross-pack {@code replace} is NOT
+ * honoured (files merge additively): to remove a row, edit the
+ * shipped file - FLAGGED for the owner.</p>
  *
  * <p>Reload: {@link DivineFormReload} feeds {@link #apply} on every
  * datapack reload (the house {@code SimpleJsonResourceReloadListener}
