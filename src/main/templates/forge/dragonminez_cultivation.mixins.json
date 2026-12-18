@@ -12,6 +12,7 @@
     "client.CharacterStatsMultiplierLabelMixin",
     "client.CharacterStatsPurityRowsMixin",
     "client.CharacterStatsRealmBonusMixin",
+    "client.CharacterStatsRealmColourMixin",
     "client.CreatorLockTooltipMixin",
     "client.FrameNavCultivationMixin",
     "client.KiSenseAuraInnerMixin",
@@ -29,6 +30,7 @@
     "client.StatsPurityRowsMixin",
     "client.StatsTextsDecimalsMixin",
     "client.StatsTextsRealmBonusMixin",
+    "client.StatsTextsRealmColourMixin",
     "client.TechniqueDraftAffordMixin"
   ],
   "mixins": [
