@@ -1,0 +1,11 @@
+{
+  "type": "dragonminez_cultivation:refine",
+  "ingredients": [
+    {
+      "item": "dragonminez_cultivation:spirit_hermit_fern"
+    }
+  ],
+  "result": {
+    "item": "dragonminez_cultivation:liquid_essence"
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "parent": "minecraft:item/generated",
+  "overrides": [
+    {
+      "model": "dragonminez_cultivation:item/spirit_ore_iron",
+      "predicate": {
+        "dragonminez_cultivation:source": 0
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/spirit_ore_gold",
+      "predicate": {
+        "dragonminez_cultivation:source": 1
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/spirit_ore_copper",
+      "predicate": {
+        "dragonminez_cultivation:source": 2
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/spirit_ore_lead",
+      "predicate": {
+        "dragonminez_cultivation:source": 3
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/spirit_ore_silver",
+      "predicate": {
+        "dragonminez_cultivation:source": 4
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/spirit_ore_uranium",
+      "predicate": {
+        "dragonminez_cultivation:source": 5
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/spirit_ore_aluminum",
+      "predicate": {
+        "dragonminez_cultivation:source": 6
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/spirit_ore_nickel",
+      "predicate": {
+        "dragonminez_cultivation:source": 7
+      }
+    }
+  ],
+  "textures": {
+    "layer0": "minecraft:item/raw_iron"
+  }
+}

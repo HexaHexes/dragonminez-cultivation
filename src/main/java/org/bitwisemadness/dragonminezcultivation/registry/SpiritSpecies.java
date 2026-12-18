@@ -58,6 +58,37 @@ public final class SpiritSpecies {
                 .toList();
     }
 
+    /**
+     * The crop species Liquid Essence ships art for (canons A62 + A62.1):
+     * every crop EXCEPT the three senzu beans - "Senzu Beans do not
+     * refine and are used directly", so the refinement recipes, the
+     * model-predicate ordinals and the essence tab all walk this list
+     * and senzu can never reach them. Registration order = override
+     * ordinal order.
+     */
+    public static final List<Entry> ESSENCE_CROPS = CROPS.stream()
+            .filter(entry -> !entry.id().startsWith("senzu_"))
+            .toList();
+
+    /**
+     * @param speciesId the species id
+     * @return that species' Liquid Essence model-predicate ordinal
+     *     (canon A62: the override lists are written from
+     *     {@link #ESSENCE_CROPS} in order), -1 for a species with no
+     *     essence art (the senzu crops - A62.1) or no stamp at all
+     */
+    public static int essenceOrdinal(String speciesId) {
+        if (speciesId == null) {
+            return -1;
+        }
+        for (int i = 0; i < ESSENCE_CROPS.size(); i++) {
+            if (ESSENCE_CROPS.get(i).id().equals(speciesId)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     private SpiritSpecies() {
     }
 

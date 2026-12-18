@@ -161,7 +161,13 @@ public enum PouchKind {
 
     /**
      * The species a spirit herb carries, mirroring the spirit-variant
-     * slice's {@code SpiritSpecies.speciesOf}.
+     * slice's {@code SpiritSpecies.speciesOf}. The prefix seam is
+     * deliberate and unit-tested (pure string logic - the class loads
+     * no Minecraft types): callers that need "is this really a
+     * species' herb" (the A63 {@code spirit_ore}/{@code spirit_ingot}
+     * share the prefix) ask {@link SpiritSpecies} directly, as
+     * {@code StampedItem} now does - FLAG for A64's pouch routing:
+     * route by id/tag, not by this method.
      *
      * @param itemId the full item id
      * @return the species ({@code spirit_zenkai_lotus} -> {@code zenkai_lotus}), empty when the item is no spirit herb

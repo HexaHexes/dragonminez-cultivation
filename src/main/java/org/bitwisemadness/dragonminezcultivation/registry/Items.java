@@ -28,6 +28,7 @@ import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
 import org.bitwisemadness.dragonminezcultivation.item.PouchItem;
 import org.bitwisemadness.dragonminezcultivation.item.PouchKind;
 import org.bitwisemadness.dragonminezcultivation.item.SpiritHerbItem;
+import org.bitwisemadness.dragonminezcultivation.item.SpiritMaterialItem;
 import org.bitwisemadness.dragonminezcultivation.item.StampedItem;
 import org.bitwisemadness.dragonminezcultivation.item.TabMatrix;
 import org.bitwisemadness.dragonminezcultivation.pills.PillItem;
@@ -37,9 +38,10 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
 /**
  * The mod's item registry and creative tabs: the alchemy slice
  * (pills, oils, pouches), the spirit-variant materials (beast core +
- * one spirit herb per species, issue #2), and FIVE category tabs (A55,
- * discarding the old Cultivation | Materials | Pills chain) - Beast
- * Cores, Spirit Herbs, Pills, Oils, Pouches, chained in that order.
+ * one spirit herb per species, issue #2), and the category tab chain
+ * A55 started (discarding the old Cultivation | Materials | Pills
+ * chain) - Beast Cores, Spirit Herbs, Pills, Oils, Pouches, chained in
+ * that order.
  *
  * <p>The class is deliberately additive: later storage work registers
  * into {@link #ITEMS}, and every tab scans the item registry by
@@ -49,10 +51,12 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * Herbs tab shows the SpiritSpecies set only (A61 reversed the
  * pack-crop expansion), and the old catch-all role for unclassified
  * items is retired with the Cultivation tab - an item matching no
- * category tab shows nowhere (FLAG for the owner). Pouches are {@link PouchItem}s (canon A3.3:
- * vanilla BundleItem subclasses); spirit materials stack to
- * {@value #STACK_SIZE} (issue #2), everything else to its own
- * default.</p>
+ * category tab shows nowhere (FLAG for the owner). The A55 chain now
+ * carries EIGHT tabs (A63): Beast Cores | Spirit Herbs | Pills |
+ * Oils | Liquid Essence | Spirit Ores | Spirit Ingots | Pouches.
+ * Pouches are {@link PouchItem}s (canon A3.3: vanilla BundleItem
+ * subclasses); spirit materials stack to {@value #STACK_SIZE}
+ * (issue #2), everything else to its own default.</p>
  */
 public final class Items {
 
@@ -145,6 +149,41 @@ public final class Items {
                     () -> new StampedItem(new Item.Properties()
                             .stacksTo(STACK_SIZE), Track.ENERGY));
 
+    /**
+     * Liquid Essence (canon A62): ONE item carrying the refined herb's
+     * stamps - realm + grade + {@code source_species}, which the model
+     * predicate turns into one of the eight crop art pairs. 16-stack
+     * like every other spirit material (issue #2's STACK_SIZE; FLAG:
+     * 64 was the alternative - medicines/oils stack to 64).
+     */
+    public static final RegistryObject<Item> LIQUID_ESSENCE =
+            ITEMS.register("liquid_essence",
+                    () -> new StampedItem(new Item.Properties()
+                            .stacksTo(STACK_SIZE), Track.ENERGY));
+
+    /**
+     * Spirit Ore (canon A63, source set corrected by A76): one item
+     * holding the RAW material's stamps - the {@code source} stamp
+     * picks the raw item's art (raw iron, raw lead, ...), the display
+     * name is the counterpart's verbatim string (A76), and it drops
+     * from mining the source ore at a configurable chance with
+     * ley-derived realm/grade (A66). Untinted (A76).
+     */
+    public static final RegistryObject<Item> SPIRIT_ORE =
+            ITEMS.register("spirit_ore",
+                    () -> new SpiritMaterialItem(new Item.Properties()
+                            .stacksTo(STACK_SIZE)));
+
+    /**
+     * Spirit Ingot (canon A63, A76): the refine target of spirit ore -
+     * the same {@code source} stamp, so it shows the same metal's
+     * ingot art and the ingot's verbatim name. Untinted (A76).
+     */
+    public static final RegistryObject<Item> SPIRIT_INGOT =
+            ITEMS.register("spirit_ingot",
+                    () -> new SpiritMaterialItem(new Item.Properties()
+                            .stacksTo(STACK_SIZE)));
+
     /** One spirit herb item per species (issue #2), by species id. */
     private static final Map<String, RegistryObject<Item>> SPIRIT =
             new LinkedHashMap<>();
@@ -180,6 +219,13 @@ public final class Items {
             tabKey("spirit_herbs");
     private static final ResourceKey<CreativeModeTab> PILLS_KEY = tabKey("pills");
     private static final ResourceKey<CreativeModeTab> OILS_KEY = tabKey("oils");
+    /** A63's three new tab keys (see the chain note on the tabs below). */
+    private static final ResourceKey<CreativeModeTab> LIQUID_ESSENCE_KEY =
+            tabKey("liquid_essence");
+    private static final ResourceKey<CreativeModeTab> SPIRIT_ORES_KEY =
+            tabKey("spirit_ores");
+    private static final ResourceKey<CreativeModeTab> SPIRIT_INGOTS_KEY =
+            tabKey("spirit_ingots");
 
     /** The Beast Cores tab (A55): the core matrix only. */
     public static final RegistryObject<CreativeModeTab> BEAST_CORES_TAB =
@@ -216,6 +262,40 @@ public final class Items {
                     Items::isOilPath, Items::oilMatrix, null,
                     TabMatrix.OILS_ORDER, PILLS_KEY));
 
+    /**
+     * The Liquid Essence tab (canon A63 supersedes A62's "Oils tab"
+     * default): all eight crop variants as stamped ladders. Chain
+     * position FLAGGED in the report - shipped after Oils (the A63
+     * brief's stated default) with the two new material families
+     * following it, Pouches staying the storage tail.
+     */
+    public static final RegistryObject<CreativeModeTab> LIQUID_ESSENCE_TAB =
+            TABS.register("liquid_essence", () -> buildTab(
+                    "itemGroup.dragonminez_cultivation.liquid_essence",
+                    () -> new ItemStack(LIQUID_ESSENCE.get()),
+                    Items::isEssencePath, Items::essenceMatrix, null,
+                    TabMatrix.ESSENCE_ORDER, OILS_KEY));
+
+    /**
+     * The Spirit Ores tab (canon A63): every source this environment
+     * carries x the full ladder - an absent optional mod (IE) simply
+     * has no rows here.
+     */
+    public static final RegistryObject<CreativeModeTab> SPIRIT_ORES_TAB =
+            TABS.register("spirit_ores", () -> buildTab(
+                    "itemGroup.dragonminez_cultivation.spirit_ores",
+                    () -> new ItemStack(SPIRIT_ORE.get()),
+                    Items::isOrePath, Items::oreMatrix, null,
+                    TabMatrix.ORES_ORDER, LIQUID_ESSENCE_KEY));
+
+    /** The Spirit Ingots tab (canon A63): the ore ladder's refine half. */
+    public static final RegistryObject<CreativeModeTab> SPIRIT_INGOTS_TAB =
+            TABS.register("spirit_ingots", () -> buildTab(
+                    "itemGroup.dragonminez_cultivation.spirit_ingots",
+                    () -> new ItemStack(SPIRIT_INGOT.get()),
+                    Items::isIngotPath, Items::ingotMatrix, null,
+                    TabMatrix.INGOTS_ORDER, SPIRIT_ORES_KEY));
+
     /** The Pouches tab (A55): every pouch's matrix plus the backpack spread (A60.2). */
     public static final RegistryObject<CreativeModeTab> POUCHES_TAB =
             TABS.register("pouches", () -> buildTab(
@@ -223,7 +303,7 @@ public final class Items {
                     () -> new ItemStack(POUCH_PILL.get()),
                     Items::isPouchPath, Items::pouchMatrix,
                     Items::appendSpatialBackpack, TabMatrix.POUCHES_ORDER,
-                    OILS_KEY));
+                    SPIRIT_INGOTS_KEY));
 
     private Items() {
     }
@@ -261,10 +341,39 @@ public final class Items {
 
     /**
      * @param path the registry path (namespace already filtered)
-     * @return true for every spirit herb item (A55: its own tab)
+     * @return true for every spirit HERB - the {@code spirit_} prefix
+     *     only counts when the species table owns it (canon A63 added
+     *     {@code spirit_ore}/{@code spirit_ingot}, which share the
+     *     prefix and are no species' herb)
      */
     private static boolean isHerbPath(String path) {
-        return path.startsWith("spirit_");
+        return path.startsWith("spirit_")
+                && SpiritSpecies.byId(path.substring("spirit_".length()))
+                        .isPresent();
+    }
+
+    /**
+     * @param path the registry path (namespace already filtered)
+     * @return true for the single Liquid Essence item (A62)
+     */
+    private static boolean isEssencePath(String path) {
+        return "liquid_essence".equals(path);
+    }
+
+    /**
+     * @param path the registry path (namespace already filtered)
+     * @return true for the single spirit ore item (A63)
+     */
+    private static boolean isOrePath(String path) {
+        return "spirit_ore".equals(path);
+    }
+
+    /**
+     * @param path the registry path (namespace already filtered)
+     * @return true for the single spirit ingot item (A63)
+     */
+    private static boolean isIngotPath(String path) {
+        return "spirit_ingot".equals(path);
     }
 
     /**
@@ -330,6 +439,39 @@ public final class Items {
      */
     public static void herbMatrix(Item item, CreativeModeTab.Output output) {
         acceptRows(TabMatrix.herbs(), item, output);
+    }
+
+    /**
+     * The Liquid Essence tab matrix (canon A63): all eight crop
+     * variants across the energy ladder x the full grade band.
+     *
+     * @param item the item offered to the matrix
+     * @param output the tab sink
+     */
+    public static void essenceMatrix(Item item, CreativeModeTab.Output output) {
+        acceptRows(TabMatrix.essence(), item, output);
+    }
+
+    /**
+     * The Spirit Ores tab matrix (canon A63): every available source
+     * across the same ladder - IE's rows exist only when IE does.
+     *
+     * @param item the item offered to the matrix
+     * @param output the tab sink
+     */
+    public static void oreMatrix(Item item, CreativeModeTab.Output output) {
+        acceptRows(TabMatrix.spiritOres(), item, output);
+    }
+
+    /**
+     * The Spirit Ingots tab matrix (canon A63): the ore ladder's
+     * refine half, same sources, same stamps.
+     *
+     * @param item the item offered to the matrix
+     * @param output the tab sink
+     */
+    public static void ingotMatrix(Item item, CreativeModeTab.Output output) {
+        acceptRows(TabMatrix.spiritIngots(), item, output);
     }
 
     /**
@@ -412,13 +554,16 @@ public final class Items {
 
     /**
      * @param path the registry path (namespace already filtered)
-     * @return false for the four families that never show an unstamped
-     *     row (canon A24: oils, cores, herbs, pouches - pills keep
-     *     theirs; seeds are plain by A54.4, not blank-row mechanics)
+     * @return false for the families that never show an unstamped row
+     *     (canon A24's four - oils, cores, herbs, pouches - plus the
+     *     A62/A63 refined trio: an unstamped essence/ore/ingot is
+     *     unobtainable - pills keep theirs, A24's asymmetry stands)
      */
     private static boolean showsBlankRow(String path) {
         return !isOilPath(path) && !isPouchPath(path)
-                && !isCorePath(path) && !isHerbPath(path);
+                && !isCorePath(path) && !isHerbPath(path)
+                && !isEssencePath(path) && !isOrePath(path)
+                && !isIngotPath(path);
     }
 
     /**

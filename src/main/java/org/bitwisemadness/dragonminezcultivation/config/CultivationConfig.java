@@ -109,6 +109,7 @@ public final class CultivationConfig {
             HERB_ACCRUAL_QUANTITY_EXPONENT;
     private static final ForgeConfigSpec.DoubleValue
             HERB_ACCRUAL_PURITY_SCALE;
+    private static final ForgeConfigSpec.DoubleValue SPIRIT_ORE_DROP_CHANCE;
     private static final ForgeConfigSpec.BooleanValue TRICKLE_ENABLED;
     private static final ForgeConfigSpec.DoubleValue TRICKLE_RATE_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue FOCUS_RESEARCH_COST;
@@ -570,6 +571,21 @@ public final class CultivationConfig {
                 .comment("Bonus at full purity on top of the quantity gate",
                         "(0.5 = a pure nexus site accrues 1.5x the rate).")
                 .defineInRange("accrualPurityScale", 0.5D, 0.0D, 10.0D);
+        builder.pop();
+
+        builder.comment("Spirit ore drops (canon A66): mining a source ore",
+                "block may drop a spirit ore, whose realm and grade come",
+                "from the ley read at the mining spot through the SAME",
+                "rule and the SAME curves spirit herbs start from (the",
+                "herbs.accrual* shape knobs are reused - one rule, one",
+                "reader - FLAGged choice); a ley that is absent or dead",
+                "(quantity 0) drops nothing, matching A51's zero",
+                "principle.").push("spiritOres");
+        SPIRIT_ORE_DROP_CHANCE = builder
+                .comment("Chance a mined source ore drops a spirit ore",
+                        "(0.01 = one in a hundred, canon A66.1; 0 turns",
+                        "the drop off entirely).")
+                .defineInRange("dropChance", 0.01D, 0.0D, 1.0D);
         builder.pop();
 
         builder.comment("World trickle (decision 2): combat, mining,",
@@ -1534,6 +1550,18 @@ public final class CultivationConfig {
             return 0.5D;
         }
         return HERB_ACCRUAL_PURITY_SCALE.get();
+    }
+
+    /**
+     * The A66 mining-drop chance (canon A66.1: ships at 1%).
+     *
+     * @return the chance a mined source ore drops a spirit ore
+     */
+    public static double spiritOreDropChance() {
+        if (!SPEC.isLoaded()) {
+            return 0.01D;
+        }
+        return SPIRIT_ORE_DROP_CHANCE.get();
     }
 
     /**

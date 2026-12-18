@@ -14,6 +14,7 @@ import net.minecraft.world.level.Level;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.client.color.RealmTints;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
 
@@ -102,11 +103,18 @@ public class StampedItem extends Item {
     }
 
     /**
-     * @return whether this item is one of the spirit herbs (A50.4a)
+     * @return whether this item is one of the spirit herbs (A50.4a) -
+     *     the species table answers, since canon A63's
+     *     {@code spirit_ore}/{@code spirit_ingot} share the prefix and
+     *     are no species' herb
      */
     private boolean isSpiritHerb() {
         ResourceLocation id = ForgeRegistries.ITEMS.getKey(this);
-        return id != null && PouchKind.spiritSpecies(id.toString()).isPresent();
+        if (id == null || !id.getPath().startsWith(SpiritSpecies.SPIRIT_PREFIX)) {
+            return false;
+        }
+        return SpiritSpecies.byId(id.getPath()
+                .substring(SpiritSpecies.SPIRIT_PREFIX.length())).isPresent();
     }
 
     /**

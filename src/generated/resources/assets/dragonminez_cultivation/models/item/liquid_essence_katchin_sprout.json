@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "dragonminez_cultivation:item/liquid_essence_katchin_sprout_base",
+    "layer1": "dragonminez_cultivation:item/liquid_essence_katchin_sprout_overlay"
+  }
+}

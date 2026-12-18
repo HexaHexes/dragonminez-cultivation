@@ -8,6 +8,7 @@ import net.neoforged.fml.common.Mod;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyReload;
@@ -19,7 +20,9 @@ import org.bitwisemadness.dragonminezcultivation.datagen.AlchemyProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.FengShuiProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.ProgressionProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RecipeRemovalProvider;
+import org.bitwisemadness.dragonminezcultivation.datagen.RefineRecipeProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RealmLadderProvider;
+import org.bitwisemadness.dragonminezcultivation.datagen.SpiritItemModelsProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.SpiritEligibleSpeciesProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.SpiritHerbTagProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.SpiritWorldgenProvider;
@@ -37,8 +40,10 @@ import org.bitwisemadness.dragonminezcultivation.registry.BlockEntities;
 import org.bitwisemadness.dragonminezcultivation.registry.Effects;
 import org.bitwisemadness.dragonminezcultivation.registry.Features;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
+import org.bitwisemadness.dragonminezcultivation.registry.Recipes;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritEligibilityReload;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritHerbEvents;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritOreDrops;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritSpawnEvents;
 import org.bitwisemadness.dragonminezcultivation.teaching.TeachingReload;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderReload;
@@ -89,6 +94,8 @@ public final class DragonMineZCultivation {
         CultivationAttributes.register(
                 FMLJavaModLoadingContext.get().getModEventBus());
         Items.register(FMLJavaModLoadingContext.get().getModEventBus());
+        // Canon A62: the NBT-transferring refine recipe's serializer.
+        Recipes.register(FMLJavaModLoadingContext.get().getModEventBus());
         Effects.register(FMLJavaModLoadingContext.get().getModEventBus());
         BlockEntities.REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
         Features.REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
@@ -121,6 +128,12 @@ public final class DragonMineZCultivation {
                 .addListener(FengShuiProvider::onGatherData);
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(RecipeRemovalProvider::onGatherData);
+        // Canon A62/A63: the refine recipe rows and the refined-family
+        // item models both derive from their Java tables (datagen).
+        FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(RefineRecipeProvider::onGatherData);
+        FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(SpiritItemModelsProvider::onGatherData);
         MinecraftForge.EVENT_BUS.addGenericListener(
                 Entity.class, CultivationData::onAttachCapabilities);
         // Spatial backpack (canon A21): the wrapper capability rides our
@@ -145,6 +158,10 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onLevelLoad);
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onLevelUnload);
         MinecraftForge.EVENT_BUS.addListener(SpiritSpawnEvents::onFinalizeSpawn);
+        // Canon A66: the spirit-ore mining drop. LOWEST so a break
+        // another mod already cancelled can never yield one.
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST,
+                SpiritOreDrops::onBlockBreak);
         // Canon A54: the herb growth throttle and the plant-at-floor stamp.
         MinecraftForge.EVENT_BUS.addListener(SpiritHerbEvents::onCropGrowPre);
         MinecraftForge.EVENT_BUS.addListener(SpiritHerbEvents::onBlockPlace);

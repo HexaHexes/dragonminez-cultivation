@@ -75,7 +75,13 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.core.NonNullList;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -106,6 +112,8 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.registry.Effects;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
+import org.bitwisemadness.dragonminezcultivation.registry.SpiritSources;
+import org.bitwisemadness.dragonminezcultivation.recipe.RefineRecipe;
 import org.bitwisemadness.dragonminezcultivation.util.DisplayPrecision;
 import org.bitwisemadness.dragonminezcultivation.util.NoCapCurve;
 import com.mojang.authlib.GameProfile;
@@ -213,6 +221,9 @@ import org.bitwisemadness.dragonminezcultivation.item.PouchKind;
 import org.bitwisemadness.dragonminezcultivation.item.StampedItem;
 import org.bitwisemadness.dragonminezcultivation.item.TabMatrix;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritOreDrops;
+import org.bitwisemadness.dragonminezcultivation.spirit.HerbAccrualMath;
+import net.minecraftforge.event.level.BlockEvent;
 import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
 import net.minecraft.world.entity.SlotAccess;
 import net.minecraft.world.flag.FeatureFlags;
@@ -3013,6 +3024,19 @@ public final class SmokeGameTests {
                         + " must register as a 64-stack, got " + item);
             }
         }
+        // A62/A63: the refined trio registers as spirit materials
+        // (16-stack like every other spirit material, issue #2 - FLAG
+        // in the report: 64 was the alternative).
+        for (String id : new String[] {
+                "liquid_essence", "spirit_ore", "spirit_ingot"}) {
+            Item item = ForgeRegistries.ITEMS.getValue(
+                    new ResourceLocation(DragonMineZCultivation.MOD_ID, id));
+            if (item == null || item == net.minecraft.world.item.Items.AIR
+                    || item.getMaxStackSize() != 16) {
+                throw new IllegalStateException(id
+                        + " must register as a 16-stack, got " + item);
+            }
+        }
         boolean gemRegisters = PouchKind.registers(PouchKind.GEM, LoaderAccess::isLoaded);
         // A41's clean registry swap: the three per-path ids vanish.
         for (String id : new String[] {
@@ -3074,7 +3098,8 @@ public final class SmokeGameTests {
             }
         }
         for (String tab : new String[]{"beast_cores", "spirit_herbs", "pills",
-                "oils", "pouches"}) {
+                "oils", "pouches", "liquid_essence", "spirit_ores",
+                "spirit_ingots"}) {
             if (!BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(
                     new ResourceLocation(DragonMineZCultivation.MOD_ID, tab))) {
                 throw new IllegalStateException(
@@ -3512,14 +3537,34 @@ public final class SmokeGameTests {
         int pouchCount = ourItemCount("pouch_");
         List<ItemStack> pouches = TabMatrix.pouches();
         int expectedPouches = pouchCount * spiritual * grades * 2;
+        // A62: the eight textured crops x ladder x grade; A63: the
+        // spirit materials run the SAME ladder over the sources this
+        // environment carries (IE's rows only when IE is loaded).
+        List<ItemStack> essence = TabMatrix.essence();
+        int expectedEssence = SpiritSpecies.ESSENCE_CROPS.size()
+                * energy * grades;
+        int sourceCount = SpiritSources.available().size();
+        List<ItemStack> ores = TabMatrix.spiritOres();
+        int expectedOres = sourceCount * energy * grades;
+        List<ItemStack> ingots = TabMatrix.spiritIngots();
+        int expectedIngots = sourceCount * energy * grades;
 
         if (pills.size() != expectedPills || oils.size() != expectedOils
                 || cores.size() != expectedCores || herbs.size() != expectedHerbs
-                || pouches.size() != expectedPouches) {
+                || pouches.size() != expectedPouches
+                || essence.size() != expectedEssence
+                || ores.size() != expectedOres
+                || ingots.size() != expectedIngots) {
             throw new IllegalStateException("matrix sizes must be " + expectedPills + "/"
                     + expectedOils + "/" + expectedCores + "/" + expectedHerbs + "/"
-                    + expectedPouches + ", got " + pills.size() + "/" + oils.size()
-                    + "/" + cores.size() + "/" + herbs.size() + "/" + pouches.size());
+                    + expectedPouches + "/" + expectedEssence + "/" + expectedOres
+                    + "/" + expectedIngots + ", got " + pills.size() + "/" + oils.size()
+                    + "/" + cores.size() + "/" + herbs.size() + "/" + pouches.size()
+                    + "/" + essence.size() + "/" + ores.size() + "/" + ingots.size());
+        }
+        if (sourceCount < 1) {
+            throw new IllegalStateException("vanilla sources must always be"
+                    + " available, got " + sourceCount);
         }
 
         // A55: the full grade band is really present - one cell of the
@@ -3753,6 +3798,105 @@ public final class SmokeGameTests {
             }
         }
 
+        CreativeModeTab essenceTab = Items.LIQUID_ESSENCE_TAB.get();
+        essenceTab.buildContents(params);
+        List<String> cropIds = SpiritSpecies.ESSENCE_CROPS.stream()
+                .map(SpiritSpecies.Entry::id).toList();
+        for (ItemStack shown : essenceTab.getDisplayItems()) {
+            String path = BuiltInRegistries.ITEM.getKey(shown.getItem()).getPath();
+            CompoundTag tag = shown.getTag();
+            if (!"liquid_essence".equals(path) || tag == null
+                    || !tag.contains(SpiritStamps.REALM_STAGE)
+                    || !tag.contains(SpiritStamps.GRADE)
+                    || !tag.contains(SpiritStamps.SOURCE_SPECIES)) {
+                throw new IllegalStateException("the Liquid Essence tab must show"
+                        + " only stamped essence rows (A62/A24), found " + path
+                        + " " + tag);
+            }
+            if (!cropIds.contains(tag.getString(SpiritStamps.SOURCE_SPECIES))) {
+                throw new IllegalStateException("an essence row must carry one of"
+                        + " the eight textured crops (A62.1: never senzu), got "
+                        + tag.getString(SpiritStamps.SOURCE_SPECIES));
+            }
+            // A62: generic name, no bloodline class riding along (A25
+            // would prefix the stack from it).
+            if (tag.contains(SpiritStamps.BLOODLINE_CLASS)
+                    || !"Liquid Essence".equals(shown.getHoverName().getString())) {
+                throw new IllegalStateException("essence rows must stay"
+                        + " class-free and named Liquid Essence, got tag "
+                        + tag + " name " + shown.getHoverName().getString());
+            }
+        }
+
+        List<String> availableSources = SpiritSources.available().stream()
+                .map(SpiritSources.Entry::id).toList();
+        List<String> sortedSources = availableSources.stream().sorted().toList();
+        CreativeModeTab oresTab = Items.SPIRIT_ORES_TAB.get();
+        oresTab.buildContents(params);
+        for (ItemStack shown : oresTab.getDisplayItems()) {
+            String path = BuiltInRegistries.ITEM.getKey(shown.getItem()).getPath();
+            CompoundTag tag = shown.getTag();
+            if (!"spirit_ore".equals(path) || tag == null
+                    || !tag.contains(SpiritStamps.REALM_STAGE)
+                    || !availableSources.contains(
+                            tag.getString(SpiritSources.STAMP))) {
+                throw new IllegalStateException("the Spirit Ores tab must show"
+                        + " only stamped rows over AVAILABLE sources (A63:"
+                        + " an absent optional mod has no rows), found " + path
+                        + " " + tag);
+            }
+            if (tag.contains(SpiritStamps.BLOODLINE_CLASS)) {
+                throw new IllegalStateException("spirit ore rows must not carry"
+                        + " a bloodline class, got " + tag);
+            }
+        }
+
+        CreativeModeTab ingotsTab = Items.SPIRIT_INGOTS_TAB.get();
+        ingotsTab.buildContents(params);
+        for (ItemStack shown : ingotsTab.getDisplayItems()) {
+            String path = BuiltInRegistries.ITEM.getKey(shown.getItem()).getPath();
+            CompoundTag tag = shown.getTag();
+            if (!"spirit_ingot".equals(path) || tag == null
+                    || !tag.contains(SpiritStamps.REALM_STAGE)
+                    || !availableSources.contains(
+                            tag.getString(SpiritSources.STAMP))) {
+                throw new IllegalStateException("the Spirit Ingots tab must show"
+                        + " only stamped rows over available sources, found "
+                        + path + " " + tag);
+            }
+            if (tag.contains(SpiritStamps.BLOODLINE_CLASS)) {
+                throw new IllegalStateException("spirit ingot rows must not carry"
+                        + " a bloodline class, got " + tag);
+            }
+        }
+        // A76: every ore/ingot row names its counterpart VERBATIM
+        // (including IE's "Raw Bauxite"/"Aluminium Ingot" spellings);
+        // the NBT stamps are the only stack distinction.
+        Map<String, String> oreNames = Map.of(
+                "iron", "Raw Iron", "gold", "Raw Gold",
+                "copper", "Raw Copper", "lead", "Raw Lead",
+                "silver", "Raw Silver", "uranium", "Raw Uranium",
+                "aluminum", "Raw Bauxite", "nickel", "Raw Nickel");
+        Map<String, String> ingotNames = Map.of(
+                "iron", "Iron Ingot", "gold", "Gold Ingot",
+                "copper", "Copper Ingot", "lead", "Lead Ingot",
+                "silver", "Silver Ingot", "uranium", "Uranium Ingot",
+                "aluminum", "Aluminium Ingot", "nickel", "Nickel Ingot");
+        requireCounterpartNames(oresTab.getDisplayItems(), oreNames,
+                availableSources, "Spirit Ores");
+        requireCounterpartNames(ingotsTab.getDisplayItems(), ingotNames,
+                availableSources, "Spirit Ingots");
+
+        // The IE gate: without Immersive Engineering its sources are
+        // simply absent from both ladders (canon A63, the Apotheosis
+        // gem-pouch pattern).
+        if (ModList.get().isLoaded("immersiveengineering")
+                != availableSources.stream().anyMatch(id -> id.startsWith("ie_"))) {
+            throw new IllegalStateException("IE sources must appear iff"
+                    + " Immersive Engineering is loaded, sources="
+                    + availableSources);
+        }
+
         CreativeModeTab pouchesTab = Items.POUCHES_TAB.get();
         pouchesTab.buildContents(params);
         boolean pouchShown = false;
@@ -3819,8 +3963,44 @@ public final class SmokeGameTests {
                 "Spirit Herbs");
         requireTabOrder(pillsTab.getDisplayItems(), TabMatrix.PILL_ORDER, "Pills");
         requireTabOrder(oilsTab.getDisplayItems(), TabMatrix.OILS_ORDER, "Oils");
+        requireTabOrder(essenceTab.getDisplayItems(), TabMatrix.ESSENCE_ORDER,
+                "Liquid Essence");
+        requireTabOrder(oresTab.getDisplayItems(), TabMatrix.ORES_ORDER,
+                "Spirit Ores");
+        requireTabOrder(ingotsTab.getDisplayItems(), TabMatrix.INGOTS_ORDER,
+                "Spirit Ingots");
         requireTabOrder(pouchesTab.getDisplayItems(), TabMatrix.POUCHES_ORDER,
                 "Pouches");
+
+        // A63: the new tabs open on realm1/grade1 (species/source
+        // tiebreak) and close on the ladder's top cell.
+        ItemStack firstEssence = firstStamped(essenceTab.getDisplayItems());
+        CompoundTag essenceFirstTag = firstEssence == null ? null : firstEssence.getTag();
+        if (essenceFirstTag == null || firstEssence.getItem() != Items.LIQUID_ESSENCE.get()
+                || essenceFirstTag.getInt(SpiritStamps.REALM_STAGE) != 1
+                || essenceFirstTag.getInt(SpiritStamps.GRADE) != 1
+                || !"aura_lily".equals(
+                        essenceFirstTag.getString(SpiritStamps.SOURCE_SPECIES))) {
+            throw new IllegalStateException("the Liquid Essence tab must open with"
+                    + " the aura_lily realm1 grade1 row, got " + essenceFirstTag);
+        }
+        ItemStack lastEssence = lastStamped(essenceTab.getDisplayItems());
+        CompoundTag essenceLastTag = lastEssence == null ? null : lastEssence.getTag();
+        if (essenceLastTag == null
+                || essenceLastTag.getInt(SpiritStamps.REALM_STAGE) != energy
+                || essenceLastTag.getInt(SpiritStamps.GRADE) != TabMatrix.GRADE_MAX
+                || !"zenkai_lotus".equals(
+                        essenceLastTag.getString(SpiritStamps.SOURCE_SPECIES))) {
+            throw new IllegalStateException("the Liquid Essence tab must close with"
+                    + " the zenkai_lotus realm" + energy + " grade"
+                    + TabMatrix.GRADE_MAX + " cell, got " + essenceLastTag);
+        }
+        requireTabOpenClose(oresTab.getDisplayItems(),
+                sortedSources.get(0), sortedSources.get(sortedSources.size() - 1),
+                energy, "Spirit Ores");
+        requireTabOpenClose(ingotsTab.getDisplayItems(),
+                sortedSources.get(0), sortedSources.get(sortedSources.size() - 1),
+                energy, "Spirit Ingots");
 
         ItemStack firstCore = firstStamped(coresTab.getDisplayItems());
         CompoundTag coreFirstTag = firstCore == null ? null : firstCore.getTag();
@@ -3969,6 +4149,18 @@ public final class SmokeGameTests {
         requireRealmGradeLines(rowAt(pouches, Items.POUCH_MATERIALS.get(),
                 PouchTags.POUCH_REALM, 1, PouchTags.POUCH_GRADE, 1),
                 helper, Track.SPIRITUAL, "materials pouch rows");
+        // A62/A63: the refined trio carries the same combined line on
+        // the ki ladder (A36: essence, ores and ingots are energy-path
+        // materials like herbs and cores).
+        requireRealmGradeLines(rowAt(essence, Items.LIQUID_ESSENCE.get(),
+                SpiritStamps.REALM_STAGE, 1, SpiritStamps.GRADE, 1),
+                helper, Track.ENERGY, "liquid essence rows");
+        requireRealmGradeLines(rowAt(ores, Items.SPIRIT_ORE.get(),
+                SpiritStamps.REALM_STAGE, 1, SpiritStamps.GRADE, 1),
+                helper, Track.ENERGY, "spirit ore rows");
+        requireRealmGradeLines(rowAt(ingots, Items.SPIRIT_INGOT.get(),
+                SpiritStamps.REALM_STAGE, 1, SpiritStamps.GRADE, 1),
+                helper, Track.ENERGY, "spirit ingot rows");
         String herbName = rowAt(herbs, herb, SpiritStamps.REALM_STAGE, 1,
                 SpiritStamps.GRADE, 1).getHoverName().getString();
         for (String prefix : new String[]{"Mortal ", "Spirit ", "Demon ",
@@ -3986,7 +4178,8 @@ public final class SmokeGameTests {
             throw new IllegalStateException("a blank pill must not show the realm line");
         }
 
-        // A55: the five category tabs chain in the ruling's order.
+        // A55 + A63: eight tabs - A63's families sit after Oils
+        // (the brief's stated default), Pouches stays the storage tail.
         ResourceLocation beastCoresId = new ResourceLocation(
                 DragonMineZCultivation.MOD_ID, "beast_cores");
         ResourceLocation spiritHerbsId = new ResourceLocation(
@@ -3995,17 +4188,30 @@ public final class SmokeGameTests {
                 DragonMineZCultivation.MOD_ID, "pills");
         ResourceLocation oilsId = new ResourceLocation(
                 DragonMineZCultivation.MOD_ID, "oils");
+        ResourceLocation essenceId = new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "liquid_essence");
+        ResourceLocation oresId = new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "spirit_ores");
+        ResourceLocation ingotsId = new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "spirit_ingots");
         if (!Items.BEAST_CORES_TAB.get().tabsBefore.isEmpty()
                 || !Items.SPIRIT_HERBS_TAB.get().tabsBefore.contains(beastCoresId)
                 || !Items.PILLS_TAB.get().tabsBefore.contains(spiritHerbsId)
                 || !Items.OILS_TAB.get().tabsBefore.contains(pillsId)
-                || !Items.POUCHES_TAB.get().tabsBefore.contains(oilsId)) {
+                || !Items.LIQUID_ESSENCE_TAB.get().tabsBefore.contains(oilsId)
+                || !Items.SPIRIT_ORES_TAB.get().tabsBefore.contains(essenceId)
+                || !Items.SPIRIT_INGOTS_TAB.get().tabsBefore.contains(oresId)
+                || !Items.POUCHES_TAB.get().tabsBefore.contains(ingotsId)) {
             throw new IllegalStateException("the tabs must chain Beast Cores | Spirit"
-                    + " Herbs | Pills | Oils | Pouches, got cores="
+                    + " Herbs | Pills | Oils | Liquid Essence | Spirit Ores |"
+                    + " Spirit Ingots | Pouches, got cores="
                     + Items.BEAST_CORES_TAB.get().tabsBefore + " herbs="
                     + Items.SPIRIT_HERBS_TAB.get().tabsBefore + " pills="
                     + Items.PILLS_TAB.get().tabsBefore + " oils="
-                    + Items.OILS_TAB.get().tabsBefore + " pouches="
+                    + Items.OILS_TAB.get().tabsBefore + " essence="
+                    + Items.LIQUID_ESSENCE_TAB.get().tabsBefore + " ores="
+                    + Items.SPIRIT_ORES_TAB.get().tabsBefore + " ingots="
+                    + Items.SPIRIT_INGOTS_TAB.get().tabsBefore + " pouches="
                     + Items.POUCHES_TAB.get().tabsBefore);
         }
         helper.succeed();
@@ -4028,6 +4234,7 @@ public final class SmokeGameTests {
         List<ItemStack> cores = TabMatrix.cores();
         List<ItemStack> herbs = TabMatrix.herbs();
         List<ItemStack> pouches = TabMatrix.pouches();
+        List<ItemStack> essence = TabMatrix.essence();
 
         // A36: each pill colours by its own path's realm ladder.
         requireRealmDrivesTint(pillColor(pills, Items.PILL.get(), Track.PHYSICAL,
@@ -4062,6 +4269,13 @@ public final class SmokeGameTests {
         requireRealmDrivesTint(pouchColor(pouches, Items.POUCH_MATERIALS.get(), 0,
                 1, 1), pouchColor(pouches, Items.POUCH_MATERIALS.get(), 0,
                 realms, 1), "materials pouch");
+
+        // A62/A63 + A76: essence rides the ki ladder on layer0 (the
+        // shared RealmTints bucket); ore/ingot register no colour
+        // handler - their pins live in the tab test's name checks.
+        requireRealmDrivesTint(spiritColor(essence, Items.LIQUID_ESSENCE.get(), 0,
+                1, 1), spiritColor(essence, Items.LIQUID_ESSENCE.get(), 0, realms, 1),
+                "liquid essence");
 
         // The three paths never share a colour at the same realm (A36).
         int physical = pillColor(pills, Items.PILL.get(), Track.PHYSICAL,
@@ -4099,17 +4313,436 @@ public final class SmokeGameTests {
                 pouchColor(pouches, Items.POUCH_PILL.get(), 1, 5, 9),
                 "pill pouch layer1");
 
+        // A62/A63 + A76: grade intensity rides essence' layer0 (A35),
+        // and essence' layer1 wears the grade ramp like every
+        // two-layer family (ore/ingot stay untinted - A76).
+        requireGradeDrivesTint(spiritColor(essence, Items.LIQUID_ESSENCE.get(), 0,
+                5, 1), spiritColor(essence, Items.LIQUID_ESSENCE.get(), 0, 5, 9),
+                "liquid essence layer0");
+        requireGradeDrivesTint(spiritColor(essence, Items.LIQUID_ESSENCE.get(), 1,
+                5, 1), spiritColor(essence, Items.LIQUID_ESSENCE.get(), 1, 5, 9),
+                "liquid essence layer1");
+        // The grade color itself is the shared ramp (A26/A50.1): the
+        // value the tooltip's grade segment shows.
+        if (spiritColor(essence, Items.LIQUID_ESSENCE.get(), 1, 5, 7)
+                != RealmTints.getGradeColor(7)) {
+            throw new IllegalStateException("the essence layer1 must be the shared"
+                    + " grade ramp, got " + Integer.toHexString(spiritColor(essence,
+                            Items.LIQUID_ESSENCE.get(), 1, 5, 7)));
+        }
+
         // A50.1: layer1 ignores the realm - the grade alone drives it.
         if (pillColor(pills, Items.PILL.get(), Track.ENERGY, 1, 1, 1)
                 != pillColor(pills, Items.PILL.get(), Track.ENERGY, 1, realms, 1)) {
             throw new IllegalStateException("layer1 must follow the grade only, not the"
                     + " realm (A50.1)");
         }
+        if (spiritColor(essence, Items.LIQUID_ESSENCE.get(), 1, 1, 1)
+                != spiritColor(essence, Items.LIQUID_ESSENCE.get(), 1, realms, 1)) {
+            throw new IllegalStateException("the essence layer1 must follow the"
+                    + " grade only, not the realm (A50.1)");
+        }
         helper.succeed();
     }
 
     private static Slot slotWith(ItemStack stack) {
         return new Slot(new SimpleContainer(stack), 0, 0, 0);
+    }
+
+    /** A62/A63: a refined-family row's tint through the shared helper. */
+    private static int spiritColor(List<ItemStack> rows, Item item, int tintIndex,
+            int realm, int grade) {
+        return AlchemyTintHelper.getSpiritTint(rowAt(rows, item,
+                SpiritStamps.REALM_STAGE, realm, SpiritStamps.GRADE, grade),
+                tintIndex);
+    }
+
+    /**
+     * One 1x1 crafting grid holding exactly the given stack - the
+     * shape the refine match requires (one occupied slot, canon A62).
+     *
+     * @param stack the single input
+     * @return the grid
+     */
+    private static TransientCraftingContainer gridOf(ItemStack stack) {
+        // A real menu keeps every constructor parameter non-null
+        // (SpotBugs' NP rules); the grid itself never moves slots.
+        AbstractContainerMenu menu = new AbstractContainerMenu(
+                MenuType.CRAFTING, 0) {
+            @Override
+            public ItemStack quickMoveStack(Player player, int index) {
+                return ItemStack.EMPTY;
+            }
+
+            @Override
+            public boolean stillValid(Player player) {
+                return true;
+            }
+        };
+        return new TransientCraftingContainer(menu, 1, 1,
+                NonNullList.of(ItemStack.EMPTY, stack));
+    }
+
+    /**
+     * @param manager the level's recipe manager
+     * @param path the recipe path under our namespace
+     * @return that recipe, cast to the refine type
+     */
+    private static RefineRecipe refineRecipe(RecipeManager manager, String path) {
+        Optional<? extends Recipe<?>> recipe = manager.byKey(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, path));
+        if (recipe.isEmpty() || !(recipe.get() instanceof RefineRecipe)) {
+            throw new IllegalStateException("the " + path + " refine recipe must"
+                    + " ship as our serializer, got " + recipe);
+        }
+        return (RefineRecipe) recipe.get();
+    }
+
+    /**
+     * A62 + A62.1: THE refining seam - the datapack rows exist and are
+     * typed as ours, they answer the crafting-table recipe type, a
+     * stamped herb refines 1:1 into essence keeping realm, grade and
+     * species (and every other canon stamp but the bloodline class,
+     * which would rename the output), the display name stays generic,
+     * a senzu bean or a senzu spirit crop NEVER matches, a wrong input
+     * matches nothing, and spirit ore refines to spirit ingot keeping
+     * its stamps and its {@code source}.
+     */
+    @GameTest(template = "empty")
+    public static void liquid_essence_refine_keeps_stamps(GameTestHelper helper) {
+        RecipeManager manager = helper.getLevel().getServer().getRecipeManager();
+
+        // The nine shipped rows (8 crops + the ore/ingot pair) exist,
+        // carry our serializer, and answer RecipeType.CRAFTING - the
+        // mechanism that puts them in front of a crafting table.
+        List<String> shipped = new ArrayList<>();
+        for (SpiritSpecies.Entry crop : SpiritSpecies.ESSENCE_CROPS) {
+            shipped.add("liquid_essence_" + crop.id());
+        }
+        shipped.add("spirit_ingot_from_spirit_ore");
+        for (String path : shipped) {
+            RefineRecipe recipe = refineRecipe(manager, path);
+            if (recipe.getType() != RecipeType.CRAFTING) {
+                throw new IllegalStateException(path + " must be craftable in a"
+                        + " crafting table (RecipeType.CRAFTING), got "
+                        + recipe.getType());
+            }
+        }
+        if (shipped.size() != SpiritSpecies.ESSENCE_CROPS.size() + 1
+                || SpiritSpecies.ESSENCE_CROPS.size() != 8) {
+            throw new IllegalStateException("A62/A62.1: exactly eight crop rows"
+                    + " plus the ingot row must ship, got " + shipped.size());
+        }
+
+        // 1) herb -> essence keeps the canon stamps (A62).
+        Item herb = Items.spiritItem("zenkai_lotus").orElseThrow();
+        ItemStack input = new ItemStack(herb);
+        CompoundTag stamps = input.getOrCreateTag();
+        stamps.putInt(SpiritStamps.REALM_STAGE, 5);
+        stamps.putInt(SpiritStamps.GRADE, 7);
+        stamps.putString(SpiritStamps.SOURCE_SPECIES, "zenkai_lotus");
+        stamps.putString(SpiritStamps.BLOODLINE_CLASS, "divine");
+        stamps.putFloat(SpiritStamps.ENERGY_AMOUNT, 700.0F);
+        stamps.putFloat(SpiritStamps.ENERGY_DENSITY, 1.0F);
+        TransientCraftingContainer grid = gridOf(input);
+        RefineRecipe essenceRecipe = refineRecipe(manager,
+                "liquid_essence_zenkai_lotus");
+        if (!essenceRecipe.matches(grid, helper.getLevel())) {
+            throw new IllegalStateException("a stamped zenkai lotus must refine");
+        }
+        ItemStack essence = essenceRecipe.assemble(grid,
+                helper.getLevel().registryAccess());
+        CompoundTag outTag = essence.getTag();
+        if (essence.getItem() != Items.LIQUID_ESSENCE.get() || outTag == null
+                || outTag.getInt(SpiritStamps.REALM_STAGE) != 5
+                || outTag.getInt(SpiritStamps.GRADE) != 7
+                || !"zenkai_lotus".equals(
+                        outTag.getString(SpiritStamps.SOURCE_SPECIES))
+                || Math.abs(outTag.getFloat(SpiritStamps.ENERGY_AMOUNT)
+                        - 700.0F) > 1.0E-6F
+                || outTag.contains(SpiritStamps.BLOODLINE_CLASS)) {
+            throw new IllegalStateException("refining must transfer realm, grade,"
+                    + " species and energy but never the bloodline class, got "
+                    + outTag);
+        }
+        if (!"Liquid Essence".equals(essence.getHoverName().getString())) {
+            throw new IllegalStateException("an essence must keep the generic"
+                    + " name (A62 flag), got "
+                    + essence.getHoverName().getString());
+        }
+
+        // 2) A62.1: senzu beans never refine - neither the DMZ bean
+        // nor our senzu spirit crop matches ANY shipped row.
+        List<ItemStack> senzuInputs = new ArrayList<>();
+        ResourceLocation dmzBean = new ResourceLocation("dragonminez",
+                "senzu_bean_blue");
+        if (ForgeRegistries.ITEMS.containsKey(dmzBean)) {
+            Item bean = ForgeRegistries.ITEMS.getValue(dmzBean);
+            if (bean != null) {
+                senzuInputs.add(new ItemStack(bean));
+            }
+        }
+        senzuInputs.add(new ItemStack(
+                Items.spiritItem("senzu_blue").orElseThrow()));
+        for (ItemStack senzu : senzuInputs) {
+            TransientCraftingContainer senzuGrid = gridOf(senzu);
+            for (String path : shipped) {
+                if (refineRecipe(manager, path).matches(senzuGrid,
+                        helper.getLevel())) {
+                    throw new IllegalStateException("senzu input must never"
+                            + " refine (A62.1), matched " + path + " for "
+                            + senzu);
+                }
+            }
+        }
+
+        // 3) A wrong input matches no refine row at all (the crafting
+        // table's no-op) - and no shipped row claims it either.
+        TransientCraftingContainer wrong = gridOf(
+                new ItemStack(net.minecraft.world.item.Items.COBBLESTONE));
+        for (String path : shipped) {
+            if (refineRecipe(manager, path).matches(wrong, helper.getLevel())) {
+                throw new IllegalStateException("cobblestone must never refine,"
+                        + " matched " + path);
+            }
+        }
+
+        // 4) spirit ore -> spirit ingot keeps the stamps and the source
+        // (A63: the same mechanism, the metal art follows the source).
+        ItemStack ore = new ItemStack(Items.SPIRIT_ORE.get());
+        CompoundTag oreStamps = ore.getOrCreateTag();
+        oreStamps.putInt(SpiritStamps.REALM_STAGE, 3);
+        oreStamps.putInt(SpiritStamps.GRADE, 9);
+        oreStamps.putString(SpiritSources.STAMP, "iron");
+        oreStamps.putFloat(SpiritStamps.ENERGY_AMOUNT, 900.0F);
+        TransientCraftingContainer oreGrid = gridOf(ore);
+        RefineRecipe ingotRecipe =
+                refineRecipe(manager, "spirit_ingot_from_spirit_ore");
+        if (!ingotRecipe.matches(oreGrid, helper.getLevel())) {
+            throw new IllegalStateException("a stamped spirit ore must refine");
+        }
+        ItemStack ingot = ingotRecipe.assemble(oreGrid,
+                helper.getLevel().registryAccess());
+        CompoundTag ingotTag = ingot.getTag();
+        if (ingot.getItem() != Items.SPIRIT_INGOT.get() || ingotTag == null
+                || ingotTag.getInt(SpiritStamps.REALM_STAGE) != 3
+                || ingotTag.getInt(SpiritStamps.GRADE) != 9
+                || !"iron".equals(ingotTag.getString(SpiritSources.STAMP))
+                || ingotTag.contains(SpiritStamps.BLOODLINE_CLASS)) {
+            throw new IllegalStateException("ore refining must keep realm, grade"
+                    + " and source, got " + ingotTag);
+        }
+        // A76: the refined ingot names its counterpart verbatim.
+        if (!"Iron Ingot".equals(ingot.getHoverName().getString())) {
+            throw new IllegalStateException("a refined ingot must name its"
+                    + " counterpart verbatim (A76), got "
+                    + ingot.getHoverName().getString());
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A66 + A66.1: the mining drop - the shipped chance is 1%, the
+     * block map covers the stone-variant ores only (FLAGged scope),
+     * the realm/grade rule is EXACTLY the herb wild-start at every
+     * ley reading, the chance and the ley both gate the drop (dead or
+     * absent ley drops nothing), the config knob drives the seam, and
+     * the live BreakEvent path never drops when the knob says 0.
+     */
+    @GameTest(template = "empty")
+    public static void spirit_ore_drops_ley_derived(GameTestHelper helper) {
+        // A66.1: the shipped default.
+        if (Math.abs(CultivationConfig.spiritOreDropChance() - 0.01D) > 1.0E-12D) {
+            throw new IllegalStateException("the spirit ore drop chance must"
+                    + " ship at 0.01 (A66.1), got "
+                    + CultivationConfig.spiritOreDropChance());
+        }
+
+        // A76 + A66: stone AND deepslate ores of a raw metal map to
+        // that metal (they drop the same raw item); nether gold
+        // (nuggets), gete debris, ancient debris and blocks never do.
+        if (!"iron".equals(SpiritSources.bySourceBlock(
+                        new ResourceLocation("minecraft", "iron_ore"))
+                        .map(SpiritSources.Entry::id).orElse(""))
+                || !"iron".equals(SpiritSources.bySourceBlock(
+                        new ResourceLocation("minecraft", "deepslate_iron_ore"))
+                        .map(SpiritSources.Entry::id).orElse(""))
+                || !"copper".equals(SpiritSources.bySourceBlock(
+                        new ResourceLocation("dragonminez",
+                                "namek_deepslate_copper_ore"))
+                        .map(SpiritSources.Entry::id).orElse(""))
+                || SpiritSources.bySourceBlock(
+                        new ResourceLocation("minecraft", "nether_gold_ore"))
+                        .isPresent()
+                || SpiritSources.bySourceBlock(
+                        new ResourceLocation("minecraft", "ancient_debris"))
+                        .isPresent()
+                || SpiritSources.bySourceBlock(
+                        new ResourceLocation("dragonminez", "gete_debris_ore"))
+                        .isPresent()
+                || SpiritSources.bySourceBlock(
+                        new ResourceLocation("minecraft", "cobblestone"))
+                        .isPresent()) {
+            throw new IllegalStateException("the source map must claim the raw"
+                    + " metal ores (stone + deepslate + namek twins) and nothing"
+                    + " else, iron=" + SpiritSources.bySourceBlock(
+                            new ResourceLocation("minecraft", "iron_ore"))
+                    + " netherGold=" + SpiritSources.bySourceBlock(
+                            new ResourceLocation("minecraft", "nether_gold_ore"))
+                    + " gete=" + SpiritSources.bySourceBlock(
+                            new ResourceLocation("dragonminez",
+                                    "gete_debris_ore")));
+        }
+
+        // The SAME rule as spirit herbs: ladderFor must equal the herb
+        // wild-start at every reading (canon A66 "same rule").
+        HerbAccrualMath.Curves curves = new HerbAccrualMath.Curves(
+                CultivationConfig.herbAccrualBaseRate(),
+                CultivationConfig.herbAccrualQuantityExponent(),
+                CultivationConfig.herbAccrualPurityScale());
+        int realmCap = RealmLadderManager.INSTANCE.requireLadder(Track.ENERGY)
+                .tiers().size();
+        double[][] readings = {{1.0D, 1.0D}, {0.5D, 0.25D}, {0.1D, 0.9D},
+                {0.0D, 1.0D}};
+        for (double[] reading : readings) {
+            HerbAccrualMath.Ladder herbStart = HerbAccrualMath.startLadder(
+                    reading[0], reading[1], curves, realmCap,
+                    SpiritRoll.MAX_GRADE);
+            if (!herbStart.equals(SpiritOreDrops.ladderFor(
+                    reading[0], reading[1]))) {
+                throw new IllegalStateException("the ore drop must start exactly"
+                        + " where a wild herb starts at (" + reading[0] + ", "
+                        + reading[1] + "), got "
+                        + SpiritOreDrops.ladderFor(reading[0], reading[1])
+                        + " vs " + herbStart);
+            }
+        }
+
+        RandomSource random = helper.getLevel().getRandom();
+        SpiritSources.Entry iron = SpiritSources.byId("iron").orElseThrow();
+        LeyInterop.SiteSample full = new LeyInterop.SiteSample(1.0D, 1.0D);
+        LeyInterop.SiteSample dead = new LeyInterop.SiteSample(0.0D, 0.7D);
+
+        // Chance gating on mock readings: forced 1.0 always drops a
+        // stamped ore at the ladder's top (full field + full purity),
+        // forced 0.0 never does.
+        ItemStack always = SpiritOreDrops.rollDrop(1.0D, Optional.of(full),
+                iron, random);
+        CompoundTag alwaysTag = always.getItem() == Items.SPIRIT_ORE.get()
+                ? always.getTag() : null;
+        if (alwaysTag == null || alwaysTag.getInt(SpiritStamps.REALM_STAGE)
+                != realmCap || alwaysTag.getInt(SpiritStamps.GRADE)
+                != SpiritRoll.MAX_GRADE
+                || !"iron".equals(alwaysTag.getString(SpiritSources.STAMP))) {
+            throw new IllegalStateException("a full field at full purity must"
+                    + " drop a top-of-ladder iron spirit ore, got " + alwaysTag);
+        }
+        // A76: the drop names its counterpart verbatim.
+        if (!"Raw Iron".equals(always.getHoverName().getString())) {
+            throw new IllegalStateException("a spirit ore must name its"
+                    + " counterpart verbatim (A76), got "
+                    + always.getHoverName().getString());
+        }
+        if (!SpiritOreDrops.rollDrop(0.0D, Optional.of(full), iron, random)
+                .isEmpty()) {
+            throw new IllegalStateException("chance 0 must never drop");
+        }
+
+        // Ley dead (quantity 0) or absent drops nothing - A51's zero
+        // principle (the random fallback was the flagged alternative).
+        if (!SpiritOreDrops.rollDrop(1.0D, Optional.empty(), iron, random)
+                .isEmpty()
+                || !SpiritOreDrops.rollDrop(1.0D, Optional.of(dead), iron, random)
+                        .isEmpty()) {
+            throw new IllegalStateException("a dead or absent ley must drop"
+                    + " nothing at any chance");
+        }
+
+        // The config knob drives the getter (set through the spec,
+        // restored in finally - the ley_spawn_knobs pattern).
+        ForgeConfigSpec.DoubleValue knob =
+                spawnDoubleKnob("SPIRIT_ORE_DROP_CHANCE");
+        double was = knob.get();
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(0, 1, 0));
+        // House-pattern mock player: makeMockServerPlayerInLevel runs
+        // a full placeNewPlayer login whose channel-less Connection
+        // NPEs here - the other BreakEvent tests use FakePlayer.
+        ServerPlayer player = new FakePlayer(level,
+                new GameProfile(UUID.randomUUID(), "spirit-ore-drop-test"));
+        player.getAbilities().instabuild = false;
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
+                new ItemStack(net.minecraft.world.item.Items.DIAMOND_PICKAXE));
+        try {
+            knob.set(0.5D);
+            if (Math.abs(CultivationConfig.spiritOreDropChance() - 0.5D)
+                    > 1.0E-12D) {
+                throw new IllegalStateException("the knob must drive the"
+                        + " getter, got "
+                        + CultivationConfig.spiritOreDropChance());
+            }
+            // The live seam with the chance off: an iron-ore break as a
+            // real (non-creative) player with a proper tool must drop
+            // nothing, whatever the ley under the structure reads.
+            knob.set(0.0D);
+            SpiritOreDrops.onBlockBreak(new BlockEvent.BreakEvent(level, pos,
+                    Blocks.IRON_ORE.defaultBlockState(), player));
+            if (countSpiritOreDrops(level, pos) != 0) {
+                throw new IllegalStateException("chance 0 must drop nothing"
+                        + " through the live break seam");
+            }
+            // Chance on: the seam either finds a dead ley (no drop) or
+            // spawns exactly one stamped ore - never two, never a
+            // malformed stamp.
+            knob.set(1.0D);
+            SpiritOreDrops.onBlockBreak(new BlockEvent.BreakEvent(level, pos,
+                    Blocks.IRON_ORE.defaultBlockState(), player));
+            int drops = countSpiritOreDrops(level, pos);
+            if (drops > 1) {
+                throw new IllegalStateException("one break may drop at most"
+                        + " one spirit ore, got " + drops);
+            }
+            for (ItemEntity entity : spiritOreDrops(level, pos)) {
+                CompoundTag tag = entity.getItem().getTag();
+                if (tag == null || tag.getInt(SpiritStamps.REALM_STAGE) < 1
+                        || tag.getInt(SpiritStamps.REALM_STAGE) > realmCap
+                        || tag.getInt(SpiritStamps.GRADE) < SpiritRoll.MIN_GRADE
+                        || tag.getInt(SpiritStamps.GRADE) > SpiritRoll.MAX_GRADE
+                        || !"iron".equals(tag.getString(SpiritSources.STAMP))) {
+                    throw new IllegalStateException("a live drop must carry a"
+                            + " ley-derived realm/grade and its source, got "
+                            + tag);
+                }
+            }
+        } finally {
+            knob.set(was);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * @param level the level the seam ran in
+     * @param pos the break position
+     * @return every spirit ore entity the seam spawned there
+     */
+    private static List<ItemEntity> spiritOreDrops(ServerLevel level, BlockPos pos) {
+        AABB box = new AABB(pos).inflate(2.0D);
+        List<ItemEntity> found = new ArrayList<>();
+        for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, box)) {
+            if (entity.getItem().getItem() == Items.SPIRIT_ORE.get()) {
+                found.add(entity);
+            }
+        }
+        return found;
+    }
+
+    /**
+     * @param level the level the seam ran in
+     * @param pos the break position
+     * @return how many spirit ore entities the seam spawned there
+     */
+    private static int countSpiritOreDrops(ServerLevel level, BlockPos pos) {
+        return spiritOreDrops(level, pos).size();
     }
 
     /**
@@ -4384,6 +5017,78 @@ public final class SmokeGameTests {
                         + describe(row));
             }
             previous = row;
+        }
+    }
+
+    /**
+     * A63: a source-keyed tab's open/close cells - realm1/grade1 on
+     * the alphabetically first source, the ladder's top cell on the
+     * last (the source string is the family's deterministic tiebreak).
+     *
+     * @param display the tab's display items in order
+     * @param firstSource the source that must open the tab
+     * @param lastSource the source that must close it
+     * @param topRealm the ladder's top realm
+     * @param who the tab name for the failure message
+     */
+    private static void requireTabOpenClose(Collection<ItemStack> display,
+            String firstSource, String lastSource, int topRealm, String who) {
+        ItemStack first = firstStamped(display);
+        CompoundTag firstTag = first == null ? null : first.getTag();
+        if (firstTag == null || firstTag.getInt(SpiritStamps.REALM_STAGE) != 1
+                || firstTag.getInt(SpiritStamps.GRADE) != 1
+                || !firstSource.equals(firstTag.getString(SpiritSources.STAMP))) {
+            throw new IllegalStateException("the " + who + " tab must open with the "
+                    + firstSource + " realm1 grade1 row, got " + firstTag);
+        }
+        ItemStack last = lastStamped(display);
+        CompoundTag lastTag = last == null ? null : last.getTag();
+        if (lastTag == null || lastTag.getInt(SpiritStamps.REALM_STAGE) != topRealm
+                || lastTag.getInt(SpiritStamps.GRADE) != TabMatrix.GRADE_MAX
+                || !lastSource.equals(lastTag.getString(SpiritSources.STAMP))) {
+            throw new IllegalStateException("the " + who + " tab must close with the "
+                    + lastSource + " realm" + topRealm + " grade"
+                    + TabMatrix.GRADE_MAX + " cell, got " + lastTag);
+        }
+    }
+
+    /**
+     * A76: a source-keyed tab's rows must each carry their
+     * counterpart's exact string, and every available source must
+     * appear (an absent optional mod contributes no rows and no
+     * expectations).
+     *
+     * @param display the tab's display items in order
+     * @param expected the source id to its verbatim counterpart name
+     * @param available the sources this environment carries
+     * @param who the tab name for the failure message
+     */
+    private static void requireCounterpartNames(Collection<ItemStack> display,
+            Map<String, String> expected, Collection<String> available,
+            String who) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (ItemStack row : display) {
+            CompoundTag tag = row.getTag();
+            if (tag == null) {
+                continue;
+            }
+            String source = tag.getString(SpiritSources.STAMP);
+            String want = expected.get(source);
+            if (want == null) {
+                throw new IllegalStateException(who + " row names an unknown"
+                        + " source '" + source + "'");
+            }
+            if (!want.equals(row.getHoverName().getString())) {
+                throw new IllegalStateException(who + " rows must carry the"
+                        + " counterpart's verbatim name (A76): source " + source
+                        + " must read '" + want + "', got '"
+                        + row.getHoverName().getString() + "'");
+            }
+            seen.add(source);
+        }
+        if (!seen.equals(new java.util.HashSet<>(available))) {
+            throw new IllegalStateException(who + " must show every available"
+                    + " source exactly, got " + seen + " vs " + available);
         }
     }
 

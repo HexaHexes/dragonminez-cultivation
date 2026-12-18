@@ -88,6 +88,14 @@ public final class ClientColorEvents {
             Items.BEAST_CORE.get()
         );
 
+        // Liquid essence (A62) takes the standard material tint via
+        // the shared RealmTints bucket; spirit ore/ingot register NO
+        // colour handler - A76 keeps their native colors.
+        event.register(
+            AlchemyTintHelper::getSpiritTint,
+            Items.LIQUID_ESSENCE.get()
+        );
+
         // Spirit herbs (A50.4b): the A26 layer0 plant tint is
         // unregistered TEMPORARILY - pending reinstatement on the
         // owner's word; the herb's tooltip lines still apply (A50.3).
