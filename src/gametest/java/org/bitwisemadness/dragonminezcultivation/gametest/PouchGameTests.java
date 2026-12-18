@@ -1253,7 +1253,53 @@ public final class PouchGameTests {
                 .get();
         assertInfusionLine(helper, new ItemStack(backpack),
                 lineKey, kiKey, 0x55FFFF);
+
+        // A82.1: oils wear the line - their item identity IS the
+        // infusion (no NBT needed), demonic reads body, ki reads ki.
+        assertInfusionLine(helper, new ItemStack(Items.OIL_DEMONIC.get()),
+                lineKey, bodyKey, 0xFF5555);
+        assertInfusionLine(helper, new ItemStack(Items.OIL_KI.get()),
+                lineKey, kiKey, 0x55FFFF);
+
+        // A82.1: pills and beast cores never show it - even fully
+        // stamped, their realm/grade lines carry no infusion line.
+        ItemStack meditationPill = new ItemStack(Items.PILL.get());
+        meditationPill.getOrCreateTag().putString(PillItem.TAG_PILL_PATH,
+                PillItem.PATH_KI);
+        meditationPill.getOrCreateTag().putInt(PouchTags.PILL_REALM, 1);
+        meditationPill.getOrCreateTag().putInt(PouchTags.SPIRIT_RANK, 1);
+        assertNoInfusionLine(helper, meditationPill, "a stamped ki pill");
+        ItemStack senzu = new ItemStack(Items.PILL_SENZU.get());
+        senzu.getOrCreateTag().putString(SenzuPillItem.TAG_SENZU_TYPE,
+                SenzuPillItem.TYPE_KI);
+        senzu.getOrCreateTag().putInt(PouchTags.PILL_REALM, 1);
+        senzu.getOrCreateTag().putInt(PouchTags.SPIRIT_RANK, 1);
+        assertNoInfusionLine(helper, senzu, "a stamped senzu pill");
+        ItemStack core = new ItemStack(Items.BEAST_CORE.get());
+        core.getOrCreateTag().putInt(SpiritStamps.REALM_STAGE, 1);
+        core.getOrCreateTag().putInt(SpiritStamps.GRADE, 1);
+        assertNoInfusionLine(helper, core, "a stamped beast core");
         helper.succeed();
+    }
+
+    /**
+     * A82.1's negative pin: the tooltip must carry NO infusion line
+     * for this stack (pills and beast cores are out of scope).
+     *
+     * @param helper the test helper (supplies the level)
+     * @param stack the stack that must not show the line
+     * @param who the family name for the failure message
+     */
+    private static void assertNoInfusionLine(GameTestHelper helper,
+            ItemStack stack, String who) {
+        List<Component> lines = new ArrayList<>();
+        stack.getItem().appendHoverText(stack, helper.getLevel(), lines,
+                TooltipFlag.NORMAL);
+        if (findTranslatable(lines,
+                "gui.dragonminez_cultivation.tooltip.infusionPath") != null) {
+            throw new IllegalStateException(who
+                    + " must show no infusion line (A82.1), got " + lines);
+        }
     }
 
     /**
