@@ -210,9 +210,9 @@ test {
 // signal. Keep expectedTests in sync with the @GameTest methods in the forge
 // variant of SmokeGameTests.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-    // 82 on alpha.93 + the A62/A66 pair (liquid_essence_refine_keeps_stamps,
-    // spirit_ore_drops_ley_derived) = 84, matching the forge @GameTest count.
-    def expectedTests = 84
+    // 84 on alpha.94 (82 + the A62/A66 pair) + the six A67 machine tests
+    // = 90, matching the forge @GameTest count.
+    def expectedTests = 90
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and

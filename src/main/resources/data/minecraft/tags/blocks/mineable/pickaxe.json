@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "dragonminez_cultivation:alchemy_furnace",
+    "dragonminez_cultivation:alchemy_blast_furnace",
+    "dragonminez_cultivation:alchemy_smoker"
+  ]
+}

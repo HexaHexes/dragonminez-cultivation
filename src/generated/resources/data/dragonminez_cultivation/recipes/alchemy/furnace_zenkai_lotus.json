@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:smelting",
+  "cookingtime": 200,
+  "experience": 0.1,
+  "ingredient": {
+    "item": "dragonminez_cultivation:spirit_zenkai_lotus"
+  },
+  "result": "dragonminez_cultivation:liquid_essence"
+}
