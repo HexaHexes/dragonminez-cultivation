@@ -28,7 +28,7 @@ import org.bitwisemadness.dragonminezcultivation.worldgen.SpiritHerbFeature;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
 
 /**
- * Spirit herbs: eat buffs, the grade/realm cap and the
+ * Spirit herbs: eat buffs (realm units, A97.3), the realm cap and the
  * eligible-species worldgen list.
  *
  * <p>Keep the {@code expectedTests} count in
@@ -44,8 +44,9 @@ public final class HerbGameTests {
     }
 
     /**
-     * Issue #2's low band (grades under the threshold): the finished
-     * eat applies Herb Surge for exactly the grade/realm-derived
+     * Issue #2's low band (realms under the threshold - A97.3's realm
+     * retarget): the finished
+     * eat applies Herb Surge for exactly the realm-derived
      * duration and amplifier, and pays no permanent gain at all.
      */
     @GameTest(template = "empty")
@@ -55,25 +56,27 @@ public final class HerbGameTests {
                 .resolve()
                 .orElseThrow(() -> new IllegalStateException(
                         "CultivationData missing"));
-        int grade = 2;
         int realm = 2;
-        ItemStack herb = herbStack("aura_lily", grade, realm);
+        ItemStack herb = herbStack("aura_lily", realm);
         herb.getItem().finishUsingItem(herb, helper.getLevel(), player);
         MobEffectInstance effect = player.getEffect(Effects.HERB_SURGE.get());
         helper.assertTrue(effect != null,
-                "a grade-2 herb must apply the Herb Surge buff");
+                "a realm-2 herb must apply the Herb Surge buff");
+        // A97.3: every knob reads REALM units now - the old per-grade
+        // duration term moved onto the realm axis (defaults unchanged).
         double seconds = (CultivationConfig.herbTempBaseSeconds()
-                + CultivationConfig.herbTempSecondsPerGrade() * (grade - 1))
+                + CultivationConfig.herbTempSecondsPerRealm() * (realm - 1))
                 * (1.0D + CultivationConfig.herbTempRealmStep() * (realm - 1));
         int expectedTicks = Mth.clamp((int) Math.round(seconds * 20.0D), 1,
                 Integer.MAX_VALUE);
         helper.assertTrue(effect.getDuration() == expectedTicks,
                 "the buff must last exactly " + expectedTicks + " ticks, got "
                         + effect.getDuration());
+        // Both amplifier keys scale realm steps now (the old per-grade
+        // term retargeted, key name kept - FLAG).
         int expectedAmplifier = Mth.clamp((int) Math.floor(
-                (grade - 1) * CultivationConfig.herbTempAmplifierPerGrade()
-                        + (realm - 1)
-                                * CultivationConfig.herbTempAmplifierPerRealm()),
+                (realm - 1) * (CultivationConfig.herbTempAmplifierPerGrade()
+                        + CultivationConfig.herbTempAmplifierPerRealm())),
                 0, CultivationConfig.herbTempAmplifierCap());
         helper.assertTrue(effect.getAmplifier() == expectedAmplifier,
                 "the buff must sit at amplifier " + expectedAmplifier + ", got "
@@ -85,7 +88,8 @@ public final class HerbGameTests {
     }
 
     /**
-     * Issue #2's high band: a threshold-grade herb pays its species'
+     * Issue #2's high band (A97.3 realm units): a threshold-realm herb
+     * pays its species'
      * aspect once, clearly smaller than the same herb's pill dose pays
      * over a full-duration sit, shrinking with every grant and stopping
      * dead at the lifetime cap; the temporary buff never fires here.
@@ -99,19 +103,18 @@ public final class HerbGameTests {
                 .orElseThrow(() -> new IllegalStateException(
                         "CultivationData missing"));
         String aspect = "str";
-        int grade = 9;
         int realm = 9;
-        ItemStack first = herbStack("oozaru_root", grade, realm);
+        ItemStack first = herbStack("oozaru_root", realm);
         double before = data.focusGain(aspect);
         first.getItem().finishUsingItem(first, helper.getLevel(), player);
         double firstGain = data.focusGain(aspect) - before;
         helper.assertTrue(firstGain > 0.0D,
-                "a grade-9 herb must pay the species' aspect");
+                "a realm-9 herb must pay the species' aspect");
         helper.assertTrue(player.getEffect(Effects.HERB_SURGE.get()) == null,
                 "the high band must not fire the temporary buff");
         double granted = CultivationConfig.herbPermanentBaseGain()
-                * (1.0D + CultivationConfig.herbPermanentGradeStep()
-                        * (grade - CultivationConfig.herbHighGradeThreshold()));
+                * (1.0D + CultivationConfig.herbPermanentRealmStep()
+                        * (realm - CultivationConfig.herbHighRealmThreshold()));
         helper.assertTrue(firstGain <= granted + 1.0E-9D,
                 "one herb may grant at most " + granted + " points, got "
                         + firstGain);
@@ -120,7 +123,7 @@ public final class HerbGameTests {
         // pays the matching path's yield across the whole dose.
         ItemStack pill = GameTestUtil.stampedInt(Items.PILL.get(),
                 PillBoosts.TAG_PILL_REALM, realm);
-        pill.getOrCreateTag().putInt(PillBoosts.TAG_GRADE, grade);
+        pill.getOrCreateTag().putInt(PillBoosts.TAG_GRADE, realm);
         PillBoosts.Dose dose = PillBoosts.dose(pill);
         double sitCycles = dose.durationTicks() / 100.0D;
         double pillExtra = (dose.multiplier() - 1.0D)
@@ -131,7 +134,7 @@ public final class HerbGameTests {
 
         // Diminishing returns: the second herb grants less than the first.
         double afterFirst = data.focusGain(aspect);
-        ItemStack second = herbStack("oozaru_root", grade, realm);
+        ItemStack second = herbStack("oozaru_root", realm);
         second.getItem().finishUsingItem(second, helper.getLevel(), player);
         double secondGain = data.focusGain(aspect) - afterFirst;
         helper.assertTrue(secondGain > 0.0D && secondGain < firstGain,
@@ -143,7 +146,7 @@ public final class HerbGameTests {
         double cap = CultivationConfig.herbPermanentTotalCap();
         int guard = 0;
         while (data.herbGrantTotal() < cap - 1.0E-9D && guard < 200) {
-            ItemStack herb = herbStack("oozaru_root", grade, realm);
+            ItemStack herb = herbStack("oozaru_root", realm);
             herb.getItem().finishUsingItem(herb, helper.getLevel(), player);
             guard++;
         }
@@ -156,7 +159,7 @@ public final class HerbGameTests {
         double lockedTotal = data.herbGrantTotal();
         int lockedCount = data.herbGrants();
         double lockedFocus = data.focusGain(aspect);
-        ItemStack over = herbStack("oozaru_root", grade, realm);
+        ItemStack over = herbStack("oozaru_root", realm);
         over.getItem().finishUsingItem(over, helper.getLevel(), player);
         helper.assertTrue(data.herbGrantTotal() == lockedTotal
                         && data.herbGrants() == lockedCount
@@ -218,21 +221,20 @@ public final class HerbGameTests {
     }
 
     /**
-     * One stamped spirit herb stack, carrying the grades the eat path
-     * reads.
+     * One stamped spirit herb stack, carrying the realm the eat path
+     * reads (A97: no grade stamp - absent, never 0).
      *
      * @param speciesId the herb species
-     * @param grade the rolled grade (1-9)
      * @param realm the stamped realm stage (1-9)
      * @return the one-count stack
      */
-    private static ItemStack herbStack(String speciesId, int grade, int realm) {
+    private static ItemStack herbStack(String speciesId, int realm) {
         Item item = Items.spiritItem(speciesId).orElseThrow(
                 () -> new IllegalStateException(
                         "unknown herb species " + speciesId));
         ItemStack stack = new ItemStack(item);
         stack.setTag(SpiritStamps.withSpecies(
-                SpiritRoll.roll(grade, "mortal"), speciesId));
+                SpiritRoll.roll(realm, "mortal"), speciesId));
         stack.getOrCreateTag().putInt(SpiritStamps.REALM_STAGE, realm);
         return stack;
     }

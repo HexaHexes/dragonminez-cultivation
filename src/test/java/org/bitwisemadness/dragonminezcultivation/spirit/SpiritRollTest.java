@@ -52,5 +52,27 @@ class SpiritRollTest {
         assertFalse(SpiritRoll.isBloodlineClass("legendary"));
         assertTrue(SpiritRoll.isGrade(1) && SpiritRoll.isGrade(9));
         assertFalse(SpiritRoll.isGrade(0) || SpiritRoll.isGrade(10));
+        // A97.3: the carrier realm band (commands and the beast walk).
+        assertTrue(SpiritRoll.isCarrierRealm(1) && SpiritRoll.isCarrierRealm(9));
+        assertFalse(SpiritRoll.isCarrierRealm(0)
+                || SpiritRoll.isCarrierRealm(10));
+    }
+
+    @Test
+    void theEnergyStampReadsRealmAndClampsAtTheLadderTop() {
+        // A97.3: 100 x realm, clamped at MAX_ENERGY_AMOUNT - a divine
+        // band realm (10..12) still reads at most the top amount.
+        assertEquals(SpiritRoll.AMOUNT_PER_GRADE,
+                SpiritRoll.deriveAt(1, 9, "mortal").energyAmount(),
+                "realm 1 reads one step");
+        assertEquals(900.0F,
+                SpiritRoll.deriveAt(9, 9, "mortal").energyAmount(),
+                "realm 9 reads the ladder's top amount");
+        assertEquals(SpiritRoll.MAX_ENERGY_AMOUNT,
+                SpiritRoll.deriveAt(12, 9, "mortal").energyAmount(),
+                "realm 12 clamps at MAX_ENERGY_AMOUNT (FLAG: owner-accepted)");
+        assertEquals(SpiritRoll.MAX_ENERGY_AMOUNT,
+                SpiritRoll.roll(9, "mortal").energyAmount(),
+                "the mirrored roll reads the same top amount");
     }
 }

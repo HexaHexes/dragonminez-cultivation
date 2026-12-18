@@ -22,18 +22,23 @@ import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 
 /**
- * The growth runtime (issue #2): a spirit beast's age accrues while it
- * ticks, its within-grade progress promotes it when a threshold fills,
- * and every pass re-derives the DMZ stat boosts from the live grade plus
- * progress - the reason two same-grade beasts read different battle
- * power. The curves live in {@link GrowthMath}; this class only carries
+ * The growth runtime (issue #2 + A97.3's realm rename): a spirit beast's
+ * age accrues while it ticks, its within-realm progress promotes it when
+ * a threshold fills,
+ * and every pass re-derives the DMZ stat boosts from the live realm plus
+ * progress - the reason two same-realm beasts read different battle
+ * power. The walked axis is the retired GRADE walk renamed: realm
+ * mirrored grade, so the numbers are identical and the walk caps at
+ * realm 9 (A97.3); the syncable SPIRIT_GRADE attribute pins at 9 for
+ * the aura's fixed brightness (grade-9 visual, A97.2/A97.3). The curves
+ * live in {@link GrowthMath}; this class only carries
  * them on the mob's persistent data and writes the attributes back.
  */
 public final class SpiritBeastGrowth {
 
     /** Ticks of life the mob's persistent data has seen. */
     public static final String AGE_TICKS = "age_ticks";
-    /** Within-grade cultivation progress, 0 until the next grade fills. */
+    /** Within-realm cultivation progress, 0 until the next realm fills. */
     public static final String GROWTH_PROGRESS = "growth_progress";
     /** The one modifier identity the growth stat pass owns. */
     private static final String STAT_SOURCE = "beast_growth";
@@ -43,7 +48,7 @@ public final class SpiritBeastGrowth {
 
     /**
      * Promotion's growth half: the mob starts at age zero with an empty
-     * progress bank and wears its first stat pass, so the grade it
+     * progress bank and wears its first stat pass, so the realm it
      * spawned with already reads as power.
      *
      * @param mob the freshly promoted beast
@@ -85,7 +90,7 @@ public final class SpiritBeastGrowth {
 
     /**
      * Ages the mob by the ticks, walks its progress at the rate the
-     * current grade sets, and applies whatever the walk bought.
+     * current realm sets, and applies whatever the walk bought.
      *
      * @param mob the growing beast
      * @param ticks the ticks to age by
@@ -96,14 +101,14 @@ public final class SpiritBeastGrowth {
         }
         CompoundTag data = growthData(mob);
         data.putLong(AGE_TICKS, data.getLong(AGE_TICKS) + ticks);
-        GrowthMath.Advance advance = GrowthMath.advance(grade(data),
+        GrowthMath.Advance advance = GrowthMath.advance(realm(data),
                 data.getFloat(GROWTH_PROGRESS), ticks,
                 CultivationConfig.beastGradeUpTicks(),
                 CultivationConfig.beastGradeUpScale());
         data.putFloat(GROWTH_PROGRESS, advance.progress());
-        data.putInt(SpiritStamps.GRADE, advance.grade());
+        data.putInt(SpiritStamps.REALM_STAGE, advance.realm());
         if (advance.ups() > 0) {
-            regrade(mob, data, advance.grade());
+            regrade(mob, data, advance.realm());
         }
         applyStats(mob);
     }
@@ -138,7 +143,7 @@ public final class SpiritBeastGrowth {
 
     /**
      * Banks a lump of growth (the predator's payout) and promotes on
-     * every fill it buys, never past the top grade.
+     * every fill it buys, never past the realm cap (A97.3: 9).
      *
      * @param mob the growing beast
      * @param gain the progress points to add
@@ -148,12 +153,12 @@ public final class SpiritBeastGrowth {
             return;
         }
         CompoundTag data = growthData(mob);
-        GrowthMath.Advance advance = GrowthMath.consume(grade(data),
+        GrowthMath.Advance advance = GrowthMath.consume(realm(data),
                 data.getFloat(GROWTH_PROGRESS), gain);
         data.putFloat(GROWTH_PROGRESS, advance.progress());
-        data.putInt(SpiritStamps.GRADE, advance.grade());
+        data.putInt(SpiritStamps.REALM_STAGE, advance.realm());
         if (advance.ups() > 0) {
-            regrade(mob, data, advance.grade());
+            regrade(mob, data, advance.realm());
         }
         applyStats(mob);
     }
@@ -168,7 +173,7 @@ public final class SpiritBeastGrowth {
 
     /**
      * @param mob the beast to read
-     * @return its within-grade progress, 0 until the next fill
+     * @return its within-realm progress, 0 until the next fill
      */
     public static float progress(Mob mob) {
         return readData(mob).getFloat(GROWTH_PROGRESS);
@@ -177,7 +182,7 @@ public final class SpiritBeastGrowth {
     /**
      * The stat pass (issue #2's growing DMZ stats): one MULTIPLY_BASE
      * share of every battle-power attribute the beast carries, re-derived
-     * from grade plus within-grade progress, so an old grade-3 reads
+     * from realm plus within-realm progress, so an old realm-3 reads
      * stronger than a fresh one - and a grown max health carries its own
      * hit points over.
      *
@@ -188,7 +193,7 @@ public final class SpiritBeastGrowth {
             return;
         }
         CompoundTag data = readData(mob);
-        double growth = GrowthMath.growth(grade(data),
+        double growth = GrowthMath.growth(realm(data),
                 data.getFloat(GROWTH_PROGRESS));
         double amount = GrowthMath.statMultiplier(
                 CultivationConfig.beastStatPerGrowth(), growth);
@@ -207,33 +212,35 @@ public final class SpiritBeastGrowth {
     }
 
     /**
-     * The grade-up stamp: the roll re-derives at the new grade (stage,
-     * energy amount and density follow it), the syncable realm attribute
-     * takes the stage for the client aura and the grade attribute takes
-     * the new grade for its brightness (A52.1), and growth leaves a cue.
+     * The realm-up stamp: the roll re-derives at the new realm (the
+     * energy fields follow it), the syncable realm attribute
+     * takes the stage for the client aura, and the grade attribute
+     * pins at 9 (A97.3: SPIRIT_GRADE fixed - the aura keeps varying
+     * via realm hue with grade brightness fixed, A97.2's grade-9
+     * visual), and growth leaves a cue.
      *
      * @param mob the promoted beast
-     * @param data its growth data, already carrying the new grade
-     * @param grade the grade it just reached
+     * @param data its growth data, already carrying the new realm
+     * @param realm the realm it just reached
      */
-    private static void regrade(Mob mob, CompoundTag data, int grade) {
+    private static void regrade(Mob mob, CompoundTag data, int realm) {
         String bloodline = data.getString(SpiritStamps.BLOODLINE_CLASS);
         if (!SpiritRoll.isBloodlineClass(bloodline)) {
             bloodline = SpiritRoll.BLOODLINE_CLASSES.get(0);
         }
-        SpiritRoll.Roll roll = SpiritRoll.roll(grade, bloodline);
+        SpiritRoll.Roll roll = SpiritRoll.roll(realm, bloodline);
         data.putInt(SpiritStamps.REALM_STAGE, roll.realmStage());
         data.putFloat(SpiritStamps.ENERGY_AMOUNT, roll.energyAmount());
         data.putFloat(SpiritStamps.ENERGY_DENSITY, roll.energyDensity());
-        AttributeInstance realm = mob.getAttribute(
+        AttributeInstance realmAttribute = mob.getAttribute(
                 CultivationAttributes.SPIRIT_REALM.get());
-        if (realm != null) {
-            realm.setBaseValue(roll.realmStage());
+        if (realmAttribute != null) {
+            realmAttribute.setBaseValue(roll.realmStage());
         }
         AttributeInstance gradeAttribute = mob.getAttribute(
                 CultivationAttributes.SPIRIT_GRADE.get());
         if (gradeAttribute != null) {
-            gradeAttribute.setBaseValue(grade);
+            gradeAttribute.setBaseValue(SpiritRoll.MAX_REALM);
         }
         cue(mob);
     }
@@ -258,12 +265,15 @@ public final class SpiritBeastGrowth {
 
     /**
      * @param data the beast's growth data
-     * @return its stamped grade, or the lowest grade when the stamp is
-     *         missing or out of band
+     * @return its stamped realm, or the floor realm when the stamp is
+     *         missing or out of the carrier band (A97.3: 1-9; legacy
+     *         saves read REALM_STAGE only - the retired GRADE key is
+     *         never consulted, A41.2)
      */
-    private static int grade(CompoundTag data) {
-        int grade = data.getInt(SpiritStamps.GRADE);
-        return SpiritRoll.isGrade(grade) ? grade : SpiritRoll.MIN_GRADE;
+    private static int realm(CompoundTag data) {
+        int realm = data.getInt(SpiritStamps.REALM_STAGE);
+        return SpiritRoll.isCarrierRealm(realm) ? realm
+                : SpiritRoll.MIN_REALM;
     }
 
     /**

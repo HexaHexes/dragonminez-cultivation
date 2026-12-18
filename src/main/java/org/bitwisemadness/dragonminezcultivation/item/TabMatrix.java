@@ -36,6 +36,14 @@ import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
  * SpiritSpecies set only - the seed species' rows left PLAIN (A54.4);
  * A61 reversed the pack-crop expansion (canon A54.3 retired).
  *
+ * <p>A97/A97.3 (full grade removal): herbs, beast cores, liquid
+ * essence, spirit ores and spirit ingots are REALM-only matrices now -
+ * one row per realm (the core keeps its five bloodline cells, the herb
+ * and essence their species cells) with NO grade stamp, absent rather
+ * than 0, and their energy amount reads 100 x realm clamped at the
+ * ladder's top (A97.3). Pills, oils and pouches keep the full grade
+ * band: their rows and comparators are untouched.</p>
+ *
  * <p>The realm axis reads the loaded realm ladder first (server truth)
  * and falls back to the shipped ladder tables - the datagen source of
  * {@code realms/*.json} - so a client that never loads server datapacks
@@ -81,8 +89,8 @@ public final class TabMatrix {
 
     /**
      * Appends one beast core's or spirit herb's rows (canon A12's
-     * materials half): the energy ladder x the full grade band (A55)
-     * with issue #2's stamps at top presentation.
+     * materials half): the energy ladder with issue #2's stamps at top
+     * presentation - realm only now (A97 retired the grade dimension).
      *
      * @param item the beast core or spirit herb
      * @param species the source plant for herb items, null when the item carries none
@@ -185,10 +193,10 @@ public final class TabMatrix {
     }
 
     /**
-     * Every beast core's rows, fresh (canons A12 + A55): the energy
-     * ladder x the full grade band - and the bloodline axis, five
-     * class variants per cell, so the tab shows all five art variants
-     * through the model predicate.
+     * Every beast core's rows, fresh (canons A12 + A97): the energy
+     * ladder - realm only, no grade stamp - and the bloodline axis,
+     * five class variants per realm, so the tab shows all five art
+     * variants through the model predicate.
      *
      * @return the beast core matrix
      */
@@ -201,8 +209,8 @@ public final class TabMatrix {
     }
 
     /**
-     * Every spirit herb's rows, fresh (canons A12 + A54.4 + A55): the
-     * energy ladder x the full grade band with issue #2's stamps -
+     * Every spirit herb's rows, fresh (canons A12 + A54.4 + A97): the
+     * energy ladder with issue #2's stamps - realm only, no grade -
      * except the seed species, whose row stays PLAIN: one row, no
      * realm, no grade (canon A54.4).
      *
@@ -238,13 +246,14 @@ public final class TabMatrix {
     }
 
     /**
-     * Every Liquid Essence row, fresh (canons A62 + A63): the eight
-     * textured crops (A62.1's senzu exclusion lives in
-     * {@link SpiritSpecies#ESSENCE_CROPS}) x the energy ladder x the
-     * full grade band, stamped with the canon-named keys - realm,
-     * grade and the species that picks the art - plus the shared
-     * energy pair. No bloodline class: A25 would prefix the output's
-     * name from it and essence names stay generic (A62 flag).
+     * Every Liquid Essence row, fresh (canons A62 + A63 + A97.3): the
+     * eight textured crops (A62.1's senzu exclusion lives in
+     * {@link SpiritSpecies#ESSENCE_CROPS}) x the energy ladder -
+     * realm only, the grade dimension retired with the rest of the
+     * five families - stamped with the canon-named keys - realm and
+     * the species that picks the art - plus the shared energy pair.
+     * No bloodline class: A25 would prefix the output's name from it
+     * and essence names stay generic (A62 flag).
      *
      * @return the Liquid Essence matrix
      */
@@ -260,9 +269,9 @@ public final class TabMatrix {
     }
 
     /**
-     * Every spirit ore row, fresh (canons A63 + A76): the RAW
-     * materials this environment carries x the energy ladder x the
-     * full grade band, the {@code source} stamp picking the raw item's
+     * Every spirit ore row, fresh (canons A63 + A76 + A97): the RAW
+     * materials this environment carries x the energy ladder - realm
+     * only, no grade - the {@code source} stamp picking the raw item's
      * art through the model predicate (untinted, A76). An absent
      * optional mod's sources never appear.
      *
@@ -273,10 +282,10 @@ public final class TabMatrix {
     }
 
     /**
-     * Every spirit ingot row, fresh (canons A63 + A76): the same
-     * ladder as the ores, the {@code source} stamp picking the ingot
-     * art - and staying identical across the ore -&gt; ingot refine,
-     * which copies it verbatim (untinted, A76).
+     * Every spirit ingot row, fresh (canons A63 + A76 + A97): the same
+     * realm-only ladder as the ores, the {@code source} stamp picking
+     * the ingot art - and staying identical across the ore -&gt; ingot
+     * refine, which copies it verbatim (untinted, A76).
      *
      * @return the spirit ingot matrix
      */
@@ -299,21 +308,20 @@ public final class TabMatrix {
     }
 
     /**
-     * One source's full ladder as refined rows.
+     * One source's ladder as refined rows: realm only (A97 - the grade
+     * dimension is retired from essence, ores and ingots).
      *
      * @param item the family item
      * @param sourceKey the art-selecting stamp key
      * @param source the stamp value
-     * @return the realm x grade rows for that source
+     * @return the realm rows for that source
      */
     private static List<ItemStack> refinedRows(Item item, String sourceKey,
                                                String source) {
         List<ItemStack> rows = new ArrayList<>();
         int realms = realmCount(Track.ENERGY);
         for (int realm = 1; realm <= realms; realm++) {
-            for (int grade = GRADE_MIN; grade <= GRADE_MAX; grade++) {
-                rows.add(refinedRow(item, realm, grade, sourceKey, source));
-            }
+            rows.add(refinedRow(item, realm, sourceKey, source));
         }
         return rows;
     }
@@ -322,25 +330,37 @@ public final class TabMatrix {
      * One refined-family row: the canon stamps at top-of-band
      * presentation, minus the bloodline class (A25 would rename the
      * stack from it - A62 keeps essence names generic, and the ore /
-     * ingot families never carried a class at all).
+     * ingot families never carried a class at all) and minus the grade
+     * (A97: absent, never 0).
      *
      * @param item the family item
      * @param realm the stamped realm
-     * @param grade the stamped grade
      * @param sourceKey the art-selecting stamp key
      * @param source the stamp value
      * @return the stamped row
      */
-    private static ItemStack refinedRow(Item item, int realm, int grade,
+    private static ItemStack refinedRow(Item item, int realm,
                                         String sourceKey, String source) {
         ItemStack stack = new ItemStack(item);
         CompoundTag tag = stack.getOrCreateTag();
         tag.putInt(PouchTags.REALM_STAGE, realm);
-        tag.putInt(PouchTags.SPIRIT_GRADE, grade);
         tag.putFloat(PouchTags.ENERGY_DENSITY, TOP_ENERGY_DENSITY);
-        tag.putFloat(PouchTags.ENERGY_AMOUNT, ENERGY_PER_GRADE * grade);
+        tag.putFloat(PouchTags.ENERGY_AMOUNT, energyAmount(realm));
         tag.putString(sourceKey, source);
         return stack;
+    }
+
+    /**
+     * The placeholder energy stamp on the realm-only ladder (A97.3):
+     * {@code 100 x realm}, clamped at the ladder's top amount so a
+     * divine-band realm still reads at most the ceiling.
+     *
+     * @param realm the stamped 1-based realm
+     * @return the energy amount the row carries
+     */
+    private static float energyAmount(int realm) {
+        return Math.min(ENERGY_PER_GRADE * realm,
+                SpiritRoll.MAX_ENERGY_AMOUNT);
     }
 
     /**
@@ -422,31 +442,29 @@ public final class TabMatrix {
         List<ItemStack> rows = new ArrayList<>();
         int realms = realmCount(Track.ENERGY);
         for (int realm = 1; realm <= realms; realm++) {
-            for (int grade = GRADE_MIN; grade <= GRADE_MAX; grade++) {
-                if (species == null) {
-                    // The beast core carries the bloodline axis: five class
-                    // variants per realm x grade, for the model predicate.
-                    for (String bloodline : SpiritRoll.BLOODLINE_CLASSES) {
-                        rows.add(materialRow(item, realm, grade, bloodline, null));
-                    }
-                } else {
-                    rows.add(materialRow(item, realm, grade,
-                            TOP_BLOODLINE_CLASS, species));
+            if (species == null) {
+                // The beast core carries the bloodline axis: five class
+                // variants per realm, for the model predicate (A97:
+                // the grade dimension is retired - realm only).
+                for (String bloodline : SpiritRoll.BLOODLINE_CLASSES) {
+                    rows.add(materialRow(item, realm, bloodline, null));
                 }
+            } else {
+                rows.add(materialRow(item, realm,
+                        TOP_BLOODLINE_CLASS, species));
             }
         }
         return rows;
     }
 
-    private static ItemStack materialRow(Item item, int realm, int grade,
+    private static ItemStack materialRow(Item item, int realm,
                                          String bloodline, String species) {
         ItemStack stack = new ItemStack(item);
         CompoundTag tag = stack.getOrCreateTag();
-        tag.putInt(PouchTags.SPIRIT_GRADE, grade);
         tag.putString(PouchTags.BLOODLINE_CLASS, bloodline);
         tag.putInt(PouchTags.REALM_STAGE, realm);
         tag.putFloat(PouchTags.ENERGY_DENSITY, TOP_ENERGY_DENSITY);
-        tag.putFloat(PouchTags.ENERGY_AMOUNT, ENERGY_PER_GRADE * grade);
+        tag.putFloat(PouchTags.ENERGY_AMOUNT, energyAmount(realm));
         if (species != null) {
             tag.putString(PouchTags.SOURCE_SPECIES, species);
         }
@@ -516,11 +534,10 @@ public final class TabMatrix {
         return rows;
     }
 
-    /** A60.1: cores sort by bloodline (canon class order), realm, grade. */
+    /** A60.1: cores sort by bloodline (canon class order), then realm (A97: no grade). */
     public static final Comparator<ItemStack> CORES_ORDER =
             Comparator.comparingInt((ItemStack row) -> bloodlineIndex(row))
-                    .thenComparingInt(row -> intTag(row, PouchTags.REALM_STAGE))
-                    .thenComparingInt(row -> intTag(row, PouchTags.SPIRIT_GRADE));
+                    .thenComparingInt(row -> intTag(row, PouchTags.REALM_STAGE));
 
     /**
      * A60.1: pills sort by path - the meditation pill's
@@ -542,40 +559,40 @@ public final class TabMatrix {
                     .thenComparingInt(row -> intTag(row, PouchTags.SPIRIT_RANK));
 
     /**
-     * A60.1: herbs sort by realm, grade, then registry id as the
-     * tiebreak (deterministic across locales, unlike display names) -
-     * the plain seed rows (no keys) land first.
+     * A60.1: herbs sort by realm, then registry id as the tiebreak
+     * (deterministic across locales, unlike display names) - the plain
+     * seed rows (no keys) land first. A97 dropped the grade stage.
      */
     public static final Comparator<ItemStack> HERBS_ORDER =
             Comparator.comparingInt(
                             (ItemStack row) -> intTag(row, PouchTags.REALM_STAGE))
-                    .thenComparingInt(row -> intTag(row, PouchTags.SPIRIT_GRADE))
                     .thenComparing(row -> itemId(row));
 
     /**
-     * A60.1/A63: Liquid Essence sorts realm, grade, then the source
-     * species as the deterministic tiebreak (every row is one item, so
-     * the species IS the cell's identity).
+     * A60.1/A63: Liquid Essence sorts realm, then the source species
+     * as the deterministic tiebreak (every row is one item, so the
+     * species IS the cell's identity). A97/A97.3 collapsed the grade
+     * stage with the rest of the grade dimension.
      */
     public static final Comparator<ItemStack> ESSENCE_ORDER =
             Comparator.comparingInt(
                             (ItemStack row) -> intTag(row, PouchTags.REALM_STAGE))
-                    .thenComparingInt(row -> intTag(row, PouchTags.SPIRIT_GRADE))
                     .thenComparing(row -> stringTag(row,
                             SpiritStamps.SOURCE_SPECIES));
 
-    /** A60.1/A63: spirit ores sort realm, grade, then the source id. */
+    /** A60.1/A63: spirit ores sort realm, then the source id (A97: no grade). */
     public static final Comparator<ItemStack> ORES_ORDER =
             refinedOrder(SpiritSources.STAMP);
 
-    /** A60.1/A63: spirit ingots sort realm, grade, then the source id. */
+    /** A60.1/A63: spirit ingots sort realm, then the source id (A97: no grade). */
     public static final Comparator<ItemStack> INGOTS_ORDER =
             refinedOrder(SpiritSources.STAMP);
 
     /**
-     * The refined-family sort: realm first (the ladder), grade second,
-     * the art-selecting source string as the deterministic tiebreak -
+     * The refined-family sort: realm first (the ladder), the
+     * art-selecting source string as the deterministic tiebreak -
      * string order, not display names, so it holds across locales.
+     * A97 dropped the grade stage between them.
      *
      * @param sourceKey the art-selecting stamp key
      * @return the comparator
@@ -583,7 +600,6 @@ public final class TabMatrix {
     private static Comparator<ItemStack> refinedOrder(String sourceKey) {
         return Comparator.comparingInt(
                         (ItemStack row) -> intTag(row, PouchTags.REALM_STAGE))
-                .thenComparingInt(row -> intTag(row, PouchTags.SPIRIT_GRADE))
                 .thenComparing(row -> stringTag(row, sourceKey));
     }
 

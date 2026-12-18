@@ -8,21 +8,29 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
 
 /**
  * Tint functions for the beast core (canons A14, A34-A37, layer split
- * by A50.1, per-path grade colours by A83): layer0 carries the KI
- * (energy) path's realm colour at that path's own grade from
- * {@link RealmTints} (the confirmed A36 path) and layer1 the energy
- * path's grade swatch, so one item model serves all five art pairs.
- * The old layer1 bloodline x purity gleam is retired: the class stays
- * in the name (A25) and the NBT, not in the tint.
+ * by A50.1, per-path grade colours by A83, grade pin by A97.2): layer0
+ * carries the KI (energy) path's realm colour at the GRADE-9 treatment
+ * from {@link RealmTints} (the confirmed A36 path) and layer1 the
+ * energy path's grade-9 swatch, so one item model serves all five art
+ * pairs. A97 removed the core's grade dimension: the visual grade
+ * layer stays but is PINNED to grade 9's appearance - only the realm
+ * varies. The old layer1 bloodline x purity gleam is retired: the
+ * class stays in the name (A25) and the NBT, not in the tint.
  *
- * <p>NBT schema: {@code realm_stage} (int realm stage), {@code grade}
- * (int 1-9 - the layer0 intensity input and the layer1 colour index),
- * {@code purity} (float 0-1, default 0.5), and the
+ * <p>NBT schema: {@code realm_stage} (int realm stage), and the
  * {@code bloodline_class} stamp read through {@link #bloodlineFromNbt}
- * (names and the model predicate).
+ * (names and the model predicate). No {@code grade} key ever rides the
+ * stack (A97: absent, never 0) - the tint never reads one.
  * </p>
  */
 public final class BeastCoreTintHelper {
+
+    /**
+     * The grade the visual layer is pinned at (canon A97.2): grade 9's
+     * treatment, mirroring {@link RealmTints#GRADE_MAX} - the top of
+     * the unified band the grade-less families render at.
+     */
+    private static final int GRADE_PIN = RealmTints.GRADE_MAX;
 
     /** The five bloodline classes in canon order (SpiritRoll order). */
     public enum Bloodline {
@@ -32,22 +40,21 @@ public final class BeastCoreTintHelper {
     private BeastCoreTintHelper() {}
 
     /**
-     * Colors one layer of the two-layer beast core model (A50.1 + A83).
+     * Colors one layer of the two-layer beast core model (A50.1 + A83,
+     * pinned at grade 9 by A97.2).
      *
      * @param stack the core stack
-     * @param tintIndex 0 for layer0 (ki-path realm colour at the energy path's grade), 1 for layer1 (the energy path's grade swatch)
+     * @param tintIndex 0 for layer0 (ki-path realm colour at the grade-9 treatment), 1 for layer1 (the energy path's grade-9 swatch)
      * @return the tint color for that layer
      */
     public static int getTint(ItemStack stack, int tintIndex) {
         CompoundTag tag = stack.getTag();
         if (tintIndex == 0) {
             int realm = readRealm(tag);
-            int grade = tag != null ? tag.getInt(SpiritStamps.GRADE) : 0;
-            return RealmTints.getRealmColor(Track.ENERGY, realm, grade);
+            return RealmTints.getRealmColor(Track.ENERGY, realm, GRADE_PIN);
         }
         if (tintIndex == 1) {
-            int grade = tag != null ? tag.getInt(SpiritStamps.GRADE) : 0;
-            return RealmTints.getGradeColor(Track.ENERGY, grade);
+            return RealmTints.getGradeColor(Track.ENERGY, GRADE_PIN);
         }
         return 0xFFFFFF;
     }

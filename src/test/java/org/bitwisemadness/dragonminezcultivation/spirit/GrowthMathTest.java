@@ -7,9 +7,13 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * The growth curves issue #2 pins: the per-grade time threshold, the
- * advance that promotes exactly at it, the predator payout's floor and
- * ceiling, and the richness a long life puts into a core.
+ * The growth curves issue #2 pins, under A97.3's grade -> realm
+ * rename: the per-realm time threshold, the advance that promotes
+ * exactly at it, the predator payout's floor and ceiling, and the
+ * richness a long life puts into a core - plus A97.1's pacing parity,
+ * PROOF 3 (the beast tick-sweep equality): the realm walk must be
+ * numerically identical to the old grade walk it replaced, sweep for
+ * sweep, with the old algorithm inlined as the parity oracle.
  */
 class GrowthMathTest {
 
@@ -18,27 +22,27 @@ class GrowthMathTest {
     private static final double EPSILON = 1.0E-6D;
 
     @Test
-    void gradeThresholdsClimbWithTheGrade() {
-        assertEquals(BASE, GrowthMath.gradeUpTicks(BASE, SCALE, 1), EPSILON);
-        assertEquals(BASE * SCALE, GrowthMath.gradeUpTicks(BASE, SCALE, 2), EPSILON);
-        assertEquals(BASE * SCALE * SCALE, GrowthMath.gradeUpTicks(BASE, SCALE, 3),
+    void realmThresholdsClimbWithTheRealm() {
+        assertEquals(BASE, GrowthMath.realmUpTicks(BASE, SCALE, 1), EPSILON);
+        assertEquals(BASE * SCALE, GrowthMath.realmUpTicks(BASE, SCALE, 2), EPSILON);
+        assertEquals(BASE * SCALE * SCALE, GrowthMath.realmUpTicks(BASE, SCALE, 3),
                 EPSILON);
-        assertEquals(BASE, GrowthMath.gradeUpTicks(BASE, 1.0D, 9), EPSILON);
-        assertTrue(GrowthMath.gradeUpTicks(BASE, SCALE, 8)
-                > GrowthMath.gradeUpTicks(BASE, SCALE, 7), "steps must climb");
+        assertEquals(BASE, GrowthMath.realmUpTicks(BASE, 1.0D, 9), EPSILON);
+        assertTrue(GrowthMath.realmUpTicks(BASE, SCALE, 8)
+                > GrowthMath.realmUpTicks(BASE, SCALE, 7), "steps must climb");
     }
 
     @Test
     void advancePromotesExactlyAtTheThreshold() {
         GrowthMath.Advance shortOf = GrowthMath.advance(1, 0.0F,
                 (int) BASE - 20, BASE, SCALE);
-        assertEquals(1, shortOf.grade(), "just short must hold the grade");
+        assertEquals(1, shortOf.realm(), "just short must hold the realm");
         assertEquals(0, shortOf.ups(), "just short must buy nothing");
         assertTrue(shortOf.progress() < 1.0F, "progress must stay under a fill");
 
         GrowthMath.Advance crossed = GrowthMath.advance(1, 0.0F,
                 (int) BASE + 1, BASE, SCALE);
-        assertEquals(2, crossed.grade(), "the threshold must promote");
+        assertEquals(2, crossed.realm(), "the threshold must promote");
         assertEquals(1, crossed.ups(), "one threshold buys one step");
         assertEquals(0.0F, crossed.progress(), 1.0E-4F,
                 "the fill is consumed, not banked");
@@ -48,26 +52,76 @@ class GrowthMathTest {
     void advanceRatesEachStepAndStopsAtTheTop() {
         GrowthMath.Advance twoSteps = GrowthMath.advance(1, 0.0F,
                 (int) (BASE + BASE * SCALE) + 10, BASE, SCALE);
-        assertEquals(3, twoSteps.grade(), "both steps must land");
+        assertEquals(3, twoSteps.realm(), "both steps must land");
         assertEquals(2, twoSteps.ups(), "two thresholds buy two steps");
 
         GrowthMath.Advance topped = GrowthMath.advance(9, 0.5F,
                 10_000_000, BASE, SCALE);
-        assertEquals(SpiritRoll.MAX_GRADE, topped.grade(), "grade 9 is the ceiling");
-        assertEquals(0, topped.ups(), "the top grade buys no further steps");
+        assertEquals(SpiritRoll.MAX_REALM, topped.realm(),
+                "realm 9 is the ceiling (A97.3's beast cap)");
+        assertEquals(0, topped.ups(), "the top realm buys no further steps");
     }
 
     @Test
-    void growthScalesWithGradeAndAge() {
+    void growthScalesWithRealmAndAge() {
         assertEquals(0.0D, GrowthMath.growth(1, 0.0F), EPSILON,
-                "a fresh grade-1 starts at zero");
+                "a fresh realm-1 starts at zero");
         assertEquals(2.0D, GrowthMath.growth(3, 0.0F), EPSILON,
-                "a fresh grade-3 starts two points in");
+                "a fresh realm-3 starts two points in");
         assertEquals(2.5D, GrowthMath.growth(3, 0.5F), EPSILON,
-                "progress adds on top of the grade");
+                "progress adds on top of the realm");
         assertEquals(0.25D, GrowthMath.statMultiplier(0.1D, 2.5D), EPSILON,
                 "0.1 per point reads +25% at 2.5 growth");
         assertEquals(0.0D, GrowthMath.statMultiplier(0.1D, 0.0F), EPSILON);
+    }
+
+    /**
+     * A97.1's pacing parity, PROOF 3 (the beast tick-sweep equality):
+     * for every start realm and a sweep of tick counts (short of one
+     * step, exactly on thresholds, multi-step, past the cap), the
+     * production realm walk must return exactly what the old GRADE walk
+     * returned - realm mirrored grade, so a pure rename must not move a
+     * single promotion. The old algorithm (grade axis, gradeUpTicks
+     * formula, 1-9 band) is inlined as the parity oracle.
+     */
+    @Test
+    void theRealmWalkIsNumericallyIdenticalToTheOldGradeWalk() {
+        int[] tickSweep = {0, 1, 19, 23_980, 24_000, 24_001, 54_000,
+                90_000, 500_000, 10_000_000};
+        float[] progressSweep = {0.0F, 0.37F, 0.999F};
+        for (float progress : progressSweep) {
+            for (int start = SpiritRoll.MIN_REALM;
+                    start <= SpiritRoll.MAX_REALM; start++) {
+                for (int ticks : tickSweep) {
+                    GrowthMath.Advance now = GrowthMath.advance(
+                            start, progress, ticks, BASE, SCALE);
+                    // The old grade-axis walk, inlined from the
+                    // pre-A97.3 source: gradeUpTicks + the 1..9 band.
+                    int oldGrade = Math.max(SpiritRoll.MIN_GRADE, start);
+                    double oldPoints = Math.max(0.0D, progress);
+                    int oldUps = 0;
+                    for (int i = 0; i < ticks
+                            && oldGrade < SpiritRoll.MAX_GRADE; i++) {
+                        oldPoints += 1.0D / (Math.max(1.0D, BASE)
+                                * Math.pow(Math.max(1.0D, SCALE),
+                                        Math.max(SpiritRoll.MIN_GRADE, oldGrade) - 1));
+                        if (oldPoints >= 1.0D) {
+                            oldPoints -= 1.0D;
+                            oldGrade++;
+                            oldUps++;
+                        }
+                    }
+                    String where = "start " + start + " ticks " + ticks
+                            + " progress " + progress;
+                    assertEquals(oldGrade, now.realm(),
+                            "realm must equal the old grade (" + where + ")");
+                    assertEquals(oldUps, now.ups(),
+                            "ups must match the old walk (" + where + ")");
+                    assertEquals((float) oldPoints, now.progress(), 1.0E-6F,
+                            "leftover progress must match (" + where + ")");
+                }
+            }
+        }
     }
 
     @Test

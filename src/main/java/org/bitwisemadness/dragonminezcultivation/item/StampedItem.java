@@ -122,9 +122,12 @@ public class StampedItem extends Item {
      * The stamped realm + grade line (canons A24, A47, A50.3 + A83),
      * shared with the pouches: ONE line - the realm's ladder name in
      * its realm colour, then {@code (Grade N)} in THAT PATH's grade
-     * swatch colour. Each segment is its own styled translatable so
-     * translators keep them apart; an unstamped stack shows nothing
-     * (the tooltip never lies).
+     * swatch colour when the stack carries a grade. Each segment is
+     * its own styled translatable so translators keep them apart; an
+     * unstamped stack shows nothing (the tooltip never lies), and the
+     * realm-only families of A97 (herbs, cores, ores, ingots,
+     * essence) show only the realm segment - their grade key is
+     * absent, never 0, so no grade segment renders for them.
      *
      * @param stack the stack being named
      * @param track the ladder the family stamps its realm on
@@ -139,6 +142,7 @@ public class StampedItem extends Item {
         }
         MutableComponent line = Component.empty();
         String name = realm >= 1 ? TabMatrix.realmName(track, realm) : null;
+        boolean anySegment = name != null;
         if (name != null) {
             line = line.append(Component.translatable(
                     "gui.dragonminez_cultivation.tooltip.stampedRealm", name)
@@ -146,12 +150,17 @@ public class StampedItem extends Item {
                             RealmTints.getRealmColor(track, realm))));
         }
         if (grade >= 1) {
+            anySegment = true;
             line = line.append(Component.translatable(
                     "gui.dragonminez_cultivation.tooltip.stampedGrade", grade)
                     .withStyle(style -> style.withColor(
                             RealmTints.getGradeColor(track, grade))));
         }
-        tooltip.add(line);
+        // A realm-only stack with a corrupt out-of-ladder realm reads
+        // no name and no grade: push nothing rather than an empty line.
+        if (anySegment) {
+            tooltip.add(line);
+        }
     }
 
     /**
@@ -226,7 +235,10 @@ public class StampedItem extends Item {
 
     /**
      * The stamped grade (1-9 on the unified ladder) off whichever grade
-     * key the family carries.
+     * key the family carries. The five realm-only families (herbs,
+     * cores, ores, ingots, essence - A97) carry NO grade key, so they
+     * answer -1 here and their tooltip drops the grade segment; pills
+     * read {@code crafter_spirit_rank}, pouches {@code pouch_grade}.
      *
      * @param stack the stack
      * @return the grade, -1 when the stack carries none
@@ -238,9 +250,6 @@ public class StampedItem extends Item {
         }
         if (tag.contains(PouchTags.SPIRIT_RANK)) {
             return tag.getInt(PouchTags.SPIRIT_RANK);
-        }
-        if (tag.contains(PouchTags.SPIRIT_GRADE)) {
-            return tag.getInt(PouchTags.SPIRIT_GRADE);
         }
         if (tag.contains(PouchTags.POUCH_GRADE)) {
             return tag.getInt(PouchTags.POUCH_GRADE);

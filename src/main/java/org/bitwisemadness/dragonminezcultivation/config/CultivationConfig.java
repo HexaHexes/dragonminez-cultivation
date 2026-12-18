@@ -137,15 +137,15 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue AURA_OSCILLATE_SECONDS;
     private static final ForgeConfigSpec.ConfigValue<String>
             SPIRIT_VARIANTS_DEFAULT_SPECIES;
-    private static final ForgeConfigSpec.IntValue HERB_HIGH_GRADE_THRESHOLD;
+    private static final ForgeConfigSpec.IntValue HERB_HIGH_REALM_THRESHOLD;
     private static final ForgeConfigSpec.DoubleValue HERB_TEMP_BASE_SECONDS;
-    private static final ForgeConfigSpec.DoubleValue HERB_TEMP_SECONDS_PER_GRADE;
+    private static final ForgeConfigSpec.DoubleValue HERB_TEMP_SECONDS_PER_REALM;
     private static final ForgeConfigSpec.DoubleValue HERB_TEMP_REALM_STEP;
     private static final ForgeConfigSpec.DoubleValue HERB_TEMP_AMPLIFIER_PER_GRADE;
     private static final ForgeConfigSpec.DoubleValue HERB_TEMP_AMPLIFIER_PER_REALM;
     private static final ForgeConfigSpec.IntValue HERB_TEMP_AMPLIFIER_CAP;
     private static final ForgeConfigSpec.DoubleValue HERB_PERMANENT_BASE_GAIN;
-    private static final ForgeConfigSpec.DoubleValue HERB_PERMANENT_GRADE_STEP;
+    private static final ForgeConfigSpec.DoubleValue HERB_PERMANENT_REALM_STEP;
     private static final ForgeConfigSpec.DoubleValue HERB_PERMANENT_DIMINISH_STEP;
     private static final ForgeConfigSpec.DoubleValue HERB_PERMANENT_TOTAL_CAP;
     private static final ForgeConfigSpec.BooleanValue BEAST_GROWTH_ENABLED;
@@ -596,12 +596,13 @@ public final class CultivationConfig {
         builder.pop();
         builder.pop();
 
-        builder.comment("Spirit herb maturation (canon A54): a stamped",
-                "spirit herb swallows growth attempts until its",
-                "realm-and-grade interval has passed (the higher the realm",
-                "and grade, the longer it takes to mature), and a",
-                "player-planted spirit crop starts at realm 1 / grade 1",
-                "and accrues realm and grade from the local ley field on",
+        builder.comment("Spirit herb maturation (canon A54 + A97): a stamped",
+                "spirit herb swallows growth attempts until its realm",
+                "interval has passed (the higher the realm",
+                "the longer it takes to mature - the retired grade",
+                "dimension folds in as its mean factor), and a",
+                "player-planted spirit crop starts at realm 1",
+                "and accrues realm from the local ley field on",
                 "its own cadence - ley off or Sky absent means no accrual,",
                 "and the accrual never climbs past the ladder's ceiling.").push("herbs");
         HERB_GROWTH_ENABLED = builder
@@ -609,22 +610,25 @@ public final class CultivationConfig {
                         "at the stock crop speed (the throttle never denies).")
                 .define("growthEnabled", true);
         HERB_GROWTH_INTERVAL_BASE = builder
-                .comment("Growth attempts one age step costs at realm 1 /",
-                        "grade 1, before the realm and grade multipliers",
-                        "(1.0 = the stock crop speed at the floor).")
+                .comment("Growth attempts one age step costs at realm 1,",
+                        "before the realm multiplier and the folded mean",
+                        "grade factor (1.0 = the stock crop speed at the",
+                        "floor).")
                 .defineInRange("growthIntervalBase", 1.0D, 1.0D, 1000.0D);
         HERB_GROWTH_PER_REALM = builder
                 .comment("Extra attempts multiplier per realm above 1",
                         "(0.5 = realm 12 costs 6.5x the base attempts).")
                 .defineInRange("growthPerRealm", 0.5D, 0.0D, 10.0D);
         HERB_GROWTH_PER_GRADE = builder
-                .comment("Extra attempts multiplier per grade above 1",
-                        "(0.25 = grade 9 costs 3x the base attempts; the",
-                        "shipped knobs put realm 12 / grade 9 at 19.5x).")
+                .comment("The old per-grade multiplier, folded at the band's",
+                        "mean by A97: the curve charges base x realmFactor x",
+                        "(1 + this x 4), the exact mean of the old grade",
+                        "span - 0.25 = x2.0 at defaults. Key name kept",
+                        "(FLAG); its grade axis is gone.")
                 .defineInRange("growthPerGrade", 0.25D, 0.0D, 10.0D);
         HERB_ACCRUAL_ENABLED = builder
                 .comment("Master switch: off pins every stamped herb at the",
-                        "realm and grade it already carries.")
+                        "realm it already carries.")
                 .define("accrualEnabled", true);
         HERB_ACCRUAL_INTERVAL_TICKS = builder
                 .comment("Ticks between ley accrual reads for one stamped",
@@ -648,14 +652,15 @@ public final class CultivationConfig {
                 .defineInRange("accrualPurityScale", 0.5D, 0.0D, 10.0D);
         builder.pop();
 
-        builder.comment("Spirit ore drops (canon A66): mining a source ore",
-                "block may drop a spirit ore, whose realm and grade come",
+        builder.comment("Spirit ore drops (canon A66 + A97): mining a source ore",
+                "block may drop a spirit ore, whose realm comes",
                 "from the ley read at the mining spot through the SAME",
                 "rule and the SAME curves spirit herbs start from (the",
                 "herbs.accrual* shape knobs are reused - one rule, one",
                 "reader - FLAGged choice); a ley that is absent or dead",
                 "(quantity 0) drops nothing, matching A51's zero",
-                "principle.").push("spiritOres");
+                "principle. A97 retired the grade stamp: the drop is",
+                "realm-only, energy 100 x realm clamped at the top.").push("spiritOres");
         SPIRIT_ORE_DROP_CHANCE = builder
                 .comment("Chance a mined source ore drops a spirit ore",
                         "(0.01 = one in a hundred, canon A66.1; 0 turns",
@@ -752,27 +757,39 @@ public final class CultivationConfig {
                 .define("defaultSpecies", "dragonminez:sabertooth");
         builder.pop();
 
-        builder.comment("Spirit herb eating (issue #2): grades below the",
-                "threshold give a temporary Herb Surge buff scaled by the",
-                "herb's grade and realm; grades at or above it pay a one-time",
+        builder.comment("Spirit herb eating (issue #2 + A97.3's realm",
+                "retarget): realms below the threshold give a temporary",
+                "Herb Surge buff scaled by the herb's realm; realms at or",
+                "above it pay a one-time",
                 "aspect gain (species-keyed) with diminishing returns under a",
-                "lifetime cap, always far below the same herb refined into a pill.").push("spiritHerbs");
-        HERB_HIGH_GRADE_THRESHOLD = builder
-                .comment("First grade that pays the permanent gain (5 = grades",
-                        "1-4 buff, 5-9 permanent).")
-                .defineInRange("highGradeThreshold", 5, 1, 9);
+                "lifetime cap, always far below the same herb refined into a pill.",
+                "FLAG (A97.3): the threshold, duration and permanent-gain",
+                "keys moved from grade units to realm units with their",
+                "defaults unchanged - realm 5 arrives about 9x later than",
+                "grade 5 did (owner-accepted).").push("spiritHerbs");
+        HERB_HIGH_REALM_THRESHOLD = builder
+                .comment("First realm that pays the permanent gain (5 = realms",
+                        "1-4 buff, 5+ permanent). FLAG: the value is unchanged",
+                        "from the old grade threshold but now reads REALM units",
+                        "(A97.3).")
+                .defineInRange("highRealmThreshold", 5, 1, 9);
         HERB_TEMP_BASE_SECONDS = builder
-                .comment("Buff seconds for a grade-1 herb at realm 1.")
+                .comment("Buff seconds for a realm-1 herb.")
                 .defineInRange("tempBaseSeconds", 30.0D, 0.0D, 86400.0D);
-        HERB_TEMP_SECONDS_PER_GRADE = builder
-                .comment("Extra buff seconds per grade above 1.")
-                .defineInRange("tempSecondsPerGrade", 15.0D, 0.0D, 86400.0D);
+        HERB_TEMP_SECONDS_PER_REALM = builder
+                .comment("Extra buff seconds per realm above 1. FLAG: the",
+                        "value is unchanged from the old per-grade key but",
+                        "now reads REALM units (A97.3).")
+                .defineInRange("tempSecondsPerRealm", 15.0D, 0.0D, 86400.0D);
         HERB_TEMP_REALM_STEP = builder
                 .comment("Extra duration fraction per stamped herb realm stage",
                         "(0.25 = a realm-4 herb lasts 1.75x the base).")
                 .defineInRange("tempRealmStep", 0.25D, 0.0D, 100.0D);
         HERB_TEMP_AMPLIFIER_PER_GRADE = builder
-                .comment("Buff amplifier per grade (0.5 = two grades a level).")
+                .comment("Buff amplifier step (0.5). FLAG (A97.3): the grade",
+                        "axis this key was named for is gone - it now scales",
+                        "REALM steps alongside tempAmplifierPerRealm,",
+                        "key name kept to avoid a fourth rename.")
                 .defineInRange("tempAmplifierPerGrade", 0.5D, 0.0D, 10.0D);
         HERB_TEMP_AMPLIFIER_PER_REALM = builder
                 .comment("Buff amplifier per stamped herb realm stage.")
@@ -781,13 +798,15 @@ public final class CultivationConfig {
                 .comment("Highest buff amplifier a herb may reach.")
                 .defineInRange("tempAmplifierCap", 3, 0, 15);
         HERB_PERMANENT_BASE_GAIN = builder
-                .comment("Aspect points the threshold grade's first herb grants",
+                .comment("Aspect points the threshold realm's first herb grants",
                         "(pre-curve; the no-cap curve shrinks the landing).")
                 .defineInRange("permanentBaseGain", 0.30D, 0.0D, 1000.0D);
-        HERB_PERMANENT_GRADE_STEP = builder
-                .comment("Extra gain fraction per grade above the threshold",
-                        "(0.25 = a grade-9 herb grants 2x the base).")
-                .defineInRange("permanentGradeStep", 0.25D, 0.0D, 100.0D);
+        HERB_PERMANENT_REALM_STEP = builder
+                .comment("Extra gain fraction per realm above the threshold",
+                        "(0.25 = a realm-9 herb grants 2x the base). FLAG:",
+                        "value unchanged from the old per-grade key, now",
+                        "REALM units (A97.3).")
+                .defineInRange("permanentRealmStep", 0.25D, 0.0D, 100.0D);
         HERB_PERMANENT_DIMINISH_STEP = builder
                 .comment("Diminishing-returns step per earlier permanent herb",
                         "(gain = base / (1 + step x prior grants)).")
@@ -796,15 +815,18 @@ public final class CultivationConfig {
                 .comment("Lifetime cap of herb-granted aspect points per player",
                         "(the landing is smaller still through the curve).")
                 .defineInRange("permanentTotalCap", 5.0D, 0.0D, 100000.0D);
-        builder.comment("Beast growth (issue #2): a spirit beast left alive",
-                "ages while it ticks, banks within-grade cultivation progress",
-                "until a grade threshold fills, and re-derives its DMZ stat",
-                "boosts from the live grade plus progress - an old grade-3",
-                "reads stronger than a fresh one of the same grade. The",
-                "beastGrowth.enabled switch off leaves every beast exactly as",
-                "promotion stamped it.").push("beastGrowth");
+        builder.comment("Beast growth (issue #2 + A97.1/A97.3's realm",
+                "rename): a spirit beast left alive",
+                "ages while it ticks, banks within-realm cultivation progress",
+                "until a realm threshold fills, and re-derives its DMZ stat",
+                "boosts from the live realm plus progress - an old realm-3",
+                "reads stronger than a fresh one of the same realm. The",
+                "walk is the retired grade walk renamed: realm mirrored",
+                "grade, so the pacing is numerically identical and caps at",
+                "realm 9 (A97.3). The beastGrowth.enabled switch off leaves",
+                "every beast exactly as promotion stamped it.").push("beastGrowth");
         BEAST_GROWTH_ENABLED = builder
-                .comment("Master switch: off stops aging, grade-ups and the",
+                .comment("Master switch: off stops aging, realm-ups and the",
                         "growth stat pass (stamps already written stay).")
                 .define("enabled", true);
         BEAST_AGE_INTERVAL = builder
@@ -813,29 +835,32 @@ public final class CultivationConfig {
                         "20 is one step per second per loaded beast.")
                 .defineInRange("ageIntervalTicks", 20, 1, 12000);
         BEAST_GRADE_UP_TICKS = builder
-                .comment("Ticks of aging one grade step costs at grade 1",
-                        "(24000 = one in-game day to reach grade 2 from a",
-                        "fresh grade-1).")
+                .comment("Ticks of aging one realm step costs at realm 1",
+                        "(24000 = one in-game day to reach realm 2 from a",
+                        "fresh realm-1). FLAG: the key still reads gradeUp",
+                        "- the axis was renamed realm by A97.3 with the",
+                        "numbers unchanged.")
                 .defineInRange("gradeUpTicks", 24000.0D, 1.0D, 100000000.0D);
         BEAST_GRADE_UP_SCALE = builder
-                .comment("Multiplier applied per grade already held, so every",
+                .comment("Multiplier applied per realm already held, so every",
                         "further step costs this many times the last (1.5 =",
-                        "grade 8 to 9 costs 1.5^7 times the base).")
+                        "realm 8 to 9 costs 1.5^7 times the base). FLAG:",
+                        "key name kept (gradeUpScalePerGrade), axis renamed.")
                 .defineInRange("gradeUpScalePerGrade", 1.5D, 1.0D, 100.0D);
         BEAST_STAT_PER_GROWTH = builder
                 .comment("Share each growth point adds to the beast's",
                         "battle-power stats - health, attack, armor, speed",
                         "and ki damage where the mob carries them (0.1 =",
-                        "+10% per point; a fresh grade-3 starts at 2 points).")
+                        "+10% per point; a fresh realm-3 starts at 2 points).")
                 .defineInRange("statMultiplierPerGrowth", 0.1D, 0.0D, 10.0D);
         builder.push("predator");
         BEAST_PREDATOR_ENABLED = builder
                 .comment("Master switch for predation: off means only aging",
-                        "and the ley field move a beast's grade.")
+                        "and the ley field move a beast's realm.")
                 .define("enabled", true);
         BEAST_PREDATOR_GAIN = builder
                 .comment("Progress a kill banks at victim power equal to the",
-                        "killer's (0.15 = about seven such kills per grade).")
+                        "killer's (0.15 = about seven such kills per realm).")
                 .defineInRange("gain", 0.15D, 0.0D, 100.0D);
         BEAST_PREDATOR_FLOOR = builder
                 .comment("Share of the base a worthless victim still pays,",
@@ -864,7 +889,7 @@ public final class CultivationConfig {
                         "core half again as rich as a fresh one's).")
                 .defineInRange("richnessPerDay", 0.1D, 0.0D, 100.0D);
         BEAST_CORE_RICHNESS_PER_PROGRESS = builder
-                .comment("Extra energy per full within-grade point the beast",
+                .comment("Extra energy per full within-realm point the beast",
                         "had banked when it died.")
                 .defineInRange("richnessPerProgress", 0.25D, 0.0D, 100.0D);
         BEAST_CORE_RICHNESS_CAP = builder
@@ -1780,17 +1805,20 @@ public final class CultivationConfig {
     }
 
     /**
-     * @return the first herb grade that pays the permanent gain
+     * A97.3 retarget: the first REALM that pays the permanent gain
+     * (key renamed from {@code highGradeThreshold}; default unchanged).
+     *
+     * @return the first herb realm that pays the permanent gain
      */
-    public static int herbHighGradeThreshold() {
+    public static int herbHighRealmThreshold() {
         if (!SPEC.isLoaded()) {
             return 5;
         }
-        return HERB_HIGH_GRADE_THRESHOLD.get();
+        return HERB_HIGH_REALM_THRESHOLD.get();
     }
 
     /**
-     * @return buff seconds for a grade-1 herb at realm 1
+     * @return buff seconds for a realm-1 herb
      */
     public static double herbTempBaseSeconds() {
         if (!SPEC.isLoaded()) {
@@ -1800,13 +1828,16 @@ public final class CultivationConfig {
     }
 
     /**
-     * @return extra buff seconds per grade above 1
+     * A97.3 retarget: extra buff seconds per REALM above 1 (key
+     * renamed from {@code tempSecondsPerGrade}; default unchanged).
+     *
+     * @return extra buff seconds per realm above 1
      */
-    public static double herbTempSecondsPerGrade() {
+    public static double herbTempSecondsPerRealm() {
         if (!SPEC.isLoaded()) {
             return 15.0D;
         }
-        return HERB_TEMP_SECONDS_PER_GRADE.get();
+        return HERB_TEMP_SECONDS_PER_REALM.get();
     }
 
     /**
@@ -1820,7 +1851,11 @@ public final class CultivationConfig {
     }
 
     /**
-     * @return buff amplifier per grade
+     * A97.3 retarget: FLAG - the key still reads "PerGrade" but the
+     * grade axis is gone; it now scales realm steps beside
+     * {@link #herbTempAmplifierPerRealm()}.
+     *
+     * @return the buff amplifier step (per realm now)
      */
     public static double herbTempAmplifierPerGrade() {
         if (!SPEC.isLoaded()) {
@@ -1850,7 +1885,7 @@ public final class CultivationConfig {
     }
 
     /**
-     * @return aspect points the threshold grade's first herb grants
+     * @return aspect points the threshold realm's first herb grants
      */
     public static double herbPermanentBaseGain() {
         if (!SPEC.isLoaded()) {
@@ -1860,13 +1895,17 @@ public final class CultivationConfig {
     }
 
     /**
-     * @return extra gain fraction per grade above the threshold
+     * A97.3 retarget: extra gain fraction per REALM above the
+     * threshold (key renamed from {@code permanentGradeStep}; default
+     * unchanged).
+     *
+     * @return extra gain fraction per realm above the threshold
      */
-    public static double herbPermanentGradeStep() {
+    public static double herbPermanentRealmStep() {
         if (!SPEC.isLoaded()) {
             return 0.25D;
         }
-        return HERB_PERMANENT_GRADE_STEP.get();
+        return HERB_PERMANENT_REALM_STEP.get();
     }
 
     /**
@@ -1907,7 +1946,10 @@ public final class CultivationConfig {
     }
 
     /**
-     * @return the ticks one grade step costs at grade 1
+     * A97.3 renamed the axis: the ticks one REALM step costs at
+     * realm 1 (key {@code gradeUpTicks} kept, numbers unchanged).
+     *
+     * @return the ticks one realm step costs at realm 1
      */
     public static double beastGradeUpTicks() {
         if (!SPEC.isLoaded()) {
@@ -1917,7 +1959,10 @@ public final class CultivationConfig {
     }
 
     /**
-     * @return the multiplier each further grade applies to the step cost
+     * A97.3 renamed the axis: the multiplier each further REALM
+     * applies to the step cost (key kept).
+     *
+     * @return the multiplier each further realm applies to the step cost
      */
     public static double beastGradeUpScale() {
         if (!SPEC.isLoaded()) {

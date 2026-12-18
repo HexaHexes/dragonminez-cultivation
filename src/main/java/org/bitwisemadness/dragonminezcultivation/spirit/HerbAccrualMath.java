@@ -1,11 +1,19 @@
 package org.bitwisemadness.dragonminezcultivation.spirit;
 
 /**
- * The pure ley-accrual arithmetic (canon A54.2): the ladder steps one
- * accrual read buys from a site's energy quantity and energy purity, and
- * the joint realm/grade rung those steps climb toward the ladder's
- * ceiling. No Minecraft and no Sky's Ley Lines types - the unit suite
- * grades this with mock readings, and the block entity only fetches the
+ * The pure ley-accrual arithmetic (canon A54.2 + A97.1): the ladder
+ * steps one accrual read buys from a site's energy quantity and energy
+ * purity, and the realm rung those steps climb toward the ladder's
+ * ceiling. A97 removed the grade dimension: the walk is REALM-ONLY
+ * over nine rungs per realm ({@code realm = rung / 9 + 1}) - the exact
+ * shape the old joint realm/grade ladder walked, so reaching a given
+ * realm takes as long as it always did (A97.1's pacing constraint,
+ * pinned by the old-vs-new step sweep in {@code HerbAccrualMathTest}).
+ * The 107-rung decode ({@link #startLadder}/{@link #ladderAt}) is kept
+ * intact for wild starts and drops: it still resolves a full
+ * realm+grade position, whose rung seeds the carrier's walk.
+ * No Minecraft and no Sky's Ley Lines types - the unit suite grades
+ * this with mock readings, and the block entity only fetches the
  * knobs and the site sample.
  */
 public final class HerbAccrualMath {
@@ -16,6 +24,14 @@ public final class HerbAccrualMath {
      * count wins, so a pack that resizes the ladder resizes the cap.
      */
     public static final int FALLBACK_REALM_CAP = 12;
+
+    /**
+     * The rungs one realm costs on the realm-only walk (canon A23's
+     * nine grades per realm, A97.1's parity key): nine rungs fill a
+     * realm before the realm steps up - numerically the old grade
+     * band's width, which is what keeps the pacing identical.
+     */
+    public static final int RUNGS_PER_REALM = 9;
 
     /**
      * The three accrual knobs the config ships.
@@ -31,10 +47,14 @@ public final class HerbAccrualMath {
     }
 
     /**
-     * One rung of the joint ladder.
+     * One rung of the ladder as the 107-rung DECODE resolves it
+     * (A97 kept this decode for wild starts and drops): the realm
+     * stage plus the grade half the old joint walk used - the accrual
+     * walk itself is realm-only now, and the grade half never reaches
+     * an item stamp.
      *
      * @param realm the energy-ladder realm, 1-based
-     * @param grade the grade, 1-9
+     * @param grade the decoded grade, 1-9 (offset/stamp input only)
      */
     public record Ladder(int realm, int grade) {
     }
@@ -71,31 +91,58 @@ public final class HerbAccrualMath {
     }
 
     /**
-     * The next rung of the joint ladder (canon A54.2's step order, the
-     * flagged choice): grades fill first - grade + 1 within the current
-     * realm - and only a full realm steps the realm up and restarts the
-     * grade at 1. A carrier already at both ceilings answers its own
-     * rung, so the caller can stop banking; every other answer is one
-     * rung higher, so accrual is monotonic and capped.
+     * One rung of the realm-only walk (canon A97.1): the rung climbs
+     * by one and nine rungs fill a realm before the realm steps up -
+     * the exact positions the old joint realm/grade ladder visited,
+     * with the grade output dropped. A rung already at the ceiling
+     * answers itself, so the caller can stop banking; every other
+     * answer is one rung higher, so accrual is monotonic and capped.
      *
-     * @param realm the current realm
-     * @param grade the current grade
+     * @param rung the zero-based rung counted from the floor position (1, 1)
      * @param realmCap the highest realm the ladder allows
-     * @param gradeCap the highest grade the ladder allows
      * @return the next rung, or the current one when capped
      */
-    public static Ladder step(int realm, int grade, int realmCap, int gradeCap) {
-        int realmCeiling = Math.max(1, realmCap);
-        int gradeCeiling = Math.max(1, gradeCap);
-        int currentRealm = Math.min(Math.max(1, realm), realmCeiling);
-        int currentGrade = Math.min(Math.max(1, grade), gradeCeiling);
-        if (currentGrade < gradeCeiling) {
-            return new Ladder(currentRealm, currentGrade + 1);
-        }
-        if (currentRealm < realmCeiling) {
-            return new Ladder(currentRealm + 1, 1);
-        }
-        return new Ladder(currentRealm, currentGrade);
+    public static int step(int rung, int realmCap) {
+        int ceiling = rungCeiling(Math.max(1, realmCap), RUNGS_PER_REALM);
+        return Math.min(Math.max(0, rung) + 1, ceiling);
+    }
+
+    /**
+     * Decodes a rung to its realm: {@code rung / 9 + 1}, clamped into
+     * the ladder - the realm half of {@link #ladderAt}'s decode,
+     * kept as the walk's realm read (A97: the grade output is dropped,
+     * the nine-rungs-per-realm walk is not).
+     *
+     * @param rung the zero-based rung counted from the floor position (1, 1)
+     * @param realmCap the highest realm the ladder allows
+     * @return the rung's realm stage, never past the cap
+     */
+    public static int realmAt(int rung, int realmCap) {
+        int ceiling = Math.max(1, realmCap);
+        int clamped = Math.min(Math.max(0, rung),
+                rungCeiling(ceiling, RUNGS_PER_REALM));
+        return clamped / RUNGS_PER_REALM + 1;
+    }
+
+    /**
+     * The rung a stamped realm+grade position sits at - the exact
+     * inverse of the joint ladder's decode, kept so a stamp (commands
+     * mirror grade onto realm; wild starts carry {@link #ladderAt}'s
+     * grade half) lands on the same rung the old joint state named
+     * (A97: the grade half is read for the offset only and never
+     * leaves this class).
+     *
+     * @param realm the stamped 1-based realm
+     * @param grade the grade half of the stamp (1-9), offset use only
+     * @param realmCap the highest realm the ladder allows
+     * @return the rung the carrier starts at, clamped into the ladder
+     */
+    public static int rungOf(int realm, int grade, int realmCap) {
+        int ceiling = Math.max(1, realmCap);
+        int clampedRealm = Math.min(Math.max(1, realm), ceiling);
+        int clampedGrade = Math.min(Math.max(1, grade), RUNGS_PER_REALM);
+        return Math.min((clampedRealm - 1) * RUNGS_PER_REALM
+                + (clampedGrade - 1), rungCeiling(ceiling, RUNGS_PER_REALM));
     }
 
     /**
@@ -133,9 +180,12 @@ public final class HerbAccrualMath {
 
     /**
      * Decodes a ladder rung back into its realm and grade: rungs fill
-     * grades first (gradeCap rungs per realm), the exact mirror of
-     * {@link #step}. Out-of-range rungs clamp into the ladder, so a
-     * corrupt index can never answer a position past the cap.
+     * grades first (gradeCap rungs per realm), the exact mirror of the
+     * old joint walk - kept intact (A97) so wild starts and drops
+     * resolve the same position they always did; {@link #realmAt} is
+     * the realm-only read of the same decode. Out-of-range rungs clamp
+     * into the ladder, so a corrupt index can never answer a position
+     * past the cap.
      *
      * @param rung the zero-based rung counted from (1,1)
      * @param realmCap the highest realm the ladder allows
@@ -152,7 +202,16 @@ public final class HerbAccrualMath {
 
     /**
      * @param realmCap the highest realm the ladder allows
-     * @param gradeCap the highest grade the ladder allows
+     * @return how many rungs separate the floor from the ceiling rung
+     *     on the nine-rungs-per-realm walk
+     */
+    public static int rungCeiling(int realmCap) {
+        return rungCeiling(Math.max(1, realmCap), RUNGS_PER_REALM);
+    }
+
+    /**
+     * @param realmCap the highest realm the ladder allows
+     * @param gradeCap the highest grade the ladder allows (the decode's width)
      * @return how many steps separate (1,1) from the ceiling rung
      */
     private static int rungCeiling(int realmCap, int gradeCap) {

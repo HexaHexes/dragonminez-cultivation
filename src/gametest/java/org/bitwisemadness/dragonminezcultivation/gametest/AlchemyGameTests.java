@@ -394,7 +394,9 @@ public final class AlchemyGameTests {
                     + " plus the ingot row must ship, got " + shipped.size());
         }
 
-        // 1) herb -> essence keeps the canon stamps (A62).
+        // 1) herb -> essence keeps the canon stamps (A62) minus the
+        // grade (A97: a LEGACY grade-stamped input refines to a
+        // grade-less output - absent, never 0).
         Item herb = Items.spiritItem("zenkai_lotus").orElseThrow();
         ItemStack input = new ItemStack(herb);
         CompoundTag stamps = input.getOrCreateTag();
@@ -415,15 +417,15 @@ public final class AlchemyGameTests {
         CompoundTag outTag = essence.getTag();
         if (essence.getItem() != Items.LIQUID_ESSENCE.get() || outTag == null
                 || outTag.getInt(SpiritStamps.REALM_STAGE) != 5
-                || outTag.getInt(SpiritStamps.GRADE) != 7
+                || outTag.contains(SpiritStamps.GRADE)
                 || !"zenkai_lotus".equals(
                         outTag.getString(SpiritStamps.SOURCE_SPECIES))
                 || Math.abs(outTag.getFloat(SpiritStamps.ENERGY_AMOUNT)
                         - 700.0F) > 1.0E-6F
                 || outTag.contains(SpiritStamps.BLOODLINE_CLASS)) {
-            throw new IllegalStateException("refining must transfer realm, grade,"
-                    + " species and energy but never the bloodline class, got "
-                    + outTag);
+            throw new IllegalStateException("refining must transfer realm,"
+                    + " species and energy but never the bloodline class or"
+                    + " the retired grade key (A97), got " + outTag);
         }
         if (!"Liquid Essence".equals(essence.getHoverName().getString())) {
             throw new IllegalStateException("an essence must keep the generic"
@@ -468,7 +470,8 @@ public final class AlchemyGameTests {
         }
 
         // 4) spirit ore -> spirit ingot keeps the stamps and the source
-        // (A63: the same mechanism, the metal art follows the source).
+        // (A63: the same mechanism, the metal art follows the source);
+        // the legacy grade stamp on the input never crosses (A97).
         ItemStack ore = new ItemStack(Items.SPIRIT_ORE.get());
         CompoundTag oreStamps = ore.getOrCreateTag();
         oreStamps.putInt(SpiritStamps.REALM_STAGE, 3);
@@ -486,11 +489,12 @@ public final class AlchemyGameTests {
         CompoundTag ingotTag = ingot.getTag();
         if (ingot.getItem() != Items.SPIRIT_INGOT.get() || ingotTag == null
                 || ingotTag.getInt(SpiritStamps.REALM_STAGE) != 3
-                || ingotTag.getInt(SpiritStamps.GRADE) != 9
+                || ingotTag.contains(SpiritStamps.GRADE)
                 || !"iron".equals(ingotTag.getString(SpiritSources.STAMP))
                 || ingotTag.contains(SpiritStamps.BLOODLINE_CLASS)) {
-            throw new IllegalStateException("ore refining must keep realm, grade"
-                    + " and source, got " + ingotTag);
+            throw new IllegalStateException("ore refining must keep realm and"
+                    + " source and drop the retired grade key (A97), got "
+                    + ingotTag);
         }
         // A76: the refined ingot names its counterpart verbatim.
         if (!"Iron Ingot".equals(ingot.getHoverName().getString())) {
@@ -727,13 +731,13 @@ public final class AlchemyGameTests {
             }
             CompoundTag tag = output.getTag();
             if (tag == null || !tag.contains(SpiritStamps.REALM_STAGE)
-                    || !tag.contains(SpiritStamps.GRADE)
+                    || tag.contains(SpiritStamps.GRADE)
                     || !tag.contains(SpiritStamps.SOURCE_SPECIES)) {
                 throw new IllegalStateException(
-                        "refined output lost its stamps: " + tag);
+                        "refined output lost its stamps or kept the retired"
+                                + " grade key (A97): " + tag);
             }
             if (tag.getInt(SpiritStamps.REALM_STAGE) != 5
-                    || tag.getInt(SpiritStamps.GRADE) != 7
                     || !"zenkai_lotus".equals(
                             tag.getString(SpiritStamps.SOURCE_SPECIES))) {
                 throw new IllegalStateException(
@@ -829,8 +833,10 @@ public final class AlchemyGameTests {
     }
 
     /**
-     * @param realmStage the realm stage stamp to carry
-     * @param grade the grade stamp to carry
+     * @param realmStage the realm stamp to carry
+     * @param grade the LEGACY grade stamp to carry - inputs still read
+     *     it here on purpose: the transfer paths must prove they drop
+     *     it (A97: the output never carries it)
      * @return a zenkai lotus stack carrying exactly those stamps
      */
     private static ItemStack stampedHerb(int realmStage, int grade) {

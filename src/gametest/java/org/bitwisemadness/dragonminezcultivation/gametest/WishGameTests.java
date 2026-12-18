@@ -288,14 +288,16 @@ public final class WishGameTests {
             throw new IllegalStateException(dragon + " " + kind + " wish must hand a stamped"
                     + " 16-stack, got " + stack);
         }
-        int realm = tag.getInt(SpiritStamps.REALM_STAGE);
-        if (realm < band.min() || realm > band.max()) {
-            throw new IllegalStateException(dragon + " " + kind + " realm " + realm
-                    + " must sit inside " + band);
+        if (tag.getInt(SpiritStamps.REALM_STAGE) < band.min()
+                || tag.getInt(SpiritStamps.REALM_STAGE) > band.max()) {
+            throw new IllegalStateException(dragon + " " + kind + " realm must"
+                    + " sit inside " + band + ", got " + tag);
         }
-        if (tag.getInt(SpiritStamps.GRADE) != RealmMaterialWish.WISH_GRADE) {
-            throw new IllegalStateException("wish stacks must stamp grade "
-                    + RealmMaterialWish.WISH_GRADE + ", got " + tag);
+        // A97.3: the old grade-9 wish stamp is retired - realm only,
+        // absent rather than 0.
+        if (tag.contains(SpiritStamps.GRADE)) {
+            throw new IllegalStateException("wish stacks must carry no grade"
+                    + " key (A97.3), got " + tag);
         }
         if (!SpiritRoll.BLOODLINE_CLASSES.contains(tag.getString(SpiritStamps.BLOODLINE_CLASS))) {
             throw new IllegalStateException("wish stacks must roll a bloodline class,"
