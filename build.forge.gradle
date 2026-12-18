@@ -207,8 +207,9 @@ test {
 }
 
 // Grade the run on the log summary: the task's exit code is not a reliable
-// signal. Keep expectedTests in sync with the @GameTest methods in the forge
-// variant of SmokeGameTests.
+// signal. Keep expectedTests in sync with the total @GameTest methods in
+// src/gametest (the SmokeGameTests suite is split per domain across the
+// *GameTests classes there).
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // 84 on alpha.94 (82 + the A62/A66 pair) + the six A67 machine tests
     // = 90, matching the forge @GameTest count.
