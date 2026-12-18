@@ -23,6 +23,7 @@ import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 import org.bitwisemadness.dragonminezcultivation.growth.StatGrowthTrickle;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.util.BonusValueFormat;
 import org.bitwisemadness.dragonminezcultivation.util.NoCapCurve;
 
 /**
@@ -137,6 +138,38 @@ public final class AspectCatalog {
      * once by the row's name dedupe).
      */
     public static final String BONUS_NAME = "Cultivation";
+
+    /**
+     * The gain line's exact text (canon A95): byte-for-byte the
+     * shape {@code StatsTexts.stat}'s bonus loop composes for the six
+     * main stats - its concat recipe is {@code "  <name>:
+     * <op><value>"} (javap {@code -v}, bootstrap #10), the name is
+     * {@link #BONUS_NAME} run through DMZ's
+     * {@code BonusNameFormatter.display} (which answers a constant
+     * with no underscore unchanged), the op is our {@code "+"} (the
+     * loop only rewrites {@code "*"} to {@code x}), and the figure is
+     * the stock FLAT branch ({@code String.format(Locale.US, "%.0f",
+     * v)} at offset 811, redirected by our
+     * {@code StatsTextsDecimalsMixin} into
+     * {@link BonusValueFormat#flat}): whole numbers keep the stock
+     * {@code +2}, fractions state the synced display precision
+     * ({@code +0.345} at the default of three, {@code +0.25} when a
+     * server retunes the knob to two).
+     *
+     * <p>Lives here rather than on the client row helper because the
+     * purity rows hand-build their extras and the headless suite
+     * must grade this text: this class carries no client type, so a
+     * dedicated server can load it ({@code PurityRows} cannot - its
+     * methods reach {@code Minecraft}).
+     * </p>
+     *
+     * @param total the ledger total this line states
+     * @return the line's text ({@code "  Cultivation: +0.345"})
+     */
+    public static String gainLineText(double total) {
+        return "  " + BONUS_NAME + ": +" + BonusValueFormat.flat(
+                Locale.US, total);
+    }
 
     /**
      * Upserts one main-stat aspect's bonus entry through DMZ's

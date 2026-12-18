@@ -540,11 +540,12 @@ public final class MeditationGameTests {
      * The shipped English value of one of our message keys, read from
      * the mod's own resources - a headless run never reloads the
      * language tables, so {@code Component#getString} cannot grade it.
+     * Package-private so the purity suite can audit the same keys.
      *
      * @param key the translation key
      * @return the key's shipped en_us value
      */
-    private static String shippedLang(String key) {
+    static String shippedLang(String key) {
         try (InputStream in = SmokeGameTests.class.getResourceAsStream(
                 "/assets/dragonminez_cultivation/lang/en_us.json")) {
             if (in == null) {

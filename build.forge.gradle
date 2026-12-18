@@ -217,7 +217,7 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // test = 92, + the six canon A80 reset tests = 98, + the eight
     // A77 technique-cost tests = 106, matching the forge @GameTest
     // count.
-    def expectedTests = 106
+    def expectedTests = 107
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and
