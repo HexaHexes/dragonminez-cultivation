@@ -8,8 +8,10 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * mirrors Ki Sense's own aura scale - DMZ's body radius times its
  * battle-power multiplier - so the circle always sits inside the
  * innermost layer DMZ draws, and the colour is the beast's realm on
- * the energy ladder. Pure arithmetic with no Minecraft classes, so
- * the unit suite pins the geometry and the colour directly.
+ * the energy ladder at the energy path's OWN grade treatment (canon
+ * A83 - beasts wear the ki ladder, so they wear its grade colours).
+ * Pure arithmetic with no Minecraft classes, so the unit suite pins
+ * the geometry and the colour directly.
  */
 public final class BeastAuraStyle {
 
@@ -51,18 +53,20 @@ public final class BeastAuraStyle {
     }
 
     /**
-     * The ring colour at one grade's brightness (canon A52.1): the
-     * realm hue on the energy ladder, run through A35's grade
-     * intensity - grade 1 lands at the 75% floor, grade 9 at full, so
-     * an unstamped grade reads exactly the A52 colour and an older
-     * beast visibly brightens as it grows. Pure arithmetic, so the
-     * unit suite pins the ramp beside the geometry.
+     * The ring colour at one grade (canons A52.1 + A83): the realm
+     * hue on the energy ladder run through the ENERGY path's own grade
+     * treatment - grade 1 lands at that path's brightness floor, grade
+     * 9 at full brightness pushed toward the path's bronze-to-gold
+     * swatch, so an unstamped grade reads exactly the A52 colour and
+     * an older beast visibly brightens AND warms as it grows. Pure
+     * arithmetic, so the unit suite pins the treatment beside the
+     * geometry.
      *
      * @param realm the stamped 1-based energy-ladder realm stage
      * @param grade the stamped grade (1-9); 0 or below stays neutral
-     * @return that realm's colour at that grade's intensity
+     * @return that realm's colour at that path's grade
      */
     public static int ringColor(int realm, int grade) {
-        return RealmTints.applyGradeIntensity(ringColor(realm), grade);
+        return RealmTints.applyGradeTreatment(Track.ENERGY, ringColor(realm), grade);
     }
 }

@@ -35,6 +35,7 @@ import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import org.bitwisemadness.dragonminezcultivation.client.BeastAuraStyle;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import org.bitwisemadness.dragonminezcultivation.client.color.RealmTints;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
  * Spirit beasts: realm-attribute stamps, age and grade power
@@ -53,13 +54,14 @@ public final class BeastGameTests {
     }
 
     /**
-     * Canon A52.1: the grade rides the twin syncable attribute, so the
-     * client's brightness ramp has a channel to read - the supplier
-     * carries it for every non-player type, a promotion writes it, an
-     * unpromoted mob stays 0, and the StartTracking fix-up stamps both
-     * slots for a beast saved before either existed. The ring colour
-     * proves the ramp itself: grade 9 is the plain realm colour, grade
-     * 1 is A35's 75% floor of it.
+     * Canon A52.1 + A83: the grade rides the twin syncable attribute,
+     * so the client's grade treatment has a channel to read - the
+     * supplier carries it for every non-player type, a promotion
+     * writes it, an unpromoted mob stays 0, and the StartTracking
+     * fix-up stamps both slots for a beast saved before either
+     * existed. The ring colour proves the treatment itself: grade 9
+     * wears the energy path's own grade colour (never the plain realm
+     * colour), grade 1 lands on that path's floor.
      *
      * @param helper the test harness
      */
@@ -86,17 +88,20 @@ public final class BeastGameTests {
                         CultivationAttributes.SPIRIT_GRADE.get()) == 0.0D,
                 "an unstamped mob stays at grade 0");
 
-        // The brightness ramp the synced grade feeds (A35's curve).
+        // The per-path grade treatment the synced grade feeds
+        // (A52.1 + A83: grade 9 wears the energy path's own colour).
+        int plain = BeastAuraStyle.ringColor(4);
         int full = BeastAuraStyle.ringColor(4, 9);
         int floor = BeastAuraStyle.ringColor(4, 1);
-        if (full != BeastAuraStyle.ringColor(4)) {
-            throw new IllegalStateException("grade 9 must read the plain"
-                    + " realm colour");
+        if (full == plain) {
+            throw new IllegalStateException("grade 9 must wear the energy"
+                    + " path's grade colour, not the plain realm colour (A83)");
         }
         if (floor == full
-                || (RealmTints.applyGradeIntensity(full, 1) != floor)) {
-            throw new IllegalStateException("grade 1 must read A35's 75%"
-                    + " floor of the realm colour");
+                || (RealmTints.applyGradeTreatment(Track.ENERGY, plain, 1)
+                        != floor)) {
+            throw new IllegalStateException("grade 1 must land on the energy"
+                    + " path's own grade floor (A83)");
         }
 
         // The tracking fix-up: a beast saved before the attributes

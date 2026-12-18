@@ -964,7 +964,7 @@ public final class PouchGameTests {
 
         // A24/A47/A50.3: every stamped family shows the ONE combined
         // line - realm segment in its realm colour, grade segment in
-        // the grade ramp colour; herb names stay class-free (A50.4a).
+        // its path's own grade colour (A83); herb names stay class-free.
         Item herb = Items.spiritItem(SpiritSpecies.ALL.get(0).id()).orElseThrow();
         requireRealmGradeLines(rowAt(cores, Items.BEAST_CORE.get(),
                 SpiritStamps.REALM_STAGE, 1, SpiritStamps.GRADE, 1),
@@ -972,12 +972,23 @@ public final class PouchGameTests {
         requireRealmGradeLines(rowAt(herbs, herb,
                 SpiritStamps.REALM_STAGE, 1, SpiritStamps.GRADE, 1),
                 helper, Track.ENERGY, "spirit herb rows");
-        requireRealmGradeLines(pillRow(pills, "body", 1, 1),
+        int bodyGradeColor = requireRealmGradeLines(pillRow(pills, "body", 1, 1),
                 helper, Track.PHYSICAL, "body pill rows");
-        requireRealmGradeLines(pillRow(pills, "ki", 1, 1),
+        int kiGradeColor = requireRealmGradeLines(pillRow(pills, "ki", 1, 1),
                 helper, Track.ENERGY, "ki pill rows");
-        requireRealmGradeLines(pillRow(pills, "spirit", 1, 1),
+        int spiritGradeColor = requireRealmGradeLines(pillRow(pills, "spirit", 1, 1),
                 helper, Track.SPIRITUAL, "spirit pill rows");
+        // A83: the SAME stamped grade wears a DIFFERENT colour per
+        // path - the tooltip's grade segment reads the path's own
+        // ladder, never one shared ramp.
+        if (bodyGradeColor == kiGradeColor || kiGradeColor == spiritGradeColor
+                || bodyGradeColor == spiritGradeColor) {
+            throw new IllegalStateException("A83: grade 1 must colour each path"
+                    + " differently, got physical "
+                    + Integer.toHexString(bodyGradeColor) + ", energy "
+                    + Integer.toHexString(kiGradeColor) + ", spiritual "
+                    + Integer.toHexString(spiritGradeColor));
+        }
         // The first senzu row is the health type - its type-mirrored
         // ladder is the physical one (ClientColorEvents.senzuPath).
         requireRealmGradeLines(rowAt(pills, Items.PILL_SENZU.get(),
@@ -1139,7 +1150,8 @@ public final class PouchGameTests {
                     + Integer.toHexString(energy) + "/" + Integer.toHexString(spiritual));
         }
 
-        // Grade intensity still rides on top of the realm colour (A35).
+        // The path's grade treatment still rides on top of the realm
+        // colour (A35's floor, now owned per path by A83).
         requireGradeDrivesTint(pillColor(pills, Items.PILL.get(), Track.ENERGY,
                 0, 5, 1), pillColor(pills, Items.PILL.get(), Track.ENERGY,
                 0, 5, 9), "ki pill layer0");
@@ -1163,21 +1175,21 @@ public final class PouchGameTests {
                 pouchColor(pouches, Items.POUCH_PILL.get(), 1, 5, 9),
                 "pill pouch layer1");
 
-        // A62/A63 + A76: grade intensity rides essence' layer0 (A35),
-        // and essence' layer1 wears the grade ramp like every
-        // two-layer family (ore/ingot stay untinted - A76).
+        // A62/A63 + A76: the energy path's grade treatment rides
+        // essence' layer0 (A83), and layer1 wears that path's own grade
+        // colour like every two-layer family (ore/ingot stay untinted).
         requireGradeDrivesTint(spiritColor(essence, Items.LIQUID_ESSENCE.get(), 0,
                 5, 1), spiritColor(essence, Items.LIQUID_ESSENCE.get(), 0, 5, 9),
                 "liquid essence layer0");
         requireGradeDrivesTint(spiritColor(essence, Items.LIQUID_ESSENCE.get(), 1,
                 5, 1), spiritColor(essence, Items.LIQUID_ESSENCE.get(), 1, 5, 9),
                 "liquid essence layer1");
-        // The grade color itself is the shared ramp (A26/A50.1): the
-        // value the tooltip's grade segment shows.
+        // The grade colour itself is the path's own ladder (A26/A50.1
+        // + A83): the value the tooltip's grade segment shows.
         if (spiritColor(essence, Items.LIQUID_ESSENCE.get(), 1, 5, 7)
-                != RealmTints.getGradeColor(7)) {
-            throw new IllegalStateException("the essence layer1 must be the shared"
-                    + " grade ramp, got " + Integer.toHexString(spiritColor(essence,
+                != RealmTints.getGradeColor(Track.ENERGY, 7)) {
+            throw new IllegalStateException("the essence layer1 must be the energy"
+                    + " path's grade ladder, got " + Integer.toHexString(spiritColor(essence,
                             Items.LIQUID_ESSENCE.get(), 1, 5, 7)));
         }
 
@@ -1381,16 +1393,18 @@ public final class PouchGameTests {
     }
 
     /**
-     * A24/A47/A50.3: a stamped row must show the ONE combined line -
-     * the realm segment coloured by its realm colour, the grade segment
-     * by the grade ramp colour.
+     * A24/A47/A50.3 + A83: a stamped row must show the ONE combined
+     * line - the realm segment coloured by its realm colour, the grade
+     * segment by THAT PATH's grade colour.
      *
      * @param row the stamped stack
      * @param helper the test helper (supplies the level)
      * @param track the ladder the family stamps its realm on
      * @param who the family name for the failure message
+     * @return the grade segment's colour, so callers can pin that two
+     *         paths never share one grade ramp
      */
-    private static void requireRealmGradeLines(ItemStack row, GameTestHelper helper,
+    private static int requireRealmGradeLines(ItemStack row, GameTestHelper helper,
             Track track, String who) {
         List<Component> lines = new ArrayList<>();
         row.getItem().appendHoverText(row, helper.getLevel(), lines, TooltipFlag.NORMAL);
@@ -1405,10 +1419,11 @@ public final class PouchGameTests {
         int realm = StampedItem.realmOf(row);
         int grade = StampedItem.gradeOf(row);
         if (segmentColor(realmSeg) != RealmTints.getRealmColor(track, realm)
-                || segmentColor(gradeSeg) != RealmTints.getGradeColor(grade)) {
+                || segmentColor(gradeSeg) != RealmTints.getGradeColor(track, grade)) {
             throw new IllegalStateException(who + " segments must be coloured by their"
-                    + " realm/grade values, got " + lines);
+                    + " realm/grade values on that path (A83), got " + lines);
         }
+        return segmentColor(gradeSeg);
     }
 
     /**
@@ -1464,7 +1479,8 @@ public final class PouchGameTests {
     }
 
     /**
-     * A35/A48: the grade intensity must still ride on top of the realm colour.
+     * A35/A48 + A83: the path's grade treatment must still ride on top
+     * of the realm colour.
      *
      * @param floorGrade the tint at grade 1
      * @param ceilingGrade the tint at grade 9
@@ -1474,7 +1490,7 @@ public final class PouchGameTests {
                                                String who) {
         if (floorGrade == ceilingGrade) {
             throw new IllegalStateException(who + " layer0 must still ride the grade"
-                    + " intensity, both " + Integer.toHexString(floorGrade));
+                    + " treatment, both " + Integer.toHexString(floorGrade));
         }
     }
 
