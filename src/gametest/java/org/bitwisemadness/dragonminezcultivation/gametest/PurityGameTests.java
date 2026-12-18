@@ -291,6 +291,12 @@ public final class PurityGameTests {
      * overriding the default. The HP funnels share the same
      * expression but sit in private call paths a GameTest cannot
      * reach; their composition is javap-verified instead.
+     *
+     * <p>Canon A92 closes it: at the FULL stat the split is
+     * absolute - usage costs keep dividing (1.429 = the owner's 30%
+     * discount) while the purchase-side ki channel (creation, import
+     * and learn all charge through {@code removeEnergy}) pays FULL
+     * price with no divisor.</p>
      */
     @GameTest(template = "empty")
     public static void cost_base_scale_composition(GameTestHelper helper) {
@@ -428,6 +434,48 @@ public final class PurityGameTests {
                 "ki and blood must answer ONE shared divisor (A79.4.6)");
         expectNear(CultivationConfig.purityDiscountScale(), 0.0000429D,
                 "the shared discount scale must ship the owner's 0.0000429");
+
+        // Canon A92: at the FULL stat the split is absolute. Both
+        // stats climb to the 10.0 ceiling (10000 points): usage
+        // keeps dividing, the purchase-side ki channel pays full.
+        AttributeWrites.addGain(bloodInstance, AspectCatalog.SOURCE, 8.1D);
+        AttributeWrites.addGain(kiInstance, AspectCatalog.SOURCE, 8.1D);
+        expectNear(CultivationAttributes.statPoints(player, "blood_purity"),
+                10000.0D, "the full stat value is 10000 points");
+        expectNear(CultivationAttributes.effectiveDivisor(player,
+                        "blood_purity"),
+                1.429D, "the full-stat divisor (the 30% usage discount)");
+        expectNear(CultivationAttributes.effectiveDivisor(player, "ki_purity"),
+                1.429D, "ki answers the SAME full-stat divisor");
+
+        // Usage keeps dividing at the full stat (A92 keep-list).
+        resources.addStamina(1000.0F);
+        float usageBefore = resources.getCurrentStamina();
+        resources.removeStamina(0.5F);
+        double usageSpent = usageBefore - resources.getCurrentStamina();
+        double usageExpected = quarterSpent(usageBefore,
+                expectedNeutral / 1.429D);
+        if (Math.abs(usageSpent - usageExpected) > 1.0E-3D) {
+            throw new IllegalStateException(
+                    "usage costs must keep dividing at full KPR/BPR (A92"
+                            + " keep-list), got " + usageSpent + " expected "
+                            + usageExpected);
+        }
+
+        // Purchase-side ki charges pay FULL price at full KPR (A92):
+        // creation's cost.amount(), the import and learn ki halves
+        // all ride removeEnergy, which never sees a divisor.
+        resources.addEnergy(1000.0F);
+        float fullBefore = resources.getCurrentEnergy();
+        resources.removeEnergy(0.5F);
+        double fullSpent = fullBefore - resources.getCurrentEnergy();
+        double fullExpected = quarterSpent(fullBefore, expectedKi);
+        if (Math.abs(fullSpent - fullExpected) > 1.0E-3D) {
+            throw new IllegalStateException(
+                    "purchase-side ki charges must pay FULL price at full"
+                            + " KPR (A92), got " + fullSpent + " expected "
+                            + fullExpected);
+        }
         helper.succeed();
     }
 

@@ -28,6 +28,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * divisor actually moves and the price is positive. The divisor read
  * never throws: no player, no attribute or a non-finite value answers
  * 1.0.</p>
+ *
+ * <p><b>Canon A92: this is a USAGE discount, kept.</b> The call
+ * graph (CFR/javap-audited) shows {@code getCalculatedCost} prices
+ * the ki CAST/CHARGE only - {@code StrikeAttackHandler} and
+ * {@code EvasionAttackHandler} charge it into {@code removeEnergy}
+ * per cast, {@code TickHandler} meters the charge and the fire cost,
+ * and the skills/masters/shop/creator screens print it as the
+ * {@code technique.energy_cost} row. The five progression purchases
+ * (skill/technique/form levelling, creation, acquisition, import)
+ * never reach this method: they charge TP
+ * ({@code UpdateSkillC2S.computeTpCost}), technique XP
+ * ({@code UpgradeTechniqueC2S.getUpgradeXpCost}), raw ki at the
+ * undiscounted {@code removeEnergy} choke, or meridians
+ * ({@code TechniqueCultivationCost}) - no purity divisor touches
+ * any of them (A92 audit table).</p>
  */
 @Mixin(value = {KiAttackData.class, StrikeAttackData.class,
         EvasionAttackData.class}, remap = false)
