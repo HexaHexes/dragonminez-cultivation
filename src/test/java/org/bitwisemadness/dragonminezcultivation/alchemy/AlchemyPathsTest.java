@@ -1,3 +1,4 @@
+//? if forge {
 package org.bitwisemadness.dragonminezcultivation.alchemy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -80,3 +81,4 @@ class AlchemyPathsTest {
                 AlchemyPaths.SPIRIT_INGOT_ID);
     }
 }
+//?}
