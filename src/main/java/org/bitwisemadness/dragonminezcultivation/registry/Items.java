@@ -30,11 +30,13 @@ import org.bitwisemadness.dragonminezcultivation.item.PouchItem;
 import org.bitwisemadness.dragonminezcultivation.item.PouchKind;
 import org.bitwisemadness.dragonminezcultivation.item.SpiritHerbItem;
 import org.bitwisemadness.dragonminezcultivation.item.SpiritMaterialItem;
+import org.bitwisemadness.dragonminezcultivation.item.SpatialBackpackItem;
 import org.bitwisemadness.dragonminezcultivation.item.StampedItem;
 import org.bitwisemadness.dragonminezcultivation.item.TabMatrix;
 import org.bitwisemadness.dragonminezcultivation.pills.PillItem;
 import org.bitwisemadness.dragonminezcultivation.pills.SenzuPillItem;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.storage.SbpGate;
 
 /**
  * The mod's item registry and creative tabs: the alchemy slice
@@ -135,11 +137,13 @@ public final class Items {
     /**
      * Spatial storage backpack (canon A21): our own item running on
      * Sophisticated Backpacks' storage system. Registers only when SBP
-     * is loaded (A9.1 - without the mod the integration does not
-     * exist), so every consumer reads it through the optional.
+     * is loaded (A9.1/A82 - without the mod the integration does not
+     * exist), so every consumer reads it through the optional. The
+     * gate runs through {@code SbpGate} so the headless suite pins it
+     * (A82); the probe is the house {@code LoaderAccess} seam.
      */
     public static final Optional<RegistryObject<Item>> SPATIAL_BACKPACK =
-            LoaderAccess.isLoaded("sophisticatedbackpacks")
+            SbpGate.sbpPresent(LoaderAccess::isLoaded)
                     ? Optional.of(ITEMS.register("spatial_backpack",
                             Items::spatialBackpack))
                     : Optional.empty();
@@ -617,10 +621,12 @@ public final class Items {
     /**
      * The spatial backpack: one per stack; its storage lives on
      * Sophisticated Backpacks' wrapper capability, attached by
-     * {@code SpatialBackpackCapability} (canon A21).
+     * {@code SpatialBackpackCapability} (canon A21). The item class
+     * exists only on this gated path and carries the A82 infusion
+     * tooltip line.
      */
     private static Item spatialBackpack() {
-        return new Item(new Item.Properties().stacksTo(1));
+        return new SpatialBackpackItem(new Item.Properties().stacksTo(1));
     }
 
     /**

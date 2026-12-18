@@ -207,8 +207,6 @@ public final class PouchGameTests {
         // A60.3: the tooltip reports the pouch's own capacity - the
         // stamped realm/grade floor (A46.2), the config ceiling when
         // unstamped (A39) - never the vanilla hardcoded 64 line.
-        int realms = RealmLadderManager.INSTANCE
-                .requireLadder(Track.SPIRITUAL).tiers().size();
         ItemStack tabLow = null;
         for (ItemStack row : TabMatrix.pouches()) {
             if (row.getItem() == Items.POUCH_PILL.get()) {
@@ -219,6 +217,10 @@ public final class PouchGameTests {
         if (tabLow == null) {
             throw new IllegalStateException("the matrix must carry a pill pouch row");
         }
+        // A89: the row's derived cap normalises on the display ladder
+        // its own infusion stamp points at (ki = energy, demonic = body).
+        int realms = RealmLadderManager.INSTANCE
+                .requireLadder(PouchTags.infusionPath(tabLow)).tiers().size();
         int floorCap = PouchKind.derivedCapacity(
                 CultivationConfig.maxCapacity(PouchCategory.BEAN), 1, 1, realms)
                 + PouchKind.derivedCapacity(
@@ -359,7 +361,9 @@ public final class PouchGameTests {
                 + seedCount;
         int pouchCount = ourItemCount("pouch_");
         List<ItemStack> pouches = TabMatrix.pouches();
-        int expectedPouches = pouchCount * spiritual * grades * 2;
+        // A89: pouch rows span the ki/body ladders' shared range.
+        int expectedPouches = pouchCount * Math.min(physical, energy)
+                * grades * 2;
         // A62: the eight textured crops x ladder x grade; A63: the
         // spirit materials run the SAME ladder over the sources this
         // environment carries (IE's rows only when IE is loaded).
@@ -504,8 +508,11 @@ public final class PouchGameTests {
                     () -> new IllegalStateException("pouch row without a kind: " + rowId));
             for (PouchCategory category : kind.categories()) {
                 int configMax = CultivationConfig.maxCapacity(category);
+                // A89: the replica normalises on this row's own ladder.
+                int rowRealms = RealmLadderManager.INSTANCE
+                        .requireLadder(PouchTags.infusionPath(row)).tiers().size();
                 int derived = PouchKind.derivedCapacity(configMax,
-                        tag.getInt(PouchTags.POUCH_REALM), pouchGrade, spiritual);
+                        tag.getInt(PouchTags.POUCH_REALM), pouchGrade, rowRealms);
                 if (derived > configMax
                         || tag.getInt(PouchTags.maxKey(category)) != derived
                         || tag.getInt(PouchTags.currentKey(category)) != derived) {
@@ -764,10 +771,11 @@ public final class PouchGameTests {
         }
         if (Items.SPATIAL_BACKPACK.isPresent()) {
             // A60.2: the full spread (both infusions x ladder x grades)
-            // and the renamed display name.
-            if (backpackRows != 2 * spiritual * grades) {
+            // and the renamed display name. A89: the ki/body range.
+            int spread = Math.min(physical, energy);
+            if (backpackRows != 2 * spread * grades) {
                 throw new IllegalStateException("the backpack spread must be 2 x "
-                        + spiritual + " x " + grades + " rows, got " + backpackRows);
+                        + spread + " x " + grades + " rows, got " + backpackRows);
             }
             for (ItemStack shown : pouchesTab.getDisplayItems()) {
                 if (!"spatial_backpack".equals(
@@ -941,7 +949,8 @@ public final class PouchGameTests {
         if (pouchLastTag == null
                 || !PouchTags.INFUSION_KI.equals(
                         pouchLastTag.getString(AlchemyTintHelper.TAG_INFUSION_TYPE))
-                || pouchLastTag.getInt(PouchTags.POUCH_REALM) != spiritual
+                || pouchLastTag.getInt(PouchTags.POUCH_REALM)
+                        != Math.min(physical, energy)
                 || pouchLastTag.getInt(PouchTags.POUCH_GRADE) != TabMatrix.GRADE_MAX) {
             throw new IllegalStateException("the Pouches tab must close with the ki"
                     + " top cell, got " + pouchLastTag);
@@ -980,12 +989,16 @@ public final class PouchGameTests {
         requireRealmGradeLines(rowAt(oils, Items.OIL_DEMONIC.get(),
                 PouchTags.PILL_REALM, 1, PouchTags.SPIRIT_RANK, 1),
                 helper, Track.PHYSICAL, "demonic oil rows");
-        requireRealmGradeLines(rowAt(pouches, Items.POUCH_PILL.get(),
-                PouchTags.POUCH_REALM, 1, PouchTags.POUCH_GRADE, 1),
-                helper, Track.SPIRITUAL, "pill pouch rows");
-        requireRealmGradeLines(rowAt(pouches, Items.POUCH_MATERIALS.get(),
-                PouchTags.POUCH_REALM, 1, PouchTags.POUCH_GRADE, 1),
-                helper, Track.SPIRITUAL, "materials pouch rows");
+        // A89: a pouch row's ladder follows its own infusion stamp
+        // (ki = energy, demonic = body) - never the spiritual one.
+        ItemStack pillPouch = rowAt(pouches, Items.POUCH_PILL.get(),
+                PouchTags.POUCH_REALM, 1, PouchTags.POUCH_GRADE, 1);
+        requireRealmGradeLines(pillPouch, helper,
+                PouchTags.infusionPath(pillPouch), "pill pouch rows");
+        ItemStack materialsPouch = rowAt(pouches, Items.POUCH_MATERIALS.get(),
+                PouchTags.POUCH_REALM, 1, PouchTags.POUCH_GRADE, 1);
+        requireRealmGradeLines(materialsPouch, helper,
+                PouchTags.infusionPath(materialsPouch), "materials pouch rows");
         // A62/A63: the refined trio carries the same combined line on
         // the ki ladder (A36: essence, ores and ingots are energy-path
         // materials like herbs and cores).
@@ -1180,6 +1193,132 @@ public final class PouchGameTests {
                     + " grade only, not the realm (A50.1)");
         }
         helper.succeed();
+    }
+
+    /**
+     * A82: the infusion-path line rides every pouch and the spatial
+     * backpack - A37's map (demonic = body path, ki/unstamped = ki
+     * path, mirroring the tint default) surfaced as one translatable
+     * line whose name segment wears the path colour (aqua for ki,
+     * red for body; FLAGGED wording with the owner).
+     */
+    @GameTest(template = "empty")
+    public static void infusion_path_tooltip_lines(GameTestHelper helper) {
+        String lineKey = "gui.dragonminez_cultivation.tooltip.infusionPath";
+        String kiKey = "gui.dragonminez_cultivation.tooltip.infusion.ki";
+        String bodyKey = "gui.dragonminez_cultivation.tooltip.infusion.body";
+
+        // A demonic pouch reads the body path, name in red.
+        ItemStack demonic = new ItemStack(Items.POUCH_PILL.get());
+        demonic.getOrCreateTag().putString(PouchTags.INFUSION_TYPE,
+                PouchTags.INFUSION_DEMONIC);
+        demonic.getOrCreateTag().putInt(PouchTags.POUCH_REALM, 1);
+        assertInfusionLine(helper, demonic, lineKey, bodyKey, 0xFF5555);
+
+        // A ki pouch reads the ki path, name in aqua.
+        ItemStack ki = new ItemStack(Items.POUCH_PILL.get());
+        ki.getOrCreateTag().putString(PouchTags.INFUSION_TYPE,
+                PouchTags.INFUSION_KI);
+        ki.getOrCreateTag().putInt(PouchTags.POUCH_REALM, 1);
+        assertInfusionLine(helper, ki, lineKey, kiKey, 0x55FFFF);
+
+        // A89: the realm line rides the row's own display ladder -
+        // demonic reads the body ladder, ki reads the ki ladder,
+        // never the spiritual one (PouchItem's old pass).
+        assertRealmLineTrack(helper, demonic, Track.PHYSICAL);
+        assertRealmLineTrack(helper, ki, Track.ENERGY);
+
+        // An unstamped pouch tints ki (AlchemyTintHelper's default),
+        // so the line must read ki too - one rule, one answer.
+        assertInfusionLine(helper, new ItemStack(Items.POUCH_PILL.get()),
+                lineKey, kiKey, 0x55FFFF);
+
+        // The spatial backpack (registered only with SBP loaded) wears
+        // the same line; a blank stack reads ki as it tints.
+        Item backpack = Items.SPATIAL_BACKPACK.orElseThrow(
+                () -> new IllegalStateException(
+                        "the spatial backpack must register with SBP loaded"))
+                .get();
+        assertInfusionLine(helper, new ItemStack(backpack),
+                lineKey, kiKey, 0x55FFFF);
+        helper.succeed();
+    }
+
+    /**
+     * @param helper the test helper (supplies the level)
+     * @param stack the stack whose tooltip must carry the line
+     * @param lineKey the infusion line's translation key
+     * @param nameKey the path name key the line's argument must carry
+     * @param nameColor the path colour the name segment must wear
+     */
+    private static void assertInfusionLine(GameTestHelper helper,
+            ItemStack stack, String lineKey, String nameKey, int nameColor) {
+        List<Component> lines = new ArrayList<>();
+        stack.getItem().appendHoverText(stack, helper.getLevel(), lines,
+                TooltipFlag.NORMAL);
+        Component line = findTranslatable(lines, lineKey);
+        if (line == null) {
+            throw new IllegalStateException(
+                    "the tooltip must carry the infusion line, got " + lines);
+        }
+        if (!(line.getContents() instanceof TranslatableContents contents)
+                || contents.getArgs().length != 1
+                || !(contents.getArgs()[0] instanceof Component name)
+                || !(name.getContents() instanceof TranslatableContents nameContents)
+                || !nameKey.equals(nameContents.getKey())) {
+            throw new IllegalStateException(
+                    "the infusion line must name " + nameKey + ", got " + line);
+        }
+        int color = segmentColor(name);
+        if (color != nameColor) {
+            throw new IllegalStateException("the path name must wear "
+                    + Integer.toHexString(nameColor) + ", got "
+                    + Integer.toHexString(color));
+        }
+    }
+
+    /**
+     * A89: the stamped-realm line's colour and name must come from
+     * the expected track's ladder - the pouch track rule (ki infusion
+     * = energy ladder, demonic = body ladder, never spiritual) made
+     * observable at the rendered line.
+     *
+     * @param helper the test helper (supplies the level)
+     * @param stack the realm-stamped stack
+     * @param expected the track whose ladder must show
+     */
+    private static void assertRealmLineTrack(GameTestHelper helper,
+            ItemStack stack, Track expected) {
+        List<Component> lines = new ArrayList<>();
+        stack.getItem().appendHoverText(stack, helper.getLevel(), lines,
+                TooltipFlag.NORMAL);
+        Component line = findTranslatable(lines,
+                "gui.dragonminez_cultivation.tooltip.stampedRealm");
+        if (line == null) {
+            throw new IllegalStateException(
+                    "a realm-stamped pouch must show its realm line");
+        }
+        int color = segmentColor(line);
+        int want = RealmTints.getRealmColor(expected, 1);
+        if (color != want) {
+            throw new IllegalStateException("the realm line must wear "
+                    + expected + "'s realm-1 colour "
+                    + Integer.toHexString(want) + ", got "
+                    + Integer.toHexString(color));
+        }
+        if (!(line.getContents() instanceof TranslatableContents contents)
+                || contents.getArgs().length != 1
+                || !(contents.getArgs()[0] instanceof String name)) {
+            throw new IllegalStateException(
+                    "the realm line must carry the ladder name, got " + line);
+        }
+        String wantName = RealmLadderManager.INSTANCE.ladder(expected)
+                .map(ladder -> ladder.tiers().get(0).name()).orElse(null);
+        if (wantName == null || !wantName.equals(name)) {
+            throw new IllegalStateException("the realm line must read "
+                    + expected + "'s first tier (" + wantName + "), got "
+                    + name);
+        }
     }
 
     private static Slot slotWith(ItemStack stack) {

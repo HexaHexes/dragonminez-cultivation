@@ -8,8 +8,10 @@ import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.config.ModConfigEvent;
+import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
 import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.bitwisemadness.dragonminezcultivation.item.PouchCategory;
+import org.bitwisemadness.dragonminezcultivation.storage.SbpGate;
 import org.bitwisemadness.dragonminezcultivation.util.DisplayPrecision;
 
 /**
@@ -934,26 +936,34 @@ public final class CultivationConfig {
 
         builder.pop();
 
-        builder.comment("Spatial storage backpack (M4a/A39): the stamped",
-                "ceilings the bag's dynamic size is clamped by - the stamp",
-                "IS the size (grown live, shrunk only into empty space), so",
-                "these two keys are the global maxima a stamp may reach.",
-                "Defaults: 27 = Sophisticated Backpacks' basic backpack;",
-                "7 = their netherite ceiling, the stock game's highest",
-                "upgrade count. Canon gives no numbers (flagged).")
-                .push("backpack");
-        BACKPACK_MAX_STORAGE = builder
-                .comment("Ceiling for a stamped max_storage (canon",
-                        "config_max_storage); range matches Sophisticated",
-                        "Backpacks' own inventorySlotCount bounds.")
-                .defineInRange("maxStorage", 27, 1, 144);
-        BACKPACK_MAX_UPGRADE_SLOTS = builder
-                .comment("Ceiling for a stamped max_upgrade_slots (canon",
-                        "config_max_upgrade_slots); range matches",
-                        "Sophisticated Backpacks' own upgradeSlotCount",
-                        "bounds (0-10, their netherite tier ships 7).")
-                .defineInRange("maxUpgradeSlots", 7, 0, 10);
-        builder.pop();
+        // A82: without SBP no backpack registers, so the keys never
+        // define and the toml stays free of them; both branches assign
+        // both finals (null when gated out) to keep the spec balanced.
+        if (SbpGate.sbpPresent(LoaderAccess::isLoaded)) {
+            builder.comment("Spatial storage backpack (M4a/A39): the stamped",
+                    "ceilings the bag's dynamic size is clamped by - the stamp",
+                    "IS the size (grown live, shrunk only into empty space), so",
+                    "these two keys are the global maxima a stamp may reach.",
+                    "Defaults: 27 = Sophisticated Backpacks' basic backpack;",
+                    "7 = their netherite ceiling, the stock game's highest",
+                    "upgrade count. Canon gives no numbers (flagged).")
+                    .push("backpack");
+            BACKPACK_MAX_STORAGE = builder
+                    .comment("Ceiling for a stamped max_storage (canon",
+                            "config_max_storage); range matches Sophisticated",
+                            "Backpacks' own inventorySlotCount bounds.")
+                    .defineInRange("maxStorage", 27, 1, 144);
+            BACKPACK_MAX_UPGRADE_SLOTS = builder
+                    .comment("Ceiling for a stamped max_upgrade_slots (canon",
+                            "config_max_upgrade_slots); range matches",
+                            "Sophisticated Backpacks' own upgradeSlotCount",
+                            "bounds (0-10, their netherite tier ships 7).")
+                    .defineInRange("maxUpgradeSlots", 7, 0, 10);
+            builder.pop();
+        } else {
+            BACKPACK_MAX_STORAGE = null;
+            BACKPACK_MAX_UPGRADE_SLOTS = null;
+        }
 
         builder.comment("TP to AP conversion (canon A31/A31.2): quests and",
                 "dragon wishes never pay training points - every TP a reward",
@@ -1988,12 +1998,13 @@ public final class CultivationConfig {
     /**
      * The stamped {@code max_storage} ceiling for the spatial storage
      * backpack (canon {@code config_max_storage}); M4b clamps every
-     * stamped value to this at the stamping moment.
+     * stamped value to this at the stamping moment. A82: without SBP
+     * the keys never define, so the shipped default answers instead.
      *
      * @return the highest max_storage a stamp may write
      */
     public static int backpackMaxStorage() {
-        if (!SPEC.isLoaded()) {
+        if (BACKPACK_MAX_STORAGE == null || !SPEC.isLoaded()) {
             return 27;
         }
         return BACKPACK_MAX_STORAGE.get();
@@ -2001,12 +2012,13 @@ public final class CultivationConfig {
 
     /**
      * The stamped {@code max_upgrade_slots} ceiling for the spatial
-     * storage backpack (canon {@code config_max_upgrade_slots}).
+     * storage backpack (canon {@code config_max_upgrade_slots}). A82:
+     * without SBP the keys never define, so the default answers.
      *
      * @return the highest max_upgrade_slots a stamp may write
      */
     public static int backpackMaxUpgradeSlots() {
-        if (!SPEC.isLoaded()) {
+        if (BACKPACK_MAX_UPGRADE_SLOTS == null || !SPEC.isLoaded()) {
             return 7;
         }
         return BACKPACK_MAX_UPGRADE_SLOTS.get();
