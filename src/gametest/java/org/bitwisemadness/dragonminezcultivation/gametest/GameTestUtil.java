@@ -196,6 +196,32 @@ final class GameTestUtil {
     }
 
     /**
+     * Sets one boolean knob and verifies it STICKS (the same
+     * FileWatcher race as the double overload).
+     *
+     * @param knob the live spec value
+     * @param value the value that must stick
+     */
+    static void setKnobSticky(ForgeConfigSpec.BooleanValue knob,
+                              boolean value) {
+        for (int attempt = 0; attempt < 25; attempt++) {
+            try {
+                knob.set(value);
+            } catch (RuntimeException locked) {
+                sleepQuietly(5L);
+                continue;
+            }
+            boolean landed = knob.get() == value;
+            sleepQuietly(landed ? 10L : 5L);
+            if (landed && knob.get() == value) {
+                return;
+            }
+        }
+        throw new IllegalStateException("config knob would not stick at "
+                + value + " (config watcher race)");
+    }
+
+    /**
      * A bounded sleep that never fails a test on interrupt.
      *
      * @param millis the milliseconds to wait
