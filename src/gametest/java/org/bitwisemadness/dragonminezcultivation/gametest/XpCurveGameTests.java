@@ -502,15 +502,16 @@ public final class XpCurveGameTests {
     }
 
     /**
-     * Fills the mortal cap, grants divinity and takes the gate into
-     * the divine band - the game's own opening sequence.
+     * Fills the mortal cap, unlocks a divine form (canon A93: that
+     * unlock IS the divinity) and takes the gate into the divine
+     * band - the game's own opening sequence.
      *
      * @param player the climbing holder (must stand on tier 8)
      * @param data the holder's cultivation state
      */
     private static void openDivineBand(Player player, CultivationData data) {
         GameTestUtil.fillTrack(data, Track.ENERGY);
-        data.grantDivinity();
+        GameTestUtil.unlockGodForm(player);
         if (!data.tryBreakthrough(null, Track.ENERGY)
                 || data.tier(Track.ENERGY) != 9) {
             throw new IllegalStateException("divinity must open the band");

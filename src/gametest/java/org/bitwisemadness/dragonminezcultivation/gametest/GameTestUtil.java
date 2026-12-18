@@ -1,7 +1,10 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.gametest;
 
+import com.dragonminez.common.stats.StatsCapability;
+import com.dragonminez.common.stats.StatsData;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
@@ -167,6 +170,68 @@ final class GameTestUtil {
      */
     static void fillTrack(CultivationData data, Track track) {
         data.addProgress(track, Double.MAX_VALUE);
+    }
+
+    /**
+     * Grants the holder DMZ's canonical divine-form unlock (canon
+     * A93): the saiyan godforms skill at level 1 opens the godforms
+     * group's first form ({@code supersaiyangod},
+     * {@code unlockOnSkillLevel = 1}), so the derived
+     * {@code isDivine()} reads true - the acquisition side of the
+     * definition, through DMZ's own skill state rather than any
+     * flag of ours.
+     *
+     * @param player the holder to bless with a divine form
+     */
+    static void unlockGodForm(Player player) {
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(
+                        () -> new IllegalStateException("StatsData missing"));
+        stats.getCharacter().setRace("saiyan");
+        stats.getSkills().registerDefaultSkill("godforms", 4);
+        stats.getSkills().setSkillLevel("godforms", 1);
+        if (stats.getSkills().getSkillLevel("godforms") != 1) {
+            throw new IllegalStateException(
+                    "the godforms skill must take level 1");
+        }
+    }
+
+    /**
+     * Grants the holder DMZ's frost-demon divine form (canon A93.1:
+     * Gold Frieza): the {@code frostgodforms} STACK skill at level 1
+     * opens the frostgodforms group's first form ({@code golden},
+     * {@code unlockOnSkillLevel = 1}), which the A93.2 tag lists as
+     * divine - the frost-demon correction to the A93 boundary.
+     *
+     * @param player the holder to bless with Gold Frieza
+     */
+    static void unlockFrostGodForm(Player player) {
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(
+                        () -> new IllegalStateException("StatsData missing"));
+        stats.getCharacter().setRace("frostdemon");
+        stats.getSkills().registerDefaultSkill("frostgodforms", 4);
+        stats.getSkills().setSkillLevel("frostgodforms", 1);
+        if (stats.getSkills().getSkillLevel("frostgodforms") != 1) {
+            throw new IllegalStateException(
+                    "the frostgodforms skill must take level 1");
+        }
+    }
+
+    /**
+     * The holder's DMZ stats (every A93/A94 assertion reads the
+     * form-unlock state through them).
+     *
+     * @param player the holder
+     * @return their DMZ stats
+     */
+    static StatsData dmzStats(Player player) {
+        return player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(
+                        () -> new IllegalStateException("StatsData missing"));
     }
 
     /**

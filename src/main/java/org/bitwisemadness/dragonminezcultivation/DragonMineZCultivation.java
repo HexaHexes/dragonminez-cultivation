@@ -28,6 +28,7 @@ import org.bitwisemadness.dragonminezcultivation.datagen.SpiritEligibleSpeciesPr
 import org.bitwisemadness.dragonminezcultivation.datagen.SpiritHerbTagProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.SpiritWorldgenProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.TrickleProvider;
+import org.bitwisemadness.dragonminezcultivation.divinity.DivineFormReload;
 import org.bitwisemadness.dragonminezcultivation.fengshui.FengShuiReload;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusReconcile;
 import org.bitwisemadness.dragonminezcultivation.ley.LeyInterop;
@@ -176,6 +177,7 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(TrickleReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(FengShuiReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(SpiritEligibilityReload::onAddReloadListener);
+        MinecraftForge.EVENT_BUS.addListener(DivineFormReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onDamageDealt);
         MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onDamageMitigated);
         MinecraftForge.EVENT_BUS.addListener(TrickleEvents::onBlockBreak);

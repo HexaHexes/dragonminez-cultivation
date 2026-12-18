@@ -176,6 +176,10 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
             return;
         }
         player.getCapability(CultivationData.INSTANCE).ifPresent(data -> {
+            // Canon A93/A94: re-derive divinity from DMZ's form-unlock
+            // state before the flush - a form grant or form reset flips
+            // the carrier here and owes the client its sync.
+            data.refreshDivinity(player);
             if (data.isDirty()) {
                 data.clearDirty();
                 CultivationNetwork.CHANNEL.send(
