@@ -153,30 +153,58 @@ final class GameTestUtil {
     }
 
     /**
-     * Sets one double knob, retrying when the server config's file
-     * save is locked by another concurrent write (the suite mutates
-     * one config file from several tests).
+     * Sets one double knob by its field name, retrying through the
+     * config-file lock (see {@link #setKnobSticky}).
      *
      * @param name the CultivationConfig field to set
      * @param value the value to write
      */
     static void setDoubleKnob(String name, double value) {
-        ForgeConfigSpec.DoubleValue knob = spawnDoubleKnob(name);
-        for (int attempt = 1; ; attempt++) {
+        setKnobSticky(spawnDoubleKnob(name), value);
+    }
+
+    /**
+     * Sets one double knob and verifies it STICKS. Forge's config
+     * FileWatcher ({@code ConfigFileTypeHandler}, Thread-1) re-loads
+     * the file on every change and can interleave a stale read over a
+     * just-written value - the config-race family (a later
+     * default-read then sees the window's old value, e.g.
+     * breakthroughGain=0.0), and a save racing the watcher can also
+     * throw the file lock. The bounded retry lets the queued watcher
+     * loads drain against the corrected file.
+     *
+     * @param knob the live spec value
+     * @param value the value that must stick
+     */
+    static void setKnobSticky(ForgeConfigSpec.DoubleValue knob, double value) {
+        for (int attempt = 0; attempt < 25; attempt++) {
             try {
                 knob.set(value);
-                return;
             } catch (RuntimeException locked) {
-                if (attempt >= 3) {
-                    throw locked;
-                }
-                try {
-                    Thread.sleep(25L);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw locked;
-                }
+                // The file save lost a lock race - back off and retry.
+                sleepQuietly(5L);
+                continue;
             }
+            boolean landed = knob.get() == value;
+            sleepQuietly(landed ? 10L : 5L);
+            if (landed && knob.get() == value) {
+                return;
+            }
+        }
+        throw new IllegalStateException("config knob would not stick at "
+                + value + " (config watcher race)");
+    }
+
+    /**
+     * A bounded sleep that never fails a test on interrupt.
+     *
+     * @param millis the milliseconds to wait
+     */
+    private static void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 }

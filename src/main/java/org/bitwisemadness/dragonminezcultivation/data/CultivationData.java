@@ -548,7 +548,7 @@ public final class CultivationData {
         }
         double purityStat = CultivationAttributes.xpPurityPoints(holder, track);
         double factor = 1.0D + Math.max(0.0D, purityStat)
-                * CultivationConfig.xpPurityScale();
+                * CultivationConfig.purityDiscountScale();
         int tierIndex = tierIndexOf(track, ladder);
         double amount = basePoints * CultivationConfig.progressRateMultiplier()
                 * factor;

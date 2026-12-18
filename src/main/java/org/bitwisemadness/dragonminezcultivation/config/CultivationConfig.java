@@ -55,6 +55,7 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue HEALTH_COST_MULTIPLIER;
     private static final ForgeConfigSpec.IntValue PURITY_STAT_ANCHOR;
     private static final ForgeConfigSpec.DoubleValue PURITY_BREAKTHROUGH_GAIN;
+    private static final ForgeConfigSpec.DoubleValue PURITY_DISCOUNT_SCALE;
     private static final ForgeConfigSpec.DoubleValue PROGRESS_RATE_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue REALM_MULTIPLIER_PER_GRADE;
     private static final ForgeConfigSpec.DoubleValue REALM_SPIRITUAL_SCALE;
@@ -62,7 +63,6 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue XP_REALM_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue XP_GRADE_STEP;
     private static final ForgeConfigSpec.DoubleValue XP_DIVINE_JUMP;
-    private static final ForgeConfigSpec.DoubleValue XP_PURITY_SCALE;
     private static final ForgeConfigSpec.DoubleValue CURVE_EXPONENT;
     private static final ForgeConfigSpec.DoubleValue CURVE_KNEE;
     private static final ForgeConfigSpec.DoubleValue STAT_TRICKLE_RATIO;
@@ -277,6 +277,16 @@ public final class CultivationConfig {
                         "0 disables this channel (AP purchase and the",
                         "meditation aspect focus are unaffected).")
                 .defineInRange("breakthroughGain", 0.10D, 0.0D, 100.0D);
+        PURITY_DISCOUNT_SCALE = builder
+                .comment("Canon A79.4.6: THE shared discount scale - the SAME",
+                        "formula and value for every discount the purity stats",
+                        "give: the ki, stamina and health cost funnels and the",
+                        "A79 curve's accrual all divide by 1 + statPoints x",
+                        "this, with the stat's full value at purity.statAnchor",
+                        "points. 0.0000429 is the owner's approved 30% discount",
+                        "at the full 10000: 1 / (1 + 10000 x 0.0000429)",
+                        "= 0.6998.")
+                .defineInRange("discountScale", 0.0000429D, 0.0D, 1.0D);
         builder.pop();
 
         builder.comment("Realm progression").push("realm");
@@ -307,12 +317,11 @@ public final class CultivationConfig {
                 "grade points - meridians - that fill one grade of one realm:",
                 "baseXp x divineJump (realms 10-12) x realmMultiplier^realm x",
                 "(1 + gradeStep)^grade, rounded to whole points and never below",
-                "1, with the path's purity stat dividing the cost. Defaults are",
-                "the owner's (A79.1: base 100, realm 2.2, divine 4.0) with",
-                "gradeStep 0.16 reverse-engineered from the owner's cost table",
-                "(A79.2 - derived, not stated in prose: FLAGGED for explicit",
-                "confirmation); purityScale still ships 0 (FLAGGED, no owner",
-                "number yet).").push("xpCurve");
+                "1. Defaults are the owner's (A79.1: base 100, realm 2.2,",
+                "divine 4.0; gradeStep 0.16 approved A79.4.1). The purity",
+                "discount on accrual reads the shared purity.discountScale -",
+                "the SAME knob the ki/stamina/health cost funnels divide by",
+                "(canon A79.4.6).").push("xpCurve");
         XP_BASE_XP = builder
                 .comment("Points the first mortal grade (realm 1, grade 1)",
                         "costs: 100, the owner's default (A79.1) and the",
@@ -337,15 +346,6 @@ public final class CultivationConfig {
                         "A79.1: realm 10 grade 1 = 100 x 4 x 2.2^9 = 482,908;",
                         "1.0 removes the premium).")
                 .defineInRange("divineJump", 4.0D, 0.1D, 100.0D);
-        XP_PURITY_SCALE = builder
-                .comment("Purity discount scale: the path's purity stat (ki",
-                        "Purity points on the energy path, blood Purity points",
-                        "on the physical path, none on the spiritual path)",
-                        "divides the grade cost by 1 + points x this (0 = no",
-                        "discount, today's behaviour - FLAGGED default, no",
-                        "owner number yet; 0.0009 would match the cost-",
-                        "divisor's 10x ceiling at the default anchor).")
-                .defineInRange("purityScale", 0.0D, 0.0D, 1.0D);
         builder.pop();
 
         builder.comment("Growth formula foundation: the diminishing / no-cap",
@@ -1230,17 +1230,20 @@ public final class CultivationConfig {
     }
 
     /**
-     * Canon A79: the purity discount scale - the path's purity stat
-     * divides the grade cost by {@code 1 + stat x this} (0 = no
-     * discount, today's behaviour; FLAGGED default, no owner number).
+     * Canon A79.4.6: THE shared purity discount scale - the same
+     * value divides every purity discount: the ki/stamina/health
+     * cost funnels ({@code CultivationAttributes.effectiveDivisor})
+     * and the A79 curve's accrual, with the stat's full value at
+     * {@link #purityStatAnchor()} points (0.0000429 = the owner's
+     * approved 30% discount at 10,000).
      *
-     * @return the purity scale (default 0.0)
+     * @return the shared discount scale (default 0.0000429)
      */
-    public static double xpPurityScale() {
+    public static double purityDiscountScale() {
         if (!SPEC.isLoaded()) {
-            return 0.0D;
+            return 0.0000429D;
         }
-        return XP_PURITY_SCALE.get();
+        return PURITY_DISCOUNT_SCALE.get();
     }
 
     /**
