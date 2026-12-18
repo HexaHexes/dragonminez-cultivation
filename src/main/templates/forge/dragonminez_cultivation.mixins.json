@@ -18,6 +18,7 @@
     "client.KiSenseModeKeyMixin",
     "client.MastersSkillsMaterialCostMixin",
     "client.MeditationOutlineMixin",
+    "client.SkillsMenuMeridianCostMixin",
     "client.SkillsMenuUpgradeButtonMixin",
     "client.SparkingNavCultivationMixin",
     "client.SparkingScreenWidgets",

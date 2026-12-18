@@ -4,6 +4,7 @@ package org.bitwisemadness.dragonminezcultivation.mixin.creation;
 import com.dragonminez.common.network.C2S.CreateTechniqueC2S;
 import com.dragonminez.common.stats.StatsData;
 import com.dragonminez.common.stats.character.Resources;
+import com.dragonminez.common.stats.techniques.KiAttackData;
 import com.dragonminez.common.stats.techniques.TechniqueType;
 import com.mojang.logging.LogUtils;
 import java.util.Locale;
@@ -37,14 +38,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * changes nothing), passes {@code MAX} when paid and a negative value
  * when not - the stock check then denies through its own path. TP is
  * never read for real and never spent; with cultivation disabled the
- * redirects pass straight through to stock behaviour. Canon A77 adds
- * the family's cultivation chunk through the one
- * {@link TechniqueCultivationCost} function - quoted with the other
+ * redirects pass straight through to stock behaviour. Canon A77/A77.2
+ * adds the family's flat chunk through the one
+ * {@link TechniqueCultivationCost} function - the drafted technique's
+ * stock TP cost converted at the meridian ratio, quoted with the other
  * affordances and paid after them, so the datapack price and the A77
  * chunk compose all-or-nothing (both are energy-track draws for this
- * ki-only packet - flagged as a deliberate double draw). The player
- * and stats ride instance fields captured at HEAD (one packet per
- * handle, server thread).</p>
+ * ki-only packet - flagged as a deliberate double draw). The player,
+ * stats and drafted technique ride instance fields captured at HEAD
+ * (one packet per handle, server thread).</p>
  */
 @Mixin(value = CreateTechniqueC2S.class, remap = false)
 public abstract class CreateTechniqueCreationMixin {
@@ -58,6 +60,8 @@ public abstract class CreateTechniqueCreationMixin {
     private ServerPlayer cultivation$buyer;
     private StatsData cultivation$stats;
     private boolean cultivation$active;
+    /** The drafted technique - its TP price feeds the A77 quote. */
+    private KiAttackData cultivation$created;
 
     @Inject(method = "lambda$handle$0", at = @At("HEAD"))
     private void cultivation$captureContext(ServerPlayer player, StatsData data,
@@ -65,6 +69,16 @@ public abstract class CreateTechniqueCreationMixin {
         cultivation$buyer = player;
         cultivation$stats = data;
         cultivation$active = CultivationConfig.enabled();
+    }
+
+    // The drafted technique derives its TP price before the gate
+    // reads it - capture it there for canon A77.2's conversion.
+    @Redirect(method = "lambda$handle$0", remap = false, at = @At(
+            value = "INVOKE",
+            target = "Lcom/dragonminez/common/stats/techniques/KiAttackData;calculateDerivedValues()V"))
+    private void cultivation$captureTechnique(KiAttackData technique) {
+        technique.calculateDerivedValues();
+        cultivation$created = technique;
     }
 
     // The TP affordability check is the last gate before the grant:
@@ -130,12 +144,20 @@ public abstract class CreateTechniqueCreationMixin {
                     resource);
             return false;
         }
-        // Canon A77's chunk, quoted with the rest before any
-        // payment: this packet builds ki techniques only, so the
-        // family price drains the energy track.
+        // Canon A77/A77.2's flat chunk: this ki-only packet's
+        // drafted technique TP cost / ratio, quoted with the rest
+        // before any payment.
         Track family = TechniqueCultivationCost.trackForTechnique(
                 TechniqueType.KI_ATTACK);
-        double a77 = TechniqueCultivationCost.quoteOrDeny(buyer, family);
+        KiAttackData created = cultivation$created;
+        if (created == null) {
+            deny(buyer, "message.dragonminez_cultivation.creation.unavailable");
+            LOGGER.error("The drafted technique was not captured - creation"
+                    + " denied");
+            return false;
+        }
+        double a77 = TechniqueCultivationCost.quoteOrDeny(buyer, family,
+                Math.max(0, Math.round(created.getTpCost())));
         if (a77 < 0.0D) {
             return false;
         }

@@ -35,8 +35,9 @@ import org.bitwisemadness.dragonminezcultivation.realm.Tier;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
- * Per-player cultivation state: realm tier and fractional layer progress
- * per track, plus the focus stub the meditation system (M2) directs.
+ * Per-player cultivation state: realm tier and meridian progress
+ * (raw XP inside the current realm, canon A77.4) per track, plus the
+ * focus stub the meditation system (M2) directs.
  *
  * <p>Attached as a capability (the DMZ StatsCapability pattern, our own
  * namespace). Progress math is config-driven (tunability rule): gains are
@@ -821,9 +822,11 @@ public final class CultivationData {
 
     /**
      * The whole spendable cultivation of a track in meridians (canon
-     * A77's price base): every layer of the tiers below the holder's
-     * tier plus the live progress, one layer = one grade = 100
-     * meridians (the ladder screen's "meridians opened" 0-100 line).
+     * A77.4's absolute unit): every realm below the holder's tier at
+     * its curve total ({@code realmXpTotal}) plus the live progress.
+     * Progress is raw meridians (XP) inside the current realm - a
+     * grade costs {@link CultivationXpCurve#xpForGrade} meridians,
+     * not a fixed 100.
      *
      * @param track the track
      * @return the track's total in meridians (0 without a ladder)
@@ -836,23 +839,26 @@ public final class CultivationData {
         }
         int tier = Math.min(Math.max(tiers[track.ordinal()], 0),
                 ladder.lastIndex());
-        double layers = progress[track.ordinal()];
+        double meridians = progress[track.ordinal()];
         for (int i = 0; i < tier; i++) {
-            layers += ladder.tier(i).layers();
+            meridians += realmXpTotal(ladder, i);
         }
-        return layers * 100.0D;
+        return Math.max(0.0D, meridians);
     }
 
     /**
-     * Spends meridians across grade AND realm (canon A77.1: a
-     * technique's price may drop grade and realm - no realm floor,
-     * only the ladder's absolute bottom). The remainder lands where
-     * it belongs: draining the current tier to zero steps down into
-     * the tier below at its ceiling, and so on. The write marks the
-     * state dirty, so the tick flush syncs it and the capability NBT
-     * carries the lowered tier/progress through death and relog -
-     * nothing rebuilds the spent progress (the purity restore only
-     * re-applies the aspect ledger).
+     * Spends meridians across grade AND realm (canon A77.1 + A77.4:
+     * a technique's price may drop grade and realm - no realm floor,
+     * only the ladder's absolute bottom). The unit is absolute: the
+     * remainder is re-derived against the curve's realm totals
+     * ({@code realmXpTotal}) piecewise - draining the current
+     * realm's meridians steps down into the realm below, and so on,
+     * each step valued at its own {@code xpForGrade} thresholds (the
+     * same boundaries A79's fill and breakthrough gate use). The
+     * write marks the state dirty, so the tick flush syncs it and
+     * the capability NBT carries the lowered tier/progress through
+     * death and relog - nothing rebuilds the spent progress (the
+     * purity restore only re-applies the aspect ledger).
      *
      * @param track the track to draw from
      * @param meridians the price in meridians
@@ -872,16 +878,19 @@ public final class CultivationData {
         if (applied <= 0.0D) {
             return 0.0D;
         }
-        double remaining = (total - applied) / 100.0D;
+        double remaining = total - applied;
         int tier = 0;
         double below = 0.0D;
-        while (tier < ladder.lastIndex()
-                && below + ladder.tier(tier).layers() <= remaining) {
-            below += ladder.tier(tier).layers();
+        while (tier < ladder.lastIndex()) {
+            double realm = realmXpTotal(ladder, tier);
+            if (below + realm > remaining) {
+                break;
+            }
+            below += realm;
             tier++;
         }
         tiers[track.ordinal()] = tier;
-        progress[track.ordinal()] = remaining - below;
+        progress[track.ordinal()] = Math.max(0.0D, remaining - below);
         dirty = true;
         return applied;
     }

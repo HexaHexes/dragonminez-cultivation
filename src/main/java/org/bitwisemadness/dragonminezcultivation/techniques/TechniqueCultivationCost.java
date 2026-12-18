@@ -10,31 +10,42 @@ import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
- * Canon A77's ONE technique price: learning, creating or importing a
- * technique costs a percent of the matching track's cultivation - ki
- * techniques drain the ENERGY track, strike techniques the PHYSICAL
- * one ({@link #trackForTechniqueId} / {@link #trackForTechnique} map
- * DMZ's registries to tracks; evasion and revive techniques belong to
- * neither named family and pay nothing - flagged).
+ * Canon A77/A77.2/A77.3's ONE technique price: learning, creating or
+ * importing a technique costs a FLAT meridian price = the entry
+ * point's stock TP cost divided by the ratio knob - learn pays
+ * {@code computeTpCost}'s skill price, create/import pay
+ * {@code technique.getTpCost()} - converted through
+ * {@link CultivationConfig#techniqueMeridianTpRatio()} (default 10 =
+ * the owner's 1:10 pick; 0 = the channel is off).
  *
- * <p>The price is a percent of the track's TOTAL meridians
- * ({@link CultivationData#totalMeridians}): every layer of the tiers
- * below plus the live progress, one layer = one grade = 100 meridians
- * (the ladder screen's "meridians opened" line). Canon A77.1: the
- * spend may drop grade AND realm - there is no realm floor, only the
- * absolute bottom of the ladder and the 1-meridian payment minimum
- * ({@link #priceMeridians} never quotes below 1 while the knob is
- * on). Config {@code techniques.cultivationCostPercent} (default 10,
- * flagged) turns the channel off at 0; a disabled cultivation config
- * never charges.</p>
+ * <p>The family decides which track drains (canon A77.3): ki
+ * techniques the ENERGY track, strike techniques PHYSICAL, evasion
+ * and revive techniques SPIRITUAL ({@link #trackForTechnique} /
+ * {@link #trackForTechniqueId} map DMZ's registries to tracks);
+ * unknown or unmapped ids stay free (flagged). The price rounds
+ * half-up and never drops below the 1-meridian payment minimum
+ * ({@link #priceFromTp}).</p>
+ *
+ * <p>The spend may drop grade AND realm (canon A77.1:
+ * {@link CultivationData#spendMeridians} drains across tier
+ * boundaries to the ladder's absolute bottom).</p>
+ *
+ * <p>The meridian IS the curve's absolute unit (canon A77.4): a
+ * grade requires {@code xpForGrade} meridians, prices are absolute
+ * currency figures (they do not scale to grade size), and the
+ * minimum payment is 1 meridian. Meridian income has three sources
+ * on the fill side (A88: meditation/world trickle, stat-growth
+ * trickle at 1 stat point = 1 meridian, and the A79 curve's accrual
+ * rates) - none of them touch this class, and the price stays flat
+ * and curve-blind regardless (ratio knob only).</p>
  *
  * <p>All three entry points compose through this class: the learn
  * gate ({@code SkillPurchaseMixin}), the creation payment
  * ({@code CreateTechniqueCreationMixin}) and the import gate
- * ({@code ImportTechniqueCultivationMixin}) all quote through
- * {@link #quoteOrDeny}/{@link #priceMeridians} and pay through
- * {@link #spend}/{@link #tryCharge}, so no path can double-charge or
- * charge differently.</p>
+ * ({@code ImportTechniqueCultivationMixin}) quote through
+ * {@link #quoteOrDeny} and pay through {@link #spend}/
+ * {@link #tryCharge}, so no path can double-charge or charge
+ * differently.</p>
  */
 public final class TechniqueCultivationCost {
 
@@ -46,9 +57,9 @@ public final class TechniqueCultivationCost {
     }
 
     /**
-     * The A77 track of one technique family: ki attacks pay ENERGY,
-     * strike attacks PHYSICAL, every other family (evasion, revive)
-     * pays nothing.
+     * The A77 track of one technique family (canon A77.3): ki
+     * attacks pay ENERGY, strike attacks PHYSICAL, evasion and
+     * revive attacks SPIRITUAL, every unknown family pays nothing.
      *
      * @param type DMZ's technique classification
      * @return the track to drain, or null when the family is free
@@ -60,6 +71,7 @@ public final class TechniqueCultivationCost {
         return switch (type) {
             case KI_ATTACK -> Track.ENERGY;
             case STRIKE_ATTACK -> Track.PHYSICAL;
+            case EVASION_ATTACK, REVIVE -> Track.SPIRITUAL;
             default -> null;
         };
     }
@@ -67,8 +79,10 @@ public final class TechniqueCultivationCost {
     /**
      * The A77 track of a predefined technique by its skill id (the
      * learn flow's key space: {@code PredefinedTechniques.REGISTRY}
-     * ids are ki, {@code STRIKE_REGISTRY} ids strike, evasion ids
-     * neither).
+     * ids are ki, {@code STRIKE_REGISTRY} ids strike,
+     * {@code EVASION_REGISTRY} ids evasion). Revive techniques have
+     * no skill registry (they install from items), so a revive id
+     * never reaches this mapping - flagged: unmapped ids stay free.
      *
      * @param techniqueId the technique/skill id
      * @return the track to drain, or null when no technique family
@@ -81,6 +95,9 @@ public final class TechniqueCultivationCost {
         if (PredefinedTechniques.STRIKE_REGISTRY.containsKey(techniqueId)) {
             return Track.PHYSICAL;
         }
+        if (PredefinedTechniques.EVASION_REGISTRY.containsKey(techniqueId)) {
+            return Track.SPIRITUAL;
+        }
         if (PredefinedTechniques.REGISTRY.containsKey(techniqueId)) {
             return Track.ENERGY;
         }
@@ -88,49 +105,30 @@ public final class TechniqueCultivationCost {
     }
 
     /**
-     * @return whether the A77 channel charges right now (cultivation
-     *     enabled and the percent knob above zero)
+     * @return whether the A77 channel prices right now (cultivation
+     *     enabled and the ratio knob above zero)
      */
     public static boolean active() {
         return CultivationConfig.enabled()
-                && CultivationConfig.techniqueCultivationCostPercent() > 0;
+                && CultivationConfig.techniqueMeridianTpRatio() > 0;
     }
 
     /**
-     * The A77 price in meridians: the knob percent of the track's
-     * total, rounded half-up, never below the 1-meridian payment
-     * minimum while the channel is on (a zero-total track still owes
-     * 1 - it cannot pay, so it is refused).
+     * Canon A77.2's conversion: the entry point's stock TP price
+     * divided by the ratio, rounded half-up, never below the
+     * 1-meridian payment minimum while the channel is on (so a
+     * 10-TP price floors at 1 meridian for every ratio above 10).
      *
-     * @param data the buyer's cultivation state
-     * @param track the track the technique pays
-     * @return the price in meridians (0 when the channel is off or
-     *     the family is free)
+     * @param tpCost the entry point's stock TP price
+     * @return the price in meridians (0 when the channel is off)
      */
-    public static double priceMeridians(CultivationData data, Track track) {
-        if (!active() || data == null || track == null) {
+    public static double priceFromTp(int tpCost) {
+        if (!active()) {
             return 0.0D;
         }
-        double total = data.totalMeridians(track);
-        double percent = CultivationConfig.techniqueCultivationCostPercent();
-        return Math.max(1.0D, Math.round(total * percent / 100.0D));
-    }
-
-    /**
-     * @param player the buyer
-     * @param track the track the technique pays (null = free family)
-     * @return true when the price is payable right now (or nothing is
-     *     owed) - no message, no spend
-     */
-    public static boolean affordable(ServerPlayer player, Track track) {
-        if (track == null || !active()) {
-            return true;
-        }
-        CultivationData data = cultivation(player);
-        if (data == null) {
-            return false;
-        }
-        return data.totalMeridians(track) >= priceMeridians(data, track);
+        int ratio = CultivationConfig.techniqueMeridianTpRatio();
+        double tp = Math.max(0, tpCost);
+        return Math.max(1.0D, Math.round(tp / ratio));
     }
 
     /**
@@ -144,15 +142,17 @@ public final class TechniqueCultivationCost {
      *
      * @param player the buyer
      * @param track the track the technique pays (null = free family)
+     * @param tpCost the entry point's stock TP price
      * @return -1 when refused (message sent), 0 when free, the price
      *     in meridians otherwise
      */
-    public static double quoteOrDeny(ServerPlayer player, Track track) {
+    public static double quoteOrDeny(ServerPlayer player, Track track,
+                                     int tpCost) {
         if (track == null || !active()) {
             return 0.0D;
         }
         CultivationData data = cultivation(player);
-        double price = data == null ? 1.0D : priceMeridians(data, track);
+        double price = priceFromTp(tpCost);
         if (data != null && data.totalMeridians(track) >= price) {
             return price;
         }
@@ -169,14 +169,33 @@ public final class TechniqueCultivationCost {
      *
      * @param player the buyer
      * @param track the track the technique pays (null = free family)
+     * @param tpCost the entry point's stock TP price
      * @return true when nothing is owed or the price was paid
      */
-    public static boolean tryCharge(ServerPlayer player, Track track) {
-        double price = quoteOrDeny(player, track);
+    public static boolean tryCharge(ServerPlayer player, Track track,
+                                    int tpCost) {
+        double price = quoteOrDeny(player, track, tpCost);
         if (price < 0.0D) {
             return false;
         }
         return spend(player, track, price) >= price;
+    }
+
+    /**
+     * @param player the buyer
+     * @param track the track the technique pays (null = free family)
+     * @param tpCost the entry point's stock TP price
+     * @return true when nothing is owed or the track covers the
+     *     price - no message, no spend
+     */
+    public static boolean affordable(ServerPlayer player, Track track,
+                                     int tpCost) {
+        if (track == null || !active()) {
+            return true;
+        }
+        CultivationData data = cultivation(player);
+        return data != null
+                && data.totalMeridians(track) >= priceFromTp(tpCost);
     }
 
     /**

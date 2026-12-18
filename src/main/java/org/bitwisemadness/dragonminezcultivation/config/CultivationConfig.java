@@ -63,8 +63,7 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue XP_REALM_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue XP_GRADE_STEP;
     private static final ForgeConfigSpec.DoubleValue XP_DIVINE_JUMP;
-    private static final ForgeConfigSpec.IntValue
-            TECHNIQUE_CULTIVATION_COST_PERCENT;
+    private static final ForgeConfigSpec.IntValue TECHNIQUE_MERIDIAN_TP_RATIO;
     private static final ForgeConfigSpec.DoubleValue CURVE_EXPONENT;
     private static final ForgeConfigSpec.DoubleValue CURVE_KNEE;
     private static final ForgeConfigSpec.DoubleValue STAT_TRICKLE_RATIO;
@@ -350,16 +349,16 @@ public final class CultivationConfig {
                 .defineInRange("divineJump", 4.0D, 0.1D, 100.0D);
         builder.pop();
 
-        builder.comment("Canon A77 (techniques cost path cultivation)").push(
-                "techniques");
-        TECHNIQUE_CULTIVATION_COST_PERCENT = builder
-                .comment("Percent of the matching track's total cultivation",
-                        "charged for learning, creating or importing a",
-                        "technique (ki -> energy, strike -> physical; canon",
-                        "A77.1: the spend may drop grade and realm, smallest",
-                        "payment 1 meridian). 10 = the flagged default;",
-                        "0 disables the charge (free techniques).")
-                .defineInRange("cultivationCostPercent", 10, 0, 100);
+        builder.comment("Canon A77.2 (techniques cost path cultivation)")
+                .push("techniques");
+        TECHNIQUE_MERIDIAN_TP_RATIO = builder
+                .comment("Meridians per TP the entry point's stock TP price",
+                        "converts through: price = tp / ratio (rounded",
+                        "half-up, minimum 1 meridian). 10 = the owner's 1:10",
+                        "pick (canon A77.2); 0 turns the technique",
+                        "cultivation price off (free techniques). Range",
+                        "0-1000 FLAGGED for the owner.")
+                .defineInRange("meridianTpRatio", 10, 0, 1000);
         builder.pop();
 
         builder.comment("Growth formula foundation: the diminishing / no-cap",
@@ -1189,6 +1188,7 @@ public final class CultivationConfig {
     }
 
     /**
+    /**
      * Canon A79/A79.1: the points the first mortal grade costs (the
      * curve's {@code baseXp}); 100, the owner's default.
      *
@@ -1261,17 +1261,17 @@ public final class CultivationConfig {
     }
 
     /**
-     * Canon A77: the percent of a technique's path-track cultivation
-     * charged to learn, create or import it (10 = the flagged default,
-     * 0 = techniques are free).
+     * Canon A77.2: the TP-to-meridian ratio a technique's price
+     * converts through (price = stock TP / ratio, half-up, minimum
+     * 1 meridian; 0 = techniques are free).
      *
-     * @return the cost percent (0-100)
+     * @return the ratio (0-1000, default 10 = 1:10)
      */
-    public static int techniqueCultivationCostPercent() {
+    public static int techniqueMeridianTpRatio() {
         if (!SPEC.isLoaded()) {
             return 10;
         }
-        return TECHNIQUE_CULTIVATION_COST_PERCENT.get();
+        return TECHNIQUE_MERIDIAN_TP_RATIO.get();
     }
 
     /**

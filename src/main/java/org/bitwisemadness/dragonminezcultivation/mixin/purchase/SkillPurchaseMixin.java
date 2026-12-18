@@ -113,11 +113,11 @@ public abstract class SkillPurchaseMixin {
         if (cost < 0) {
             return true;
         }
-        // Canon A77: a technique learn also pays its path
-        // cultivation (ki -> energy, strike -> physical) - quoted
-        // before the materials, spent after both, all-or-nothing.
+        // Canon A77/A77.2: a technique learn pays its flat path
+        // chunk (skill TP cost / ratio) - quoted before the
+        // materials, spent after both, all-or-nothing.
         double a77 = TechniqueCultivationCost.quoteOrDeny(player,
-                TechniqueCultivationCost.trackForTechniqueId(skillName));
+                TechniqueCultivationCost.trackForTechniqueId(skillName), cost);
         if (a77 < 0.0D) {
             return true;
         }
