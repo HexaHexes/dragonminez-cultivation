@@ -26,6 +26,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
+import org.bitwisemadness.dragonminezcultivation.item.OilItem;
 import org.bitwisemadness.dragonminezcultivation.item.PouchItem;
 import org.bitwisemadness.dragonminezcultivation.item.PouchKind;
 import org.bitwisemadness.dragonminezcultivation.item.SpiritHerbItem;
@@ -553,7 +554,7 @@ public final class Items {
      * @return the oil item
      */
     private static Item oil(Track track) {
-        return new StampedItem(new Item.Properties().stacksTo(64), track);
+        return new OilItem(new Item.Properties().stacksTo(64), track);
     }
 
     /**

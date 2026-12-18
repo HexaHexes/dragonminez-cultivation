@@ -169,7 +169,21 @@ public class StampedItem extends Item {
      */
     public static void appendInfusionPath(ItemStack stack,
                                           List<Component> tooltip) {
-        Track path = PouchTags.infusionPath(stack);
+        appendInfusionPath(PouchTags.infusionPath(stack), tooltip);
+    }
+
+    /**
+     * The track form (A82.1): oils carry no {@code infusion_type} -
+     * their item identity IS the infusion (oil_ki registers the
+     * energy ladder, oil_demonic the body one, A37/A37.1), so they
+     * pass their registered ladder straight through - the same
+     * binding {@code getOilTint}'s demonic flag uses.
+     *
+     * @param path the path the stack infuses
+     * @param tooltip the tooltip being built
+     */
+    public static void appendInfusionPath(Track path,
+                                          List<Component> tooltip) {
         String nameKey = switch (path) {
             case PHYSICAL -> "gui.dragonminez_cultivation.tooltip.infusion.body";
             case SPIRITUAL -> "gui.dragonminez_cultivation.tooltip.infusion.spirit";
