@@ -6,7 +6,6 @@
   "refmap": "dragonminez_cultivation.mixins.refmap.json",
   "plugin": "org.bitwisemadness.dragonminezcultivation.mixin.LightmansPaymentYieldPlugin",
   "client": [
-    "client.AbstractFurnaceMenuAccessor",
     "client.AlchemyFurnaceScreenMixin",
     "client.CharacterStatsDecimalsMixin",
     "client.CharacterStatsMultiplierLabelMixin",

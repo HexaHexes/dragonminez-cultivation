@@ -51,6 +51,7 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeType;
 import org.bitwisemadness.dragonminezcultivation.recipe.RefineRecipe;
+import org.bitwisemadness.dragonminezcultivation.recipe.RefiningRecipe;
 import org.bitwisemadness.dragonminezcultivation.registry.SpiritSources;
 import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
@@ -549,8 +550,9 @@ public final class AlchemyGameTests {
      * All three machines register, keep the furnace facing/lit state
      * (so the inherited placement, particles and lit blockstate work),
      * host their own block entity type behind the AlchemyMachine seam,
-     * expose the GUI overlay id and wire a server ticker - the ticker is
-     * the seam vanilla's type check would otherwise close.
+     * expose their A86.1 panel texture id and wire a server ticker -
+     * the ticker is the seam vanilla's type check would otherwise
+     * close.
      *
      * @param helper the game test helper
      */
@@ -559,7 +561,13 @@ public final class AlchemyGameTests {
         BlockPos pos = new BlockPos(0, 0, 0);
         String[] paths = {"alchemy_furnace", "alchemy_blast_furnace",
                 "alchemy_smoker"};
-        for (String path : paths) {
+        // A86.1: the panel file is also the widget-derivation base in
+        // the renderBg mixin, so the blast panel is alchemy_blast.png
+        // while the block id keeps its A67 name (..._blast_furnace)
+        String[] guis = {"alchemy_furnace", "alchemy_blast",
+                "alchemy_smoker"};
+        for (int i = 0; i < paths.length; i++) {
+            String path = paths[i];
             Block block = alchemyBlock(path);
             helper.setBlock(pos, block);
             BlockState state = helper.getBlockState(pos);
@@ -577,9 +585,10 @@ public final class AlchemyGameTests {
                 throw new IllegalStateException(path + " hosts block entity "
                         + entity.getType() + " instead of its own type");
             }
-            if (!machine.guiTexture().getPath().contains(path)) {
-                throw new IllegalStateException(path + " GUI overlay is "
-                        + machine.guiTexture());
+            String want = "textures/gui/container/" + guis[i] + ".png";
+            if (!machine.guiTexture().getPath().equals(want)) {
+                throw new IllegalStateException(path + " GUI panel is "
+                        + machine.guiTexture() + ", want " + want);
             }
             if (((EntityBlock) block).getTicker(helper.getLevel(), state,
                     alchemyType(path)) == null) {
@@ -864,6 +873,57 @@ public final class AlchemyGameTests {
             throw new IllegalStateException(what + ": refines=" + refines
                     + " canPlaceItem=" + placeable + " expected " + expected);
         }
+    }
+
+    /**
+     * The A81 pivot pin: every machine row answers OUR recipe types (the
+     * 8+8+1 datagen ladder plus the gametest-only row) - never a vanilla
+     * cooking type - so vanilla furnaces can never refine our herbs and
+     * JEI's vanilla categories can never claim our recipes.
+     *
+     * @param helper the game test helper
+     */
+    @GameTest(template = "empty")
+    public static void alchemy_recipes_answer_our_types(
+            GameTestHelper helper) {
+        RecipeManager manager =
+                helper.getLevel().getServer().getRecipeManager();
+        int furnaceRows = manager.getAllRecipesFor(RefiningRecipe.TYPE)
+                .size();
+        int blastRows = manager.getAllRecipesFor(
+                RefiningRecipe.TYPE_BLASTING).size();
+        int smokeRows = manager.getAllRecipesFor(RefiningRecipe.TYPE_SMOKING)
+                .size();
+        if (furnaceRows != 9 || smokeRows != 8 || blastRows != 1) {
+            throw new IllegalStateException("our types must carry 9/8/1"
+                    + " rows (the 8+8+1 ladder plus the gametest-only"
+                    + " row), got " + furnaceRows + "/" + smokeRows + "/"
+                    + blastRows);
+        }
+        java.util.List<ResourceLocation> machineIds = manager
+                .getRecipeIds()
+                .filter(id -> DragonMineZCultivation.MOD_ID.equals(
+                        id.getNamespace())
+                        && id.getPath().startsWith("alchemy/"))
+                .toList();
+        if (machineIds.size() != 18) {
+            throw new IllegalStateException("the machine ladder must be"
+                    + " 18 recipe ids (17 datagen + 1 gametest), got "
+                    + machineIds.size());
+        }
+        for (ResourceLocation id : machineIds) {
+            Recipe<?> recipe = manager.byKey(id).orElseThrow(
+                    () -> new IllegalStateException(
+                            "machine row vanished: " + id));
+            RecipeType<?> type = recipe.getType();
+            if (type != RefiningRecipe.TYPE
+                    && type != RefiningRecipe.TYPE_BLASTING
+                    && type != RefiningRecipe.TYPE_SMOKING) {
+                throw new IllegalStateException("machine row " + id
+                        + " still answers a vanilla cooking type: " + type);
+            }
+        }
+        helper.succeed();
     }
 }
 //?}

@@ -195,10 +195,13 @@
   "wish.dragonminez_cultivation.training_points.name": "Attribute Points",
   "wish.dragonminez_cultivation.training_points_shenron.desc": "Receive the 5000 Training Points this wish would grant, converted into the Attribute Points (AP) those Training Points would buy.",
   "wish.dragonminez_cultivation.training_points_porunga.desc": "Receive the 15000 Training Points this wish would grant, converted into the Attribute Points (AP) those Training Points would buy.",
-  "block.dragonminez_cultivation.alchemy_furnace": "Alchemy Furnace",
-  "block.dragonminez_cultivation.alchemy_blast_furnace": "Alchemy Blast Furnace",
-  "block.dragonminez_cultivation.alchemy_smoker": "Alchemy Smoker",
-  "container.dragonminez_cultivation.alchemy_furnace": "Alchemy Furnace",
-  "container.dragonminez_cultivation.alchemy_blast_furnace": "Alchemy Blast Furnace",
-  "container.dragonminez_cultivation.alchemy_smoker": "Alchemy Smoker"
+  "block.dragonminez_cultivation.alchemy_furnace": "Spirit Crucible",
+  "block.dragonminez_cultivation.alchemy_blast_furnace": "Spirit Forge",
+  "block.dragonminez_cultivation.alchemy_smoker": "Spirit Still",
+  "container.dragonminez_cultivation.alchemy_furnace": "Spirit Crucible",
+  "container.dragonminez_cultivation.alchemy_blast_furnace": "Spirit Forge",
+  "container.dragonminez_cultivation.alchemy_smoker": "Spirit Still",
+  "jei.dragonminez_cultivation.category.refining": "Alchemy Refining",
+  "jei.dragonminez_cultivation.category.refining_blasting": "Alchemy Blasting",
+  "jei.dragonminez_cultivation.category.refining_smoking": "Alchemy Smoking"
 }

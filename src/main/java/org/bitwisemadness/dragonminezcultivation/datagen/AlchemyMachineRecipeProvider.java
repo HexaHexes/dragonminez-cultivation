@@ -14,22 +14,28 @@ import net.minecraftforge.data.event.GatherDataEvent;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyPaths;
+import org.bitwisemadness.dragonminezcultivation.recipe.RefiningRecipe;
 import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
 
 /**
- * The A67 refining recipes (canon A62/A63/A67): every non-senzu spirit
- * herb smelts into liquid essence in the alchemy furnace and smokes into
- * it on the smoker's faster type, and spirit ore blasts into spirit
- * ingot - stock cooking times (200t smelting, 100t blasting and
- * smoking; FLAG XP defaults: 0.1 herbs, 0.7 ore in vanilla-metal style).
+ * The A67/A81 refining recipes (canon A62/A63/A67 + the A81 ruling to
+ * own the mechanics): every non-senzu spirit herb refines into liquid
+ * essence in the alchemy furnace and on the smoker's faster type, and
+ * spirit ore refines into spirit ingot in the blast furnace - all under
+ * OUR recipe types ({@code dragonminez_cultivation:refining},
+ * {@code refining_smoking}, {@code refining_blasting}) so vanilla
+ * furnaces can never run our rows and JEI shows our own categories
+ * with our own machine icons (stock cook times kept: 200t smelting,
+ * 100t blasting and smoking; FLAG XP defaults: 0.1 herbs, 0.7 ore in
+ * vanilla-metal style).
  *
  * <p>Every recipe is conditional on its RESULT item existing, and both
  * result families are string-id constants of the parallel
- * feature/liquid-essence branch (A64's pattern): on this branch the
- * provider emits NOTHING, so {@code runData} drift stays 0, and on the
- * merged branch the same code emits the full ladder with no edit here
- * (FLAG dependency). The stamping proof does not depend on these
- * recipes - the gametest suite ships its own test-only recipe.</p>
+ * feature/liquid-essence branch (A64's pattern): on a branch without
+ * them the provider emits NOTHING, so {@code runData} drift stays 0,
+ * and on the merged branch the same code emits the full ladder with no
+ * edit here (FLAG dependency). The stamping proof does not depend on
+ * these recipes - the gametest suite ships its own test-only row.</p>
  */
 public final class AlchemyMachineRecipeProvider implements DataProvider {
 
@@ -73,11 +79,11 @@ public final class AlchemyMachineRecipeProvider implements DataProvider {
                         DragonMineZCultivation.MOD_ID, path)
                         && registered(input)) {
                     writes.add(recipe(cachedOutput, "furnace_" + entry.id(),
-                            cooking("minecraft:smelting", input,
+                            cooking(DragonMineZCultivation.MOD_ID + ":" + RefiningRecipe.REFINING_PATH, input,
                                     AlchemyPaths.LIQUID_ESSENCE_ID,
                                     HERB_EXPERIENCE, SMELTING_TIME)));
                     writes.add(recipe(cachedOutput, "smoker_" + entry.id(),
-                            cooking("minecraft:smoking", input,
+                            cooking(DragonMineZCultivation.MOD_ID + ":" + RefiningRecipe.REFINING_SMOKING_PATH, input,
                                     AlchemyPaths.LIQUID_ESSENCE_ID,
                                     HERB_EXPERIENCE, FAST_TIME)));
                 }
@@ -86,7 +92,7 @@ public final class AlchemyMachineRecipeProvider implements DataProvider {
         if (registered(AlchemyPaths.SPIRIT_ORE_ID)
                 && registered(AlchemyPaths.SPIRIT_INGOT_ID)) {
             writes.add(recipe(cachedOutput, "blast_spirit_ore",
-                    cooking("minecraft:blasting",
+                    cooking(DragonMineZCultivation.MOD_ID + ":" + RefiningRecipe.REFINING_BLASTING_PATH,
                             AlchemyPaths.SPIRIT_ORE_ID,
                             AlchemyPaths.SPIRIT_INGOT_ID,
                             ORE_EXPERIENCE, FAST_TIME)));

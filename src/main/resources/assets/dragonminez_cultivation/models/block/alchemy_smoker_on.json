@@ -1,17 +1,14 @@
 {
+  "parent": "minecraft:block/smoker_on",
   "textures": {
-    "particle": "minecraft:block/smoker_front_on",
-    "front": "minecraft:block/smoker_front_on",
-    "overlay_front": "dragonminez_cultivation:block/alchemy_smoker_front_on",
+    "particle": "dragonminez_cultivation:block/alchemy_smoker_front_on",
+    "front": "dragonminez_cultivation:block/alchemy_smoker_front_on",
     "glow_front": "dragonminez_cultivation:block/alchemy_smoker_front_glow",
-    "side": "minecraft:block/smoker_side",
-    "overlay_side": "dragonminez_cultivation:block/alchemy_smoker_side_on",
+    "side": "dragonminez_cultivation:block/alchemy_smoker_side_on",
     "glow_side": "dragonminez_cultivation:block/alchemy_smoker_side_glow",
-    "top": "minecraft:block/smoker_top",
-    "overlay_top": "dragonminez_cultivation:block/alchemy_smoker_top",
+    "top": "dragonminez_cultivation:block/alchemy_smoker_top",
     "glow_top": "dragonminez_cultivation:block/alchemy_smoker_top_glow",
-    "bottom": "minecraft:block/smoker_bottom",
-    "overlay_bottom": "dragonminez_cultivation:block/alchemy_smoker_bottom",
+    "bottom": "dragonminez_cultivation:block/alchemy_smoker_bottom",
     "glow_bottom": "dragonminez_cultivation:block/alchemy_smoker_bottom_glow"
   },
   "elements": [
@@ -31,13 +28,13 @@
           "texture": "#front",
           "cullface": "north"
         },
-        "east": {
-          "texture": "#side",
-          "cullface": "east"
-        },
         "south": {
           "texture": "#side",
           "cullface": "south"
+        },
+        "east": {
+          "texture": "#side",
+          "cullface": "east"
         },
         "west": {
           "texture": "#side",
@@ -66,143 +63,69 @@
       ],
       "faces": {
         "north": {
-          "texture": "#overlay_front",
-          "cullface": "north",
           "uv": [
             0,
             0,
             16,
             16
-          ]
-        },
-        "east": {
-          "texture": "#overlay_side",
-          "cullface": "east",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
-        },
-        "south": {
-          "texture": "#overlay_side",
-          "cullface": "south",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
-        },
-        "west": {
-          "texture": "#overlay_side",
-          "cullface": "west",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
-        },
-        "up": {
-          "texture": "#overlay_top",
-          "cullface": "up",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
-        },
-        "down": {
-          "texture": "#overlay_bottom",
-          "cullface": "down",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
-        }
-      }
-    },
-    {
-      "from": [
-        -0.1,
-        -0.1,
-        -0.1
-      ],
-      "to": [
-        16.1,
-        16.1,
-        16.1
-      ],
-      "faces": {
-        "north": {
+          ],
           "texture": "#glow_front",
           "cullface": "north",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ],
-          "tintindex": 0
-        },
-        "east": {
-          "texture": "#glow_side",
-          "cullface": "east",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ],
           "tintindex": 0
         },
         "south": {
-          "texture": "#glow_side",
-          "cullface": "south",
           "uv": [
             0,
             0,
             16,
             16
           ],
+          "texture": "#glow_side",
+          "cullface": "south",
+          "tintindex": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#glow_side",
+          "cullface": "east",
           "tintindex": 0
         },
         "west": {
-          "texture": "#glow_side",
-          "cullface": "west",
           "uv": [
             0,
             0,
             16,
             16
           ],
+          "texture": "#glow_side",
+          "cullface": "west",
           "tintindex": 0
         },
         "up": {
-          "texture": "#glow_top",
-          "cullface": "up",
           "uv": [
             0,
             0,
             16,
             16
           ],
+          "texture": "#glow_top",
+          "cullface": "up",
           "tintindex": 0
         },
         "down": {
-          "texture": "#glow_bottom",
-          "cullface": "down",
           "uv": [
             0,
             0,
             16,
             16
           ],
+          "texture": "#glow_bottom",
+          "cullface": "down",
           "tintindex": 0
         }
       }

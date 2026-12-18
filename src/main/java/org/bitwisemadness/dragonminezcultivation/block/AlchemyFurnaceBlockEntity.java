@@ -6,13 +6,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.FurnaceMenu;
+
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.recipe.RefiningRecipe;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyPaths;
 import org.bitwisemadness.dragonminezcultivation.registry.BlockEntities;
 
@@ -42,7 +42,7 @@ public class AlchemyFurnaceBlockEntity extends AbstractFurnaceBlockEntity
      */
     public AlchemyFurnaceBlockEntity(BlockPos pos, BlockState state) {
         super(BlockEntities.ALCHEMY_FURNACE.get(), pos, state,
-                RecipeType.SMELTING);
+                RefiningRecipe.TYPE);
     }
 
     @Override
@@ -66,7 +66,7 @@ public class AlchemyFurnaceBlockEntity extends AbstractFurnaceBlockEntity
     @Override
     protected AbstractContainerMenu createMenu(int containerId,
             Inventory inventory) {
-        return new FurnaceMenu(containerId, inventory, this, this.dataAccess);
+        return new AlchemyFurnaceMenu(containerId, inventory, this, this.dataAccess);
     }
 
     @Override
