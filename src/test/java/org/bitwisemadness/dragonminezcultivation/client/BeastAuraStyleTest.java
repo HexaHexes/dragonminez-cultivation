@@ -1,17 +1,21 @@
 package org.bitwisemadness.dragonminezcultivation.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashSet;
+import java.util.Set;
 import org.bitwisemadness.dragonminezcultivation.client.color.RealmTints;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.junit.jupiter.api.Test;
 
 /**
  * Canon A52's inner-aura numbers: the ring radius reproduces DMZ's
  * own aura-scale formula at the shares that keep it inside the
  * innermost drawn layer, and the colour is the beast's realm on the
- * energy ladder (clamped like RealmTints clamps it), brightened by
- * its grade (A52.1).
+ * energy ladder (clamped like RealmTints clamps it), carried through
+ * the energy path's OWN grade treatment (A52.1 + A83).
  */
 class BeastAuraStyleTest {
 
@@ -68,20 +72,28 @@ class BeastAuraStyleTest {
     }
 
     @Test
-    void ringColorBrightensWithGrade() {
+    void ringColorCarriesTheEnergyPathsGrade() {
         int plain = BeastAuraStyle.ringColor(4);
-        // Grade 9 is full brightness: exactly the plain realm colour.
-        assertEquals(plain, BeastAuraStyle.ringColor(4, 9));
-        // Grade 1 is A35's 75% floor; an unstamped grade stays plain.
-        assertEquals(RealmTints.applyGradeIntensity(plain, 1),
-                BeastAuraStyle.ringColor(4, 1));
+        // An unstamped or bad grade still reads exactly the A52 colour.
         assertEquals(plain, BeastAuraStyle.ringColor(4, 0));
         assertEquals(plain, BeastAuraStyle.ringColor(4, -3));
+        // Grade 1 lands on the energy path's floor, grade 9 at full
+        // brightness pushed toward that path's gold swatch (A83: grade
+        // 9 is deliberately no longer the plain realm colour).
+        assertEquals(RealmTints.applyGradeTreatment(Track.ENERGY, plain, 1),
+                BeastAuraStyle.ringColor(4, 1));
+        assertNotEquals(plain, BeastAuraStyle.ringColor(4, 9),
+                "grade 9 must wear the energy path's grade colour,"
+                        + " not read the plain realm colour");
 
-        // The ramp climbs with the grade and never overshoots full.
+        // The ramp climbs with the grade and never dims the ring
+        // (A52.1: an older beast visibly brightens as it grows).
         int previous = -1;
+        Set<Integer> ladder = new HashSet<>();
         for (int grade = 1; grade <= 9; grade++) {
             int colour = BeastAuraStyle.ringColor(4, grade);
+            assertTrue(ladder.add(colour),
+                    "grade " + grade + " must be its own colour");
             int brightness = (colour >> 16 & 0xFF) + (colour >> 8 & 0xFF)
                     + (colour & 0xFF);
             assertTrue(brightness >= previous,
@@ -91,8 +103,9 @@ class BeastAuraStyleTest {
         int dim = (BeastAuraStyle.ringColor(4, 1) >> 16 & 0xFF)
                 + (BeastAuraStyle.ringColor(4, 1) >> 8 & 0xFF)
                 + (BeastAuraStyle.ringColor(4, 1) & 0xFF);
-        int bright = (plain >> 16 & 0xFF) + (plain >> 8 & 0xFF)
-                + (plain & 0xFF);
+        int bright = (BeastAuraStyle.ringColor(4, 9) >> 16 & 0xFF)
+                + (BeastAuraStyle.ringColor(4, 9) >> 8 & 0xFF)
+                + (BeastAuraStyle.ringColor(4, 9) & 0xFF);
         assertTrue(dim < bright, "grade 1 must read visibly dimmer"
                 + " than grade 9");
     }

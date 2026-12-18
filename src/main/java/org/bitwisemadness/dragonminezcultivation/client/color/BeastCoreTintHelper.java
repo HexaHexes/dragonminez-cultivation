@@ -8,11 +8,12 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
 
 /**
  * Tint functions for the beast core (canons A14, A34-A37, layer split
- * by A50.1): layer0 carries the KI (energy) path's realm colour at the
- * stamped grade's intensity from {@link RealmTints} (the confirmed A36
- * path) and layer1 the GRADE ramp colour, so one item model serves all
- * five art pairs. The old layer1 bloodline x purity gleam is retired:
- * the class stays in the name (A25) and the NBT, not in the tint.
+ * by A50.1, per-path grade colours by A83): layer0 carries the KI
+ * (energy) path's realm colour at that path's own grade from
+ * {@link RealmTints} (the confirmed A36 path) and layer1 the energy
+ * path's grade swatch, so one item model serves all five art pairs.
+ * The old layer1 bloodline x purity gleam is retired: the class stays
+ * in the name (A25) and the NBT, not in the tint.
  *
  * <p>NBT schema: {@code realm_stage} (int realm stage), {@code grade}
  * (int 1-9 - the layer0 intensity input and the layer1 colour index),
@@ -31,10 +32,10 @@ public final class BeastCoreTintHelper {
     private BeastCoreTintHelper() {}
 
     /**
-     * Colors one layer of the two-layer beast core model (A50.1).
+     * Colors one layer of the two-layer beast core model (A50.1 + A83).
      *
      * @param stack the core stack
-     * @param tintIndex 0 for layer0 (ki-path realm colour at grade intensity), 1 for layer1 (grade ramp)
+     * @param tintIndex 0 for layer0 (ki-path realm colour at the energy path's grade), 1 for layer1 (the energy path's grade swatch)
      * @return the tint color for that layer
      */
     public static int getTint(ItemStack stack, int tintIndex) {
@@ -46,7 +47,7 @@ public final class BeastCoreTintHelper {
         }
         if (tintIndex == 1) {
             int grade = tag != null ? tag.getInt(SpiritStamps.GRADE) : 0;
-            return RealmTints.getGradeColor(grade);
+            return RealmTints.getGradeColor(Track.ENERGY, grade);
         }
         return 0xFFFFFF;
     }

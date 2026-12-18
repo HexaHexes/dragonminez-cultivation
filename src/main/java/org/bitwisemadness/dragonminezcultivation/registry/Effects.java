@@ -51,14 +51,22 @@ public final class Effects {
 
     /**
      * The ONE fixed colour anchor every pill effect shares (canon
-     * A57): the path ladder at realm 1 - the path's signature colour
-     * - at grade 9, the A35 intensity at full strength. Type
-     * contributes nothing; R=1/G=9 is the minimal-signal default,
-     * FLAGGED for owner veto (G=1 would be the dim alternative at
-     * the 75% floor).
+     * A57): the path ladder at realm 1 - the path's signature colour.
+     * Type contributes nothing; R=1 is the minimal-signal default,
+     * FLAGGED for owner veto.
+     *
+     * <p>A83 note: the anchor used to ride the grade curve at G=9,
+     * which meant "the A35 intensity at full strength". A83 replaced
+     * that shared curve with per-path grade colours, so G=9 would now
+     * pull the signature colour a third of the way toward the path's
+     * grade swatch (measured: physical 0xB69472 - 0xBEAA9C, energy
+     * 0x4076B5 - 0x7290AB, spiritual 0x58439D - 0x645C9C) and grey
+     * the path's own signature out of its HUD icon. The anchor
+     * therefore reads the BARE realm-1 entry - byte-for-byte the
+     * colour A57 shipped - and grade colours stay a stamped-item
+     * concern. FLAGGED with the A83 palette tables.</p>
      */
     private static final int EFFECT_REALM_ANCHOR = 1;
-    private static final int EFFECT_GRADE_ANCHOR = RealmTints.GRADE_MAX;
 
     /** Meditation x physical - pill_meditation_body (A58 uniform id). */
     public static final RegistryObject<MobEffect> PILL_MEDITATION_BODY =
@@ -195,17 +203,16 @@ public final class Effects {
     }
 
     /**
-     * The derived effect colour (canon A57): the path's ladder at
-     * the fixed (realm, grade) anchor - the composition is exactly
-     * {@code getRealmColor(path, R)} through the A35 grade
-     * intensity at {@code G}, and pill type never enters.
+     * The derived effect colour (canon A57): the path's ladder at the
+     * fixed realm anchor - exactly {@code getRealmColor(path, R)}, the
+     * signature colour A57 shipped (see {@link #EFFECT_REALM_ANCHOR}
+     * for why A83 dropped the grade term), and pill type never enters.
      *
      * @param path the cultivation path whose ladder applies
      * @return the packed RGB every type-variant of the path shares
      */
     private static int effectColor(Track path) {
-        return RealmTints.getRealmColor(path, EFFECT_REALM_ANCHOR,
-                EFFECT_GRADE_ANCHOR);
+        return RealmTints.getRealmColor(path, EFFECT_REALM_ANCHOR);
     }
 
     /**

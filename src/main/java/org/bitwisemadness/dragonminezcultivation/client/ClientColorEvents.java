@@ -23,7 +23,8 @@ import org.bitwisemadness.dragonminezcultivation.registry.Items;
  * with the path read off the stack's NBT (A41), each oil tints by
  * its demonic flag, the pouch trio shares {@code getPouchTint}, and
  * the beast core takes the shared realm/grade colours - layer0 the
- * realm palette, layer1 the grade ramp. The spirit herbs' A26 plant
+ * realm palette at that path's grade, layer1 the path's own grade
+ * colour (A83). The spirit herbs' A26 plant
  * tint is TEMPORARILY unregistered (A50.4b, pending reinstatement).
  * Items are referenced through the {@link Items} suppliers; no
  * incense entry (A7 dropped it). The gem pouch registers only while
@@ -41,8 +42,8 @@ public final class ClientColorEvents {
     @SubscribeEvent
     public static void onRegisterItemColors(RegisterColorHandlersEvent.Item event) {
         // Pills (A36/A41): ONE registration per family - layer0 = the
-        // stamped path's palette at grade intensity, the path read off
-        // pill_path NBT (unstamped defaults to physical/body art).
+        // stamped path's palette at that path's grade (A83), the path
+        // read off pill_path NBT (unstamped defaults to body art).
         event.register(
             (stack, tintIndex) -> AlchemyTintHelper.getPillTint(
                 stack, tintIndex, pillPath(stack)),
@@ -74,15 +75,16 @@ public final class ClientColorEvents {
         );
 
         // Spatial backpack (canon A21/A15): our two-layer art takes the
-        // pouch palette - layer0 pouch_grade, layer1 KI/DEMONIC trim.
+        // pouch palette - layer0 pouch realm at that path's grade, layer1
+        // the path's own grade colour (A83).
         Items.SPATIAL_BACKPACK.ifPresent(object -> event.register(
             AlchemyTintHelper::getPouchTint,
             object.get()
         ));
 
         // Beast core (beast-core-art slice): layer0 takes the shared realm
-        // colour (A26), layer1 the grade ramp (A50.1); the bloodline still
-        // rides the stack's stamp for the name and the model predicate.
+        // colour (A26) at the energy path's grade, layer1 that path's own
+        // grade colour (A50.1 + A83); the bloodline rides the stamp.
         event.register(
             BeastCoreTintHelper::getTint,
             Items.BEAST_CORE.get()

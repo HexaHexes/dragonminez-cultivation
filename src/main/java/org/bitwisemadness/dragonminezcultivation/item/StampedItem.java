@@ -119,11 +119,12 @@ public class StampedItem extends Item {
     }
 
     /**
-     * The stamped realm + grade line (canons A24, A47, A50.3), shared
-     * with the pouches: ONE line - the realm's ladder name in its realm
-     * colour, then {@code (Grade N)} in the grade ramp's colour. Each
-     * segment is its own styled translatable so translators keep them
-     * apart; an unstamped stack shows nothing (the tooltip never lies).
+     * The stamped realm + grade line (canons A24, A47, A50.3 + A83),
+     * shared with the pouches: ONE line - the realm's ladder name in
+     * its realm colour, then {@code (Grade N)} in THAT PATH's grade
+     * swatch colour. Each segment is its own styled translatable so
+     * translators keep them apart; an unstamped stack shows nothing
+     * (the tooltip never lies).
      *
      * @param stack the stack being named
      * @param track the ladder the family stamps its realm on
@@ -148,7 +149,7 @@ public class StampedItem extends Item {
             line = line.append(Component.translatable(
                     "gui.dragonminez_cultivation.tooltip.stampedGrade", grade)
                     .withStyle(style -> style.withColor(
-                            RealmTints.getGradeColor(grade))));
+                            RealmTints.getGradeColor(track, grade))));
         }
         tooltip.add(line);
     }
