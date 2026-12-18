@@ -65,6 +65,23 @@ final class GameTestUtil {
     }
 
     /**
+     * One private config knob by its field name.
+     *
+     * @param name the CultivationConfig field to read
+     * @return the live spec value
+     */
+    static ForgeConfigSpec.IntValue spawnIntKnob(String name) {
+        try {
+            Field field = CultivationConfig.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return (ForgeConfigSpec.IntValue) field.get(null);
+        } catch (ReflectiveOperationException broken) {
+            throw new IllegalStateException(
+                    "the " + name + " knob must stay reachable", broken);
+        }
+    }
+
+    /**
      * One private list config knob by its field name.
      *
      * @param name the CultivationConfig field to read

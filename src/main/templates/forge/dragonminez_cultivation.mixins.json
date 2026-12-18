@@ -42,6 +42,7 @@
     "training.MinigameTrickleMixin",
     "training.MinigameMultiplierReflowMixin",
     "techniques.TechniqueUpgradeCeilingMixin",
+    "techniques.ImportTechniqueCultivationMixin",
     "stats.FormDrainPurityMixin",
     "stats.HealthCostScaleMixin",
     "stats.KiCostPurityMixin",

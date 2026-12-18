@@ -4,6 +4,7 @@ package org.bitwisemadness.dragonminezcultivation.mixin.creation;
 import com.dragonminez.common.network.C2S.CreateTechniqueC2S;
 import com.dragonminez.common.stats.StatsData;
 import com.dragonminez.common.stats.character.Resources;
+import com.dragonminez.common.stats.techniques.TechniqueType;
 import com.mojang.logging.LogUtils;
 import java.util.Locale;
 import net.minecraft.network.chat.Component;
@@ -11,6 +12,8 @@ import net.minecraft.server.level.ServerPlayer;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.creation.CreationCosts;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.techniques.TechniqueCultivationCost;
 import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -34,9 +37,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * changes nothing), passes {@code MAX} when paid and a negative value
  * when not - the stock check then denies through its own path. TP is
  * never read for real and never spent; with cultivation disabled the
- * redirects pass straight through to stock behaviour. The player and
- * stats ride instance fields captured at HEAD (one packet per handle,
- * server thread).</p>
+ * redirects pass straight through to stock behaviour. Canon A77 adds
+ * the family's cultivation chunk through the one
+ * {@link TechniqueCultivationCost} function - quoted with the other
+ * affordances and paid after them, so the datapack price and the A77
+ * chunk compose all-or-nothing (both are energy-track draws for this
+ * ki-only packet - flagged as a deliberate double draw). The player
+ * and stats ride instance fields captured at HEAD (one packet per
+ * handle, server thread).</p>
  */
 @Mixin(value = CreateTechniqueC2S.class, remap = false)
 public abstract class CreateTechniqueCreationMixin {
@@ -122,6 +130,15 @@ public abstract class CreateTechniqueCreationMixin {
                     resource);
             return false;
         }
+        // Canon A77's chunk, quoted with the rest before any
+        // payment: this packet builds ki techniques only, so the
+        // family price drains the energy track.
+        Track family = TechniqueCultivationCost.trackForTechnique(
+                TechniqueType.KI_ATTACK);
+        double a77 = TechniqueCultivationCost.quoteOrDeny(buyer, family);
+        if (a77 < 0.0D) {
+            return false;
+        }
         // Pay.
         cultivation.spendProgress(cost.track(), cost.progress());
         if ("hp".equals(resource)) {
@@ -130,6 +147,9 @@ public abstract class CreateTechniqueCreationMixin {
         } else {
             stats.getResources().removeEnergy((float) cost.amount());
         }
+        // A77 lands last at its pre-payment quote: every affordance
+        // above already passed, so the chunk cannot fail here.
+        TechniqueCultivationCost.spend(buyer, family, a77);
         return true;
     }
 

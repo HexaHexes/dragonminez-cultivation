@@ -91,6 +91,7 @@
   "message.dragonminez_cultivation.creation.no_cultivation": "Your %1$s is not deep enough to pay this technique's creation cost.",
   "message.dragonminez_cultivation.creation.no_resource": "You lack the %1$s to create this technique.",
   "message.dragonminez_cultivation.creation.price_line": "Creating this technique costs %1$s %2$s progress and %3$s %4$s.",
+  "message.dragonminez_cultivation.technique.no_cultivation": "Your %1$s is not deep enough for this technique - it demands %2$s meridians of cultivation.",
   "gui.dragonminez_cultivation.realm_ladder.line": "%1$s: %2$s (%3$s/%4$s)",
   "item.dragonminez_cultivation.pill": "Meditation Pill",
   "item.dragonminez_cultivation.pill_senzu": "Senzu Pill",

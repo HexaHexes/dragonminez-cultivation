@@ -63,6 +63,8 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue XP_REALM_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue XP_GRADE_STEP;
     private static final ForgeConfigSpec.DoubleValue XP_DIVINE_JUMP;
+    private static final ForgeConfigSpec.IntValue
+            TECHNIQUE_CULTIVATION_COST_PERCENT;
     private static final ForgeConfigSpec.DoubleValue CURVE_EXPONENT;
     private static final ForgeConfigSpec.DoubleValue CURVE_KNEE;
     private static final ForgeConfigSpec.DoubleValue STAT_TRICKLE_RATIO;
@@ -346,6 +348,18 @@ public final class CultivationConfig {
                         "A79.1: realm 10 grade 1 = 100 x 4 x 2.2^9 = 482,908;",
                         "1.0 removes the premium).")
                 .defineInRange("divineJump", 4.0D, 0.1D, 100.0D);
+        builder.pop();
+
+        builder.comment("Canon A77 (techniques cost path cultivation)").push(
+                "techniques");
+        TECHNIQUE_CULTIVATION_COST_PERCENT = builder
+                .comment("Percent of the matching track's total cultivation",
+                        "charged for learning, creating or importing a",
+                        "technique (ki -> energy, strike -> physical; canon",
+                        "A77.1: the spend may drop grade and realm, smallest",
+                        "payment 1 meridian). 10 = the flagged default;",
+                        "0 disables the charge (free techniques).")
+                .defineInRange("cultivationCostPercent", 10, 0, 100);
         builder.pop();
 
         builder.comment("Growth formula foundation: the diminishing / no-cap",
@@ -1244,6 +1258,20 @@ public final class CultivationConfig {
             return 0.0000429D;
         }
         return PURITY_DISCOUNT_SCALE.get();
+    }
+
+    /**
+     * Canon A77: the percent of a technique's path-track cultivation
+     * charged to learn, create or import it (10 = the flagged default,
+     * 0 = techniques are free).
+     *
+     * @return the cost percent (0-100)
+     */
+    public static int techniqueCultivationCostPercent() {
+        if (!SPEC.isLoaded()) {
+            return 10;
+        }
+        return TECHNIQUE_CULTIVATION_COST_PERCENT.get();
     }
 
     /**

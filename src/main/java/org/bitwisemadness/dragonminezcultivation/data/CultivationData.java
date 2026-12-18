@@ -820,6 +820,73 @@ public final class CultivationData {
     }
 
     /**
+     * The whole spendable cultivation of a track in meridians (canon
+     * A77's price base): every layer of the tiers below the holder's
+     * tier plus the live progress, one layer = one grade = 100
+     * meridians (the ladder screen's "meridians opened" 0-100 line).
+     *
+     * @param track the track
+     * @return the track's total in meridians (0 without a ladder)
+     */
+    public double totalMeridians(Track track) {
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track)
+                .orElse(null);
+        if (ladder == null) {
+            return 0.0D;
+        }
+        int tier = Math.min(Math.max(tiers[track.ordinal()], 0),
+                ladder.lastIndex());
+        double layers = progress[track.ordinal()];
+        for (int i = 0; i < tier; i++) {
+            layers += ladder.tier(i).layers();
+        }
+        return layers * 100.0D;
+    }
+
+    /**
+     * Spends meridians across grade AND realm (canon A77.1: a
+     * technique's price may drop grade and realm - no realm floor,
+     * only the ladder's absolute bottom). The remainder lands where
+     * it belongs: draining the current tier to zero steps down into
+     * the tier below at its ceiling, and so on. The write marks the
+     * state dirty, so the tick flush syncs it and the capability NBT
+     * carries the lowered tier/progress through death and relog -
+     * nothing rebuilds the spent progress (the purity restore only
+     * re-applies the aspect ledger).
+     *
+     * @param track the track to draw from
+     * @param meridians the price in meridians
+     * @return the meridians actually spent (0 when disabled, without
+     *     a ladder, or when the track holds nothing)
+     */
+    public double spendMeridians(Track track, double meridians) {
+        if (!CultivationConfig.enabled() || meridians <= 0.0D) {
+            return 0.0D;
+        }
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track).orElse(null);
+        if (ladder == null || tiers[track.ordinal()] > ladder.lastIndex()) {
+            return 0.0D;
+        }
+        double total = totalMeridians(track);
+        double applied = Math.min(meridians, total);
+        if (applied <= 0.0D) {
+            return 0.0D;
+        }
+        double remaining = (total - applied) / 100.0D;
+        int tier = 0;
+        double below = 0.0D;
+        while (tier < ladder.lastIndex()
+                && below + ladder.tier(tier).layers() <= remaining) {
+            below += ladder.tier(tier).layers();
+            tier++;
+        }
+        tiers[track.ordinal()] = tier;
+        progress[track.ordinal()] = remaining - below;
+        dirty = true;
+        return applied;
+    }
+
+    /**
      * Writes a track's tier outright - the admin setter's write surface
      * (the command validates against the ladder first; this clamps
      * defensively so no caller can strand the state outside it). The

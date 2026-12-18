@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.bitwisemadness.dragonminezcultivation.teaching.TeachingCosts;
+import org.bitwisemadness.dragonminezcultivation.techniques.TechniqueCultivationCost;
 
 /**
  * Skill purchases pay materials, never TP (decision 7, issue #4 WP4-C),
@@ -34,7 +35,12 @@ import org.bitwisemadness.dragonminezcultivation.teaching.TeachingCosts;
  * ({@code isFormLocked} - the final check before the stock grant, and
  * the one call site that carries the buyer) keeps the story lock but
  * charges forms nothing, while non-form purchases pay their -1 check
- * and then {@link TeachingCosts#tryPay}. The price is recomputed
+ * and then {@link TeachingCosts#tryPay}. Canon A77 rides the same
+ * gate: a technique skill additionally pays its path cultivation
+ * through {@link TechniqueCultivationCost} - checked before the
+ * material price, charged after both passed, so the two prices
+ * compose all-or-nothing (and a non-technique skill pays only the
+ * materials). The price is recomputed
  * inside the gate because the UPGRADE branch reaches that gate BEFORE
  * the stock computes its own cost. All private statics are reached
  * through static invokers - no casts, no context fields (one packet
@@ -75,6 +81,24 @@ public abstract class SkillPurchaseMixin {
             target = "Lcom/dragonminez/common/network/C2S/UpdateSkillC2S;isFormLocked(Lnet/minecraft/server/level/ServerPlayer;Lcom/dragonminez/common/stats/StatsData;Ljava/lang/String;I)Z"))
     private boolean cultivation$gateOnMaterials(ServerPlayer player, StatsData data,
                                                 String skillName, int level) {
+        return cultivation$purchaseGate(player, data, skillName, level);
+    }
+
+    /**
+     * The gate's decision as a plain helper (mixin renames handler
+     * methods on merge; helpers keep their names, so the suite can
+     * grade this seam directly): story lock, then the A77 technique
+     * quote, then the material price, then the A77 spend - both
+     * prices land or neither does.
+     *
+     * @param player the buyer
+     * @param data the buyer's stats
+     * @param skillName the skill being purchased
+     * @param level the target level (1 on PURCHASE)
+     * @return true when the purchase must be refused
+     */
+    private boolean cultivation$purchaseGate(ServerPlayer player, StatsData data,
+                                             String skillName, int level) {
         if (UpdateSkillC2SInvoker.cultivation$isFormLocked(player, data, skillName, level)) {
             return true;
         }
@@ -89,7 +113,20 @@ public abstract class SkillPurchaseMixin {
         if (cost < 0) {
             return true;
         }
-        return !TeachingCosts.tryPay(player, skillName);
+        // Canon A77: a technique learn also pays its path
+        // cultivation (ki -> energy, strike -> physical) - quoted
+        // before the materials, spent after both, all-or-nothing.
+        double a77 = TechniqueCultivationCost.quoteOrDeny(player,
+                TechniqueCultivationCost.trackForTechniqueId(skillName));
+        if (a77 < 0.0D) {
+            return true;
+        }
+        if (!TeachingCosts.tryPay(player, skillName)) {
+            return true;
+        }
+        TechniqueCultivationCost.spend(player,
+                TechniqueCultivationCost.trackForTechniqueId(skillName), a77);
+        return false;
     }
 }
 //?}
