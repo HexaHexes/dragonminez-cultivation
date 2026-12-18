@@ -25,12 +25,21 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
 
 /**
- * The one block entity every spirit-stamped crop carries (issue #2): blocks
- * cannot carry NBT, so the grade roll lives here from convert or place time
- * until the harvest drop reads it back - one roll, one source of truth.
+ * The one block entity every spirit-stamped crop carries (issue #2 +
+ * A97): blocks cannot carry NBT, so the carrier's ladder position
+ * lives here from convert or place time until the harvest drop reads
+ * it back - one position, one source of truth. A97 removed the grade
+ * dimension: the stored position is a single RUNG on the realm-only
+ * nine-rungs-per-realm walk ({@code realm = rung / 9 + 1}), and the
+ * harvest item stamps the realm only.
  *
  * <p>Unstamped crops - every crop the mixin hosts by default - serialize no
- * roll at all, which is what keeps the per-position chunk cost down.</p>
+ * position at all, which is what keeps the per-position chunk cost down.
+ * Legacy saves carrying {@code realm_stage} + {@code grade} migrate on
+ * load by their REALM half alone: the retired grade key is never
+ * consulted (canon A41.2), so a migrated herb starts at its realm's
+ * floor rung (FLAG: up to eight rungs of pre-migration sub-realm credit
+ * are dropped with the grade axis).</p>
  */
 public class SpiritHerbBlockEntity extends BlockEntity {
 
@@ -38,11 +47,12 @@ public class SpiritHerbBlockEntity extends BlockEntity {
     private static final String GROWTH_ATTEMPTS = "growth_attempts";
     /** Banked ley steps toward the next ladder rung (canon A54.2). */
     private static final String ACCRUAL_PROGRESS = "accrual_progress";
+    /** The carrier's realm-only ladder position: {@code realm = rung / 9 + 1} (A97). */
+    private static final String RUNG = "rung";
 
     private boolean stamped;
-    private int grade = SpiritRoll.MIN_GRADE;
+    private int rung;
     private String bloodlineClass = SpiritRoll.BLOODLINE_CLASSES.get(0);
-    private int realmStage = SpiritRoll.MIN_GRADE;
     private float energyAmount;
     private float energyDensity;
     private int growthAttempts;
@@ -54,15 +64,18 @@ public class SpiritHerbBlockEntity extends BlockEntity {
     }
 
     /**
-     * Stores the roll the convert or place command made for this plant.
+     * Stores the roll the convert or place command made for this plant:
+     * its realm+grade stamp decodes to the rung that position named
+     * (A97 - the grade half seeds the offset, then lives only as the
+     * rung).
      *
-     * @param roll the resolved grade and class
+     * @param roll the resolved roll
      */
     public void stamp(SpiritRoll.Roll roll) {
         stamped = true;
-        grade = roll.grade();
+        rung = HerbAccrualMath.rungOf(roll.realmStage(), roll.grade(),
+                realmCap());
         bloodlineClass = roll.bloodlineClass();
-        realmStage = roll.realmStage();
         energyAmount = roll.energyAmount();
         energyDensity = roll.energyDensity();
         // A fresh stamp is a fresh plant: no banked growth or ley progress
@@ -81,19 +94,25 @@ public class SpiritHerbBlockEntity extends BlockEntity {
     }
 
     /**
-     * @return the stored roll, exactly as it was stamped
+     * @return the stored roll, decoded from the rung - the realm the
+     *     walk stands on, the grade half the position's decode still
+     *     resolves (diagnostics and tests; never stamped onto an item)
      */
     public SpiritRoll.Roll roll() {
-        return new SpiritRoll.Roll(grade, bloodlineClass, realmStage,
+        int realm = HerbAccrualMath.realmAt(rung, realmCap());
+        int grade = rung % HerbAccrualMath.RUNGS_PER_REALM + 1;
+        return new SpiritRoll.Roll(grade, bloodlineClass, realm,
                 energyAmount, energyDensity);
     }
 
     /**
-     * One eligible growth attempt (canon A54.1): the herb swallows
-     * attempts until its realm-and-grade interval has passed, then lets
+     * One eligible growth attempt (canon A54.1 + A97): the herb
+     * swallows attempts until its realm interval has passed, then lets
      * exactly one through to vanilla's own growth path - the stock light
      * check, chance roll and Forge grow events run untouched underneath,
-     * so a higher realm or grade simply matures slower. This is the one
+     * so a higher realm simply matures slower (the retired grade
+     * dimension contributes only its mean factor, folded into the
+     * curve as a constant). This is the one
      * gate every growth seam consults: the grow-Pre listener (random
      * ticks) and the {@code growCrops} injection (bonemeal, canon A54.5)
      * both land here, and the config switch resolves with the policy.
@@ -124,7 +143,7 @@ public class SpiritHerbBlockEntity extends BlockEntity {
 
     /**
      * The block entity ticker (canon A54.2): every stamped herb accrues
-     * realm and grade from the local ley field on its own cadence, the
+     * realm from the local ley field on its own cadence, the
      * site read going through {@link LeyInterop} on the server thread
      * this ticker runs on. Unstamped crops - every crop this block entity
      * hosts by default - return before any work, and an unreadable ley
@@ -160,12 +179,15 @@ public class SpiritHerbBlockEntity extends BlockEntity {
     }
 
     /**
-     * Banks accrued ley steps into the joint realm/grade ladder (canon
-     * A54.2): whole rungs move the carrier one step - grades fill first,
-     * then the realm steps up - and a carrier at both ceilings banks
-     * nothing, so accrual is monotonic and never climbs past the ladder's
-     * cap. The placeholder energy stamps re-derive from the new grade so
-     * the harvest item and the presence layer keep reading one truth.
+     * Banks accrued ley steps into the realm-only ladder (canon A54.2
+     * + A97.1): whole rungs move the carrier one step up the
+     * nine-rungs-per-realm walk - a rung fills inside the realm, nine
+     * rungs step the realm up - and a carrier at the ceiling banks
+     * nothing, so accrual is monotonic and never climbs past the
+     * ladder's cap. The placeholder energy stamps re-derive from the
+     * new realm so the harvest item and the presence layer keep
+     * reading one truth (100 x realm, clamped at the ladder's top,
+     * A97.3).
      *
      * @param rate the steps this read buys (0 or less banks nothing)
      * @return the ladder rungs this bank moved
@@ -177,17 +199,17 @@ public class SpiritHerbBlockEntity extends BlockEntity {
         accrualProgress += (float) rate;
         int steps = 0;
         while (accrualProgress >= 1.0F) {
-            HerbAccrualMath.Ladder next = HerbAccrualMath.step(
-                    realmStage, grade, realmCap(), SpiritRoll.MAX_GRADE);
-            if (next.realm() == realmStage && next.grade() == grade) {
+            int next = HerbAccrualMath.step(rung, realmCap());
+            if (next == rung) {
                 accrualProgress = 0.0F;
                 break;
             }
             accrualProgress -= 1.0F;
-            realmStage = next.realm();
-            grade = next.grade();
+            rung = next;
             SpiritRoll.Roll derived = SpiritRoll.deriveAt(
-                    realmStage, grade, bloodlineClass);
+                    HerbAccrualMath.realmAt(rung, realmCap()),
+                    rung % HerbAccrualMath.RUNGS_PER_REALM + 1,
+                    bloodlineClass);
             energyAmount = derived.energyAmount();
             energyDensity = derived.energyDensity();
             steps++;
@@ -229,20 +251,30 @@ public class SpiritHerbBlockEntity extends BlockEntity {
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
-        if (!tag.contains(SpiritStamps.GRADE)) {
+        boolean hasRung = tag.contains(RUNG);
+        // Legacy detection reads realm_stage - a key the ladder still
+        // owns. The retired GRADE key is never consulted (A41.2).
+        boolean legacy = tag.contains(SpiritStamps.REALM_STAGE);
+        if (!hasRung && !legacy) {
             return;
         }
         stamped = true;
-        grade = tag.getInt(SpiritStamps.GRADE);
+        if (hasRung) {
+            rung = tag.getInt(RUNG);
+        } else {
+            // A97 migration: the realm half seeds the floor rung of
+            // that realm - sub-realm credit lived in the retired grade
+            // key and is dropped with it (FLAG, owner-accepted).
+            rung = (Math.max(1, tag.getInt(SpiritStamps.REALM_STAGE)) - 1)
+                    * HerbAccrualMath.RUNGS_PER_REALM;
+        }
         bloodlineClass = tag.getString(SpiritStamps.BLOODLINE_CLASS);
-        realmStage = tag.getInt(SpiritStamps.REALM_STAGE);
         energyAmount = tag.getFloat(SpiritStamps.ENERGY_AMOUNT);
         energyDensity = tag.getFloat(SpiritStamps.ENERGY_DENSITY);
         growthAttempts = Math.max(0, tag.getInt(GROWTH_ATTEMPTS));
         accrualProgress = Math.max(0.0F, tag.getFloat(ACCRUAL_PROGRESS));
-        if (!SpiritRoll.isGrade(grade)) {
-            grade = SpiritRoll.MIN_GRADE;
-        }
+        rung = Math.min(Math.max(0, rung),
+                HerbAccrualMath.rungCeiling(realmCap()));
         if (!SpiritRoll.isBloodlineClass(bloodlineClass)) {
             bloodlineClass = SpiritRoll.BLOODLINE_CLASSES.get(0);
         }
@@ -256,9 +288,8 @@ public class SpiritHerbBlockEntity extends BlockEntity {
         if (!stamped) {
             return;
         }
-        tag.putInt(SpiritStamps.GRADE, grade);
+        tag.putInt(RUNG, rung);
         tag.putString(SpiritStamps.BLOODLINE_CLASS, bloodlineClass);
-        tag.putInt(SpiritStamps.REALM_STAGE, realmStage);
         tag.putFloat(SpiritStamps.ENERGY_AMOUNT, energyAmount);
         tag.putFloat(SpiritStamps.ENERGY_DENSITY, energyDensity);
         tag.putInt(GROWTH_ATTEMPTS, growthAttempts);
@@ -280,10 +311,13 @@ public class SpiritHerbBlockEntity extends BlockEntity {
 
     /**
      * @return how many eligible growth attempts one age step costs at
-     *         this herb's realm and grade (canon A54.1's curve)
+     *         this herb's realm (canon A54.1's curve, A97's mean-fold:
+     *         the retired grade dimension contributes its mean factor
+     *         as a constant)
      */
     private int growthInterval() {
-        return HerbGrowthMath.interval(realmStage, grade,
+        return HerbGrowthMath.interval(
+                HerbAccrualMath.realmAt(rung, realmCap()),
                 new HerbGrowthMath.Curves(
                         CultivationConfig.herbGrowthIntervalBase(),
                         CultivationConfig.herbGrowthPerRealm(),

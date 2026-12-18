@@ -122,9 +122,9 @@ public final class CultivationCommands {
     private static final SuggestionProvider<CommandSourceStack> ENTITY_TYPES =
             (ctx, builder) -> SharedSuggestionProvider.suggestResource(
                     BuiltInRegistries.ENTITY_TYPE.keySet(), builder);
-    private static final SuggestionProvider<CommandSourceStack> GRADE_VALUES =
+    private static final SuggestionProvider<CommandSourceStack> SPIRIT_REALM_VALUES =
             (ctx, builder) -> SharedSuggestionProvider.suggest(
-                    numberRange(SpiritRoll.MIN_GRADE, SpiritRoll.MAX_GRADE), builder);
+                    numberRange(SpiritRoll.MIN_REALM, SpiritRoll.MAX_REALM), builder);
     private static final SuggestionProvider<CommandSourceStack> COUNT_VALUES =
             (ctx, builder) -> SharedSuggestionProvider.suggest(
                     numberRange(1, MAX_COUNT), builder);
@@ -176,7 +176,7 @@ public final class CultivationCommands {
                 .then(Commands.literal("convert")
                         .then(Commands.argument("targets", EntityArgument.entities())
                                 .executes(ctx -> convertBeast(ctx))
-                                .then(gradeArgument()
+                                .then(realmArgument()
                                         .executes(ctx -> convertBeast(ctx))
                                         .then(classArgument()
                                                 .executes(ctx -> convertBeast(ctx))))))
@@ -185,7 +185,7 @@ public final class CultivationCommands {
                         .then(Commands.argument("species", ResourceLocationArgument.id())
                                 .suggests(ENTITY_TYPES)
                                 .executes(ctx -> spawnBeast(ctx))
-                                .then(gradeArgument()
+                                .then(realmArgument()
                                         .executes(ctx -> spawnBeast(ctx))
                                         .then(classArgument()
                                                 .executes(ctx -> spawnBeast(ctx))
@@ -199,9 +199,9 @@ public final class CultivationCommands {
                 .then(Commands.literal("convert")
                         .executes(ctx -> convertHerb(ctx))
                         // position leads, so a bare coordinate triple reads as
-                        // the position and never as a grade with a class.
+                        // the position and never as a realm with a class.
                         .then(posArgument().executes(ctx -> convertHerb(ctx)))
-                        .then(gradeArgument()
+                        .then(realmArgument()
                                 .executes(ctx -> convertHerb(ctx))
                                 .then(classArgument()
                                         .executes(ctx -> convertHerb(ctx))
@@ -211,7 +211,7 @@ public final class CultivationCommands {
                         .then(Commands.argument("species", StringArgumentType.word())
                                 .suggests(SPECIES)
                                 .executes(ctx -> placeHerb(ctx))
-                                .then(gradeArgument()
+                                .then(realmArgument()
                                         .executes(ctx -> placeHerb(ctx))
                                         .then(classArgument()
                                                 .executes(ctx -> placeHerb(ctx))
@@ -224,7 +224,7 @@ public final class CultivationCommands {
                                 // as a species id; both parses tie on full consumption.
                                 .then(countArgument()
                                         .executes(ctx -> giveHerb(ctx))
-                                        .then(gradeArgument()
+                                        .then(realmArgument()
                                                 .executes(ctx -> giveHerb(ctx))
                                                 .then(classArgument()
                                                         .executes(ctx -> giveHerb(ctx)))))
@@ -233,7 +233,7 @@ public final class CultivationCommands {
                                         .executes(ctx -> giveHerb(ctx))
                                         .then(countArgument()
                                                 .executes(ctx -> giveHerb(ctx))
-                                                .then(gradeArgument()
+                                                .then(realmArgument()
                                                         .executes(ctx -> giveHerb(ctx))
                                                         .then(classArgument()
                                                                 .executes(ctx
@@ -247,7 +247,7 @@ public final class CultivationCommands {
                                 .executes(ctx -> giveCore(ctx))
                                 .then(countArgument()
                                         .executes(ctx -> giveCore(ctx))
-                                        .then(gradeArgument()
+                                        .then(realmArgument()
                                                 .executes(ctx -> giveCore(ctx))
                                                 .then(classArgument()
                                                         .executes(ctx -> giveCore(ctx)))))));
@@ -303,10 +303,20 @@ public final class CultivationCommands {
                                 .executes(ctx -> resetCultivation(ctx))));
     }
 
-    private static RequiredArgumentBuilder<CommandSourceStack, Integer> gradeArgument() {
-        return Commands.argument("grade",
-                IntegerArgumentType.integer(SpiritRoll.MIN_GRADE, SpiritRoll.MAX_GRADE))
-                .suggests(GRADE_VALUES);
+    /**
+     * The spirit carriers' realm argument (A97.3's grade -> realm
+     * rename): the same 1-9 band the old grade argument offered,
+     * numbers unchanged (FLAG: the material ladder ships 12 realms;
+     * this band stays where the grade band was). The A29 player-path
+     * {@code set <path> grade} branch is untouched - that grade is the
+     * player's cultivation layer, not a material stamp.
+     *
+     * @return the {@code realm} argument
+     */
+    private static RequiredArgumentBuilder<CommandSourceStack, Integer> realmArgument() {
+        return Commands.argument("realm",
+                IntegerArgumentType.integer(SpiritRoll.MIN_REALM, SpiritRoll.MAX_REALM))
+                .suggests(SPIRIT_REALM_VALUES);
     }
 
     private static RequiredArgumentBuilder<CommandSourceStack, String> classArgument() {
@@ -347,7 +357,7 @@ public final class CultivationCommands {
             }
             SpiritBeast.promote(mob, roll);
             source.sendSuccess(() -> Component.translatable(MESSAGE + "beast_convert_ok",
-                    mob.getDisplayName(), roll.grade(), roll.bloodlineClass()), true);
+                    mob.getDisplayName(), roll.realmStage(), roll.bloodlineClass()), true);
             promoted++;
         }
         return promoted;
@@ -385,7 +395,7 @@ public final class CultivationCommands {
         SpiritRoll.Roll roll = roll(ctx);
         SpiritBeast.promote(mob, roll);
         source.sendSuccess(() -> Component.translatable(MESSAGE + "beast_spawn_ok",
-                roll.grade(), roll.bloodlineClass()), true);
+                roll.realmStage(), roll.bloodlineClass()), true);
         return 1;
     }
 
@@ -419,7 +429,7 @@ public final class CultivationCommands {
         }
         herb.stamp(roll);
         source.sendSuccess(() -> Component.translatable(MESSAGE + "herb_convert_ok",
-                blockId, roll.grade(), roll.bloodlineClass()), true);
+                blockId, roll.realmStage(), roll.bloodlineClass()), true);
         return 1;
     }
 
@@ -451,7 +461,7 @@ public final class CultivationCommands {
         }
         herb.stamp(roll);
         source.sendSuccess(() -> Component.translatable(MESSAGE + "herb_place_ok",
-                roll.grade(), roll.bloodlineClass(), species), true);
+                roll.realmStage(), roll.bloodlineClass(), species), true);
         return 1;
     }
 
@@ -481,7 +491,7 @@ public final class CultivationCommands {
         for (ServerPlayer player : targets) {
             give(player, item, count, roll, entry.id());
             source.sendSuccess(() -> Component.translatable(MESSAGE + "herb_give_ok",
-                    player.getDisplayName(), count, roll.grade(), roll.bloodlineClass(),
+                    player.getDisplayName(), count, roll.realmStage(), roll.bloodlineClass(),
                     entry.id()), true);
         }
         return targets.size();
@@ -503,7 +513,7 @@ public final class CultivationCommands {
         for (ServerPlayer player : targets) {
             give(player, Items.BEAST_CORE.get(), count, roll, null);
             source.sendSuccess(() -> Component.translatable(MESSAGE + "core_give_ok",
-                    player.getDisplayName(), count, roll.grade(), roll.bloodlineClass()), true);
+                    player.getDisplayName(), count, roll.realmStage(), roll.bloodlineClass()), true);
         }
         return targets.size();
     }
@@ -689,7 +699,8 @@ public final class CultivationCommands {
     }
 
     /**
-     * Resolves the optional grade and class arguments into one roll.
+     * Resolves the optional realm and class arguments into one roll
+     * (A97.3: the material {@code grade} argument is now {@code realm}).
      *
      * @param ctx the parsed command
      * @return the resolved roll
@@ -697,10 +708,10 @@ public final class CultivationCommands {
      */
     private static SpiritRoll.Roll roll(CommandContext<CommandSourceStack> ctx)
             throws CommandSyntaxException {
-        Integer grade = hasArgument(ctx, "grade")
-                ? IntegerArgumentType.getInteger(ctx, "grade") : null;
+        Integer realm = hasArgument(ctx, "realm")
+                ? IntegerArgumentType.getInteger(ctx, "realm") : null;
         String bloodlineClass = hasArgument(ctx, "class") ? bloodlineClass(ctx) : null;
-        return SpiritRoll.roll(grade, bloodlineClass);
+        return SpiritRoll.roll(realm, bloodlineClass);
     }
 
     private static String bloodlineClass(CommandContext<CommandSourceStack> ctx)

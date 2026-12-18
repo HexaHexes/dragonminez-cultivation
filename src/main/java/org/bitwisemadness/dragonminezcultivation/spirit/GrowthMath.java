@@ -3,9 +3,11 @@ package org.bitwisemadness.dragonminezcultivation.spirit;
 import java.util.List;
 
 /**
- * The growth arithmetic behind issue #2's live grade: the per-grade time
- * threshold a beast ages against, the tick-by-tick advance that promotes
- * it when its within-grade progress fills, the predator payout, the stat
+ * The growth arithmetic behind issue #2's live cultivation: the per-realm
+ * time threshold a beast ages against (A97.3 renamed the axis grade ->
+ * realm - realm mirrored grade, so every number below is unchanged),
+ * the tick-by-tick advance that promotes
+ * it when its within-realm progress fills, the predator payout, the stat
  * share growth buys and the core richness a long life carries. Pure
  * numbers with no Minecraft classes, so the unit suite pins every curve.
  */
@@ -21,51 +23,54 @@ public final class GrowthMath {
     }
 
     /**
-     * The ticks one grade step costs at the given grade: the base the
-     * config ships, multiplied once per grade already held, so the high
-     * grades take longer than the low ones.
+     * The ticks one realm step costs at the given realm: the base the
+     * config ships, multiplied once per realm already held, so the high
+     * realms take longer than the low ones (A97.3: the retired grade
+     * walk's numbers, renamed - exact pacing parity).
      *
      * @param baseTicks the configured cost of the first step
-     * @param scale the per-grade multiplier (1.0 = every step costs the base)
-     * @param grade the grade being climbed out of
+     * @param scale the per-realm multiplier (1.0 = every step costs the base)
+     * @param realm the realm being climbed out of
      * @return the ticks that step costs
      */
-    public static double gradeUpTicks(double baseTicks, double scale, int grade) {
-        int steps = Math.max(SpiritRoll.MIN_GRADE, grade);
+    public static double realmUpTicks(double baseTicks, double scale, int realm) {
+        int steps = Math.max(SpiritRoll.MIN_REALM, realm);
         return Math.max(1.0D, baseTicks)
                 * Math.pow(Math.max(1.0D, scale), steps - 1);
     }
 
     /**
      * One advance result: where the beast stands afterwards and how many
-     * grades the input bought.
+     * realms the input bought.
      *
-     * @param grade the grade reached
-     * @param progress the leftover within-grade progress (0 until the next fill)
-     * @param ups the grade steps bought
+     * @param realm the realm reached
+     * @param progress the leftover within-realm progress (0 until the next fill)
+     * @param ups the realm steps bought
      */
-    public record Advance(int grade, float progress, int ups) {
+    public record Advance(int realm, float progress, int ups) {
     }
 
     /**
      * Accrues {@code ticks} of passive growth at the rate the current
-     * grade's threshold sets, promoting on every fill and re-rating the
-     * rate for whatever grade it lands on. Growth stops at the top grade.
+     * realm's threshold sets, promoting on every fill and re-rating the
+     * rate for whatever realm it lands on. Growth stops at the realm
+     * cap (A97.3: 9 - the retired grade band's ceiling, so the walk is
+     * numerically identical to the old grade walk).
      *
-     * @param grade the grade the beast holds
-     * @param progress its within-grade progress
+     * @param realm the realm the beast holds
+     * @param progress its within-realm progress
      * @param ticks the ticks to accrue
      * @param baseTicks the configured first-step cost
-     * @param scale the configured per-grade multiplier
-     * @return the grade, leftover progress and steps bought
+     * @param scale the configured per-realm multiplier
+     * @return the realm, leftover progress and steps bought
      */
-    public static Advance advance(int grade, float progress, int ticks,
+    public static Advance advance(int realm, float progress, int ticks,
                                   double baseTicks, double scale) {
-        int current = Math.max(SpiritRoll.MIN_GRADE, grade);
+        int current = Math.max(SpiritRoll.MIN_REALM, realm);
         double points = Math.max(0.0D, progress);
         int ups = 0;
-        for (int i = 0; i < ticks && current < SpiritRoll.MAX_GRADE; i++) {
-            points += 1.0D / gradeUpTicks(baseTicks, scale, current);
+        for (int i = 0; i < ticks && current < SpiritRoll.MAX_REALM; i++) {
+            points += 1.0D / realmUpTicks(baseTicks, scale, current);
             if (points >= 1.0D) {
                 points -= 1.0D;
                 current++;
@@ -77,18 +82,18 @@ public final class GrowthMath {
 
     /**
      * Banks a lump of growth (a predator's payout) and promotes on every
-     * fill it buys, never past the top grade.
+     * fill it buys, never past the realm cap (A97.3: 9).
      *
-     * @param grade the grade the beast holds
-     * @param progress its within-grade progress
+     * @param realm the realm the beast holds
+     * @param progress its within-realm progress
      * @param gained the progress points added in one lump
-     * @return the grade, leftover progress and steps bought
+     * @return the realm, leftover progress and steps bought
      */
-    public static Advance consume(int grade, float progress, double gained) {
-        int current = Math.max(SpiritRoll.MIN_GRADE, grade);
+    public static Advance consume(int realm, float progress, double gained) {
+        int current = Math.max(SpiritRoll.MIN_REALM, realm);
         double points = Math.max(0.0D, progress) + Math.max(0.0D, gained);
         int ups = 0;
-        while (points >= 1.0D && current < SpiritRoll.MAX_GRADE) {
+        while (points >= 1.0D && current < SpiritRoll.MAX_REALM) {
             points -= 1.0D;
             current++;
             ups++;
@@ -97,15 +102,15 @@ public final class GrowthMath {
     }
 
     /**
-     * The growth value the stat pass scales by: a fresh grade-1 starts
-     * at zero, every grade held and every within-grade point adds.
+     * The growth value the stat pass scales by: a fresh realm-1 starts
+     * at zero, every realm held and every within-realm point adds.
      *
-     * @param grade the beast's grade
-     * @param progress its within-grade progress (0..1)
+     * @param realm the beast's realm
+     * @param progress its within-realm progress (0..1)
      * @return the growth value
      */
-    public static double growth(int grade, float progress) {
-        return Math.max(0, grade - SpiritRoll.MIN_GRADE)
+    public static double growth(int realm, float progress) {
+        return Math.max(0, realm - SpiritRoll.MIN_REALM)
                 + Math.max(0.0D, progress);
     }
 
@@ -149,11 +154,11 @@ public final class GrowthMath {
 
     /**
      * How much richer a life makes a core: 1.0 for a fresh beast, one
-     * step per configured day of age and per full within-grade point,
+     * step per configured day of age and per full within-realm point,
      * capped so the oldest beast stays a bounded multiple of a fresh one.
      *
      * @param ageTicks the age the beast carries
-     * @param progress its within-grade progress
+     * @param progress its within-realm progress
      * @param perDay the richness added per in-game day
      * @param perProgress the richness added per full progress point
      * @param cap the ceiling on the multiplier

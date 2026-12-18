@@ -72,7 +72,11 @@ public final class PouchTags {
     public static final String POUCH_REALM = "pouch_realm";
     /** Spirit-carrier realm stage; mirror of the spirit slice's key (issue #2). */
     public static final String REALM_STAGE = "realm_stage";
-    /** Beast/herb grade 1-9; mirror of the spirit slice's key (issue #2). */
+    /**
+     * RETIRED (A97): mirror of {@link SpiritStamps#GRADE} - the five
+     * families no longer stamp a grade, and no reader consults this
+     * key. Kept as the key's name so tests can pin its absence.
+     */
     public static final String SPIRIT_GRADE = "grade";
     /** Bloodline class string; mirror of the spirit slice's key (issue #2). */
     public static final String BLOODLINE_CLASS = "bloodline_class";

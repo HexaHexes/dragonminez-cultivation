@@ -20,15 +20,15 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * 1-9 - the layer0 intensity input, the layer1 colour index and the
  * A16 rarity stamp), {@code purity} (float 0-1, read by PillBoosts),
  * {@code infusion_type} (string {@code KI}/{@code DEMONIC} - selects
- * layer0's path). The key strings duplicate the server-side
- * PouchTags/SpiritStamps (flag decision: the tint helper stays
- * independent of server classes).</p>
+ * layer0's path). The grade-less families of A97 (herbs, essence)
+ * carry {@code realm_stage} only and render through the fixed grade-9
+ * pin - they never stamp or read a grade key. The key strings
+ * duplicate the server-side PouchTags/SpiritStamps (flag decision:
+ * the tint helper stays independent of server classes).</p>
  */
 public final class AlchemyTintHelper {
     public static final String TAG_SPIRIT_RANK = "crafter_spirit_rank";
     public static final String TAG_POUCH_GRADE = "pouch_grade";
-    /** Mirror of the spirit slice's {@code SpiritStamps.GRADE} (herb/core intensity). */
-    public static final String TAG_SPIRIT_GRADE = "grade";
     public static final String TAG_PURITY = "purity";
     public static final String TAG_INFUSION_TYPE = "infusion_type";
     public static final String INFUSION_DEMONIC = "DEMONIC";
@@ -36,6 +36,15 @@ public final class AlchemyTintHelper {
     public static final String TAG_PILL_REALM = "pill_realm";
     public static final String TAG_POUCH_REALM = "pouch_realm";
     public static final String TAG_REALM_STAGE = "realm_stage";
+
+    /**
+     * The grade the grade-less families' visual layer is pinned at
+     * (canon A97.2): grade 9's appearance, mirroring
+     * {@link RealmTints#GRADE_MAX}. Herbs and essence dropped their
+     * grade dimension (A97/A97.3); their tints keep the grade layer
+     * but never vary it - only the realm does.
+     */
+    private static final int GRADE_PIN = RealmTints.GRADE_MAX;
 
     private AlchemyTintHelper() {}
 
@@ -94,11 +103,14 @@ public final class AlchemyTintHelper {
     }
 
     /**
-     * Liquid Essence (canons A62 + A36/A35 + A83): layer0 the KI
-     * (energy) path's realm colour at that path's grade, layer1 the
-     * energy path's grade swatch. The same {@link RealmTints} bucket
-     * the beast core reads (A26's one place), keyed off the shared
-     * {@code realm_stage}/{@code grade} stamps.
+     * Liquid Essence (canons A62 + A36/A35 + A83, pinned by A97.3):
+     * layer0 the KI (energy) path's realm colour at the GRADE-9
+     * treatment, layer1 the energy path's grade-9 swatch. Essence
+     * dropped its grade dimension with the rest of the five families
+     * (A97.3) - the visual grade layer stays but is pinned to grade
+     * 9's appearance (A97.2), so only the realm varies. The same
+     * {@link RealmTints} bucket the beast core reads (A26's one
+     * place), keyed off the shared {@code realm_stage} stamp.
      *
      * <p>A76 removed this treatment from spirit ore and spirit
      * ingot - those two register no colour handler at all and render
@@ -107,31 +119,31 @@ public final class AlchemyTintHelper {
      * pair.</p>
      *
      * @param stack the refined stack
-     * @param tintIndex 0 for layer0 (energy realm colour at the energy path's grade), 1 for layer1 (the energy path's grade swatch)
+     * @param tintIndex 0 for layer0 (energy realm colour at the grade-9 treatment), 1 for layer1 (the energy path's grade-9 swatch)
      * @return the tint color for that layer
      */
     public static int getSpiritTint(ItemStack stack, int tintIndex) {
         CompoundTag tag = stack.getTag();
         int realm = tag != null ? tag.getInt(TAG_REALM_STAGE) : 0;
-        int grade = tag != null ? tag.getInt(TAG_SPIRIT_GRADE) : 0;
 
         if (tintIndex == 0) {
-            return RealmTints.getRealmColor(Track.ENERGY, realm, grade);
+            return RealmTints.getRealmColor(Track.ENERGY, realm, GRADE_PIN);
         }
         if (tintIndex == 1) {
-            return RealmTints.getGradeColor(Track.ENERGY, grade);
+            return RealmTints.getGradeColor(Track.ENERGY, GRADE_PIN);
         }
         return 0xFFFFFF;
     }
 
     /**
-     * Spirit herbs (canons A26/A36, registration retired by A50.4b):
-     * layer0 recolours the DMZ plant texture with the KI path's realm
-     * colour at that path's grade - that IS the herb's glow; every other
-     * layer and any unstamped stack read blank white. The client
-     * registration is temporarily removed (A50.4b, pending
-     * reinstatement); this helper stays so reinstatement is a one-line
-     * re-register.
+     * Spirit herbs (canons A26/A36, registration retired by A50.4b,
+     * grade pinned by A97.2): layer0 recolours the DMZ plant texture
+     * with the KI path's realm colour at the GRADE-9 treatment - that
+     * IS the herb's glow, and with the grade dimension gone (A97) only
+     * the realm varies; every other layer and any unstamped stack read
+     * blank white. The client registration is temporarily removed
+     * (A50.4b, pending reinstatement); this helper stays so
+     * reinstatement is a one-line re-register.
      *
      * @param stack the herb stack
      * @param tintIndex the model layer
@@ -146,8 +158,7 @@ public final class AlchemyTintHelper {
         if (realm < 1) {
             return 0xFFFFFF;
         }
-        int grade = tag != null ? tag.getInt(TAG_SPIRIT_GRADE) : 0;
-        return RealmTints.getRealmColor(Track.ENERGY, realm, grade);
+        return RealmTints.getRealmColor(Track.ENERGY, realm, GRADE_PIN);
     }
 }
 //?}

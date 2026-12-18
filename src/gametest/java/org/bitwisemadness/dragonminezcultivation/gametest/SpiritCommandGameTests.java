@@ -75,7 +75,8 @@ public final class SpiritCommandGameTests {
      * stamped, the harvest seam proves the stamped drop and the silk-touch
      * carve-out, and both give commands hand out stacks capped at 16
      * carrying the stamps the arguments asked for - omitted arguments roll
-     * stamps inside the 1-9 grade and five-class bands.
+     * stamps inside the 1-9 realm and five-class bands, with no grade
+     * key on any stack (A97).
      */
     @GameTest(template = "empty")
     public static void spirit_commands_slice(GameTestHelper helper) {
@@ -99,17 +100,17 @@ public final class SpiritCommandGameTests {
         }
         CompoundTag stamps = beast.getPersistentData()
                 .getCompound(DragonMineZCultivation.MOD_ID);
-        if (stamps.getInt("grade") != 7
+        if (stamps.contains("grade")
                 || !"demon".equals(stamps.getString("bloodline_class"))
                 || stamps.getInt("realm_stage") != 7) {
-            throw new IllegalStateException("the convert stamps must carry the arguments,"
-                    + " got " + stamps);
+            throw new IllegalStateException("the convert stamps must carry the arguments"
+                    + " and no grade key (A97), got " + stamps);
         }
         runCommand(dispatcher, source, "cultivation beast convert @e[type=minecraft:cow]");
         stamps = beast.getPersistentData().getCompound(DragonMineZCultivation.MOD_ID);
-        int rolledGrade = stamps.getInt("grade");
-        if (rolledGrade < SpiritRoll.MIN_GRADE || rolledGrade > SpiritRoll.MAX_GRADE
-                || stamps.getInt("realm_stage") != rolledGrade
+        int rolledRealm = stamps.getInt("realm_stage");
+        if (rolledRealm < SpiritRoll.MIN_REALM || rolledRealm > SpiritRoll.MAX_REALM
+                || stamps.contains("grade")
                 || !SpiritRoll.BLOODLINE_CLASSES.contains(stamps.getString("bloodline_class"))) {
             throw new IllegalStateException("an omitted roll must land inside the bands,"
                     + " got " + stamps);
@@ -133,7 +134,8 @@ public final class SpiritCommandGameTests {
             }
             CompoundTag pigStamps = pig.getPersistentData()
                     .getCompound(DragonMineZCultivation.MOD_ID);
-            if (pigStamps.getInt("grade") != 4
+            if (pigStamps.contains("grade")
+                    || pigStamps.getInt("realm_stage") != 4
                     || !"spirit".equals(pigStamps.getString("bloodline_class"))) {
                 throw new IllegalStateException("spawn must stamp the summoned mob, got "
                         + pigStamps);
@@ -200,10 +202,11 @@ public final class SpiritCommandGameTests {
                 lootAt(level, planted, herb, ItemStack.EMPTY));
         if (stampedDrops.size() != 1 || !stampedDrops.get(0).is(herbItem)
                 || stampedDrops.get(0).getTag() == null
-                || stampedDrops.get(0).getTag().getInt("grade") != 6
+                || stampedDrops.get(0).getTag().contains("grade")
+                || stampedDrops.get(0).getTag().getInt("realm_stage") != 6
                 || !"holy".equals(stampedDrops.get(0).getTag().getString("bloodline_class"))) {
             throw new IllegalStateException("a stamped crop must drop its stamped spirit"
-                    + " item, got " + stampedDrops);
+                    + " item with no grade key (A97), got " + stampedDrops);
         }
         BlockPos plainRel = new BlockPos(12, 1, 0);
         BlockPos plain = helper.absolutePos(plainRel);
@@ -296,11 +299,12 @@ public final class SpiritCommandGameTests {
         runCommand(dispatcher, spiritSource(herbGiver, helper),
                 "cultivation herb give @s zenkai_lotus 20 5 holy");
         CompoundTag herbStamp = stampedStacks(herbGiver, herbItem, 20);
-        if (herbStamp.getInt("grade") != 5
+        if (herbStamp.contains("grade")
+                || herbStamp.getInt("realm_stage") != 5
                 || !"holy".equals(herbStamp.getString("bloodline_class"))
                 || !"zenkai_lotus".equals(herbStamp.getString("source_species"))) {
-            throw new IllegalStateException("herb give must stamp the arguments, got "
-                    + herbStamp);
+            throw new IllegalStateException("herb give must stamp the arguments"
+                    + " with no grade key (A97), got " + herbStamp);
         }
 
         // The omitted species rolls a registered one, stamps in band.
@@ -328,15 +332,15 @@ public final class SpiritCommandGameTests {
                     + " in stacks of at most 16, got total " + randomTotal + " largest "
                     + randomLargest);
         }
-        int randomGrade = randomStamp.getInt("grade");
+        int randomRealm = randomStamp.getInt("realm_stage");
         String randomSpecies = randomStamp.getString("source_species");
-        if (randomGrade < SpiritRoll.MIN_GRADE || randomGrade > SpiritRoll.MAX_GRADE
-                || randomStamp.getInt("realm_stage") != randomGrade
+        if (randomRealm < SpiritRoll.MIN_REALM || randomRealm > SpiritRoll.MAX_REALM
+                || randomStamp.contains("grade")
                 || !SpiritRoll.BLOODLINE_CLASSES
                         .contains(randomStamp.getString("bloodline_class"))
                 || !randomItemId.getPath().equals("spirit_" + randomSpecies)) {
-            throw new IllegalStateException("an omitted herb roll must land in band and name"
-                    + " its species, got " + randomStamp);
+            throw new IllegalStateException("an omitted herb roll must land in band, name"
+                    + " its species and carry no grade (A97), got " + randomStamp);
         }
 
         // core give: twenty cores split the same way, no species key.
@@ -349,37 +353,38 @@ public final class SpiritCommandGameTests {
         runCommand(dispatcher, spiritSource(coreGiver, helper),
                 "cultivation core give @s 20 8 divine");
         CompoundTag coreStamp = stampedStacks(coreGiver, core, 20);
-        if (coreStamp.getInt("grade") != 8
+        if (coreStamp.contains("grade")
                 || !"divine".equals(coreStamp.getString("bloodline_class"))
                 || coreStamp.getInt("realm_stage") != 8
                 || !coreStamp.getString("source_species").isEmpty()) {
-            throw new IllegalStateException("core give must stamp the arguments, got "
-                    + coreStamp);
+            throw new IllegalStateException("core give must stamp the arguments"
+                    + " with no grade key (A97), got " + coreStamp);
         }
         FakePlayer bareGiver = GameTestUtil.spiritPlayer(helper, "spirit-bare-giver");
         runCommand(dispatcher, spiritSource(bareGiver, helper),
                 "cultivation core give @s 2");
         CompoundTag bareStamp = stampedStacks(bareGiver, core, 2);
-        int bareGrade = bareStamp.getInt("grade");
-        if (bareGrade < SpiritRoll.MIN_GRADE || bareGrade > SpiritRoll.MAX_GRADE
-                || bareStamp.getInt("realm_stage") != bareGrade
+        int bareRealm = bareStamp.getInt("realm_stage");
+        if (bareRealm < SpiritRoll.MIN_REALM || bareRealm > SpiritRoll.MAX_REALM
+                || bareStamp.contains("grade")
                 || !SpiritRoll.BLOODLINE_CLASSES
                         .contains(bareStamp.getString("bloodline_class"))) {
-            throw new IllegalStateException("an omitted core roll must land inside the bands,"
-                    + " got " + bareStamp);
+            throw new IllegalStateException("an omitted core roll must land inside the bands"
+                    + " with no grade key (A97), got " + bareStamp);
         }
         helper.succeed();
     }
 
     /**
-     * Canon A54 (+ A54.5): a stamped spirit herb's age advance waits for
-     * its realm-and-grade interval while unstamped crops keep stock
+     * Canon A54 (+ A54.5 + A97): a stamped spirit herb's age advance
+     * waits for its realm interval (the retired grade dimension folded
+     * in as its mean factor) while unstamped crops keep stock
      * growth (A54.1, driven through the real random-tick path with a
      * roll-always-hits source), bonemeal rides the same gate and only
      * the vanilla max age yields the stamped drop (A54.5), a
-     * player-planted spirit crop starts at realm 1 / grade 1 (A54.2,
+     * player-planted spirit crop starts at realm 1 (A54.2,
      * through the real item-use -> place-event path), and ley accrual
-     * walks the joint ladder to its cap without ever banking on the
+     * walks the realm-only ladder to its cap without ever banking on the
      * first tick or falling back down.
      */
     @GameTest(template = "empty", timeoutTicks = 600)
@@ -410,15 +415,18 @@ public final class SpiritCommandGameTests {
         helper.setBlock(plainRel, crop.defaultBlockState());
         BlockPos plain = helper.absolutePos(plainRel);
 
-        // The floor herb: realm 1 / grade 1 costs one attempt per age step.
+        // The floor herb: realm 1 costs two attempts per age step under
+        // the shipped knobs (1 x 1 x (1 + 0.25 x 4) = 2, A97's mean
+        // fold - the old realm-1 mean across grades).
         BlockPos floorRel = new BlockPos(22, 1, 0);
         runCommand(dispatcher, source, "cultivation herb place zenkai_lotus 1 mortal "
                 + coords(helper.absolutePos(floorRel)));
         helper.assertBlockPresent(crop, floorRel);
         BlockPos floor = helper.absolutePos(floorRel);
 
-        // The high herb: realm 9 / grade 9 costs fifteen attempts under
-        // the shipped knobs (1 x (1 + 0.5 x 8) x (1 + 0.25 x 8) = 15).
+        // The high herb: realm 9 costs ten attempts under the shipped
+        // knobs (1 x (1 + 0.5 x 8) x (1 + 0.25 x 4) = 10 - exactly the
+        // mean of the old grade-spanned cells, which summed to 90/9).
         BlockPos highRel = new BlockPos(24, 1, 0);
         runCommand(dispatcher, source, "cultivation herb place zenkai_lotus 9 demon "
                 + coords(helper.absolutePos(highRel)));
@@ -456,20 +464,21 @@ public final class SpiritCommandGameTests {
                         + " got " + immature);
             }
 
-            // A54.1: the high herb swallows its first fourteen attempts...
-            for (int attempt = 1; attempt <= 14; attempt++) {
+            // A54.1 + A97: the high herb swallows its first nine
+            // attempts...
+            for (int attempt = 1; attempt <= 9; attempt++) {
                 level.getBlockState(high).randomTick(level, high, alwaysHits);
                 if (crop.getAge(level.getBlockState(high)) != 0) {
-                    throw new IllegalStateException("the realm-9 / grade-9 herb must swallow"
-                            + " its first fourteen attempts, advanced at attempt " + attempt);
+                    throw new IllegalStateException("the realm-9 herb must swallow"
+                            + " its first nine attempts, advanced at attempt " + attempt);
                 }
             }
-            // ...and matures on the fifteenth. growthAttempts 0 in the
+            // ...and matures on the tenth. growthAttempts 0 in the
             // diagnostics means the window opened (the block refused the
-            // growth), 15 means the gate itself never opened.
+            // growth), 10 means the gate itself never opened.
             level.getBlockState(high).randomTick(level, high, alwaysHits);
             if (crop.getAge(level.getBlockState(high)) != 1) {
-                throw new IllegalStateException("the fifteenth attempt must mature the high"
+                throw new IllegalStateException("the tenth attempt must mature the high"
                         + " herb (light=" + level.getRawBrightness(high, 0)
                         + ", growthAttempts=" + highHerb.growthAttempts() + ")");
             }
@@ -484,7 +493,7 @@ public final class SpiritCommandGameTests {
             }
 
             // A54.5: bonemeal rides the same gate - the high herb's window
-            // just reopened on the fifteenth attempt, so the jump is
+            // just reopened on the tenth attempt, so the jump is
             // swallowed exactly like a random attempt.
             crop.performBonemeal(level, alwaysHits, high, level.getBlockState(high));
             if (crop.getAge(level.getBlockState(high)) != 1) {
@@ -498,12 +507,18 @@ public final class SpiritCommandGameTests {
                 throw new IllegalStateException("an unstamped crop must keep stock growth");
             }
 
-            // The floor herb's window is always open (interval one):
-            // bonemeal lands there, and the stock attempts then walk it
-            // to max age.
+            // The floor herb's window opens every second attempt (the
+            // mean-folded interval is 2 at realm 1): the first bonemeal
+            // is swallowed, the second lands, then stock walks to max.
+            crop.performBonemeal(level, alwaysHits, floor, level.getBlockState(floor));
+            if (crop.getAge(level.getBlockState(floor)) != 0) {
+                throw new IllegalStateException("the first bonemeal on the"
+                        + " realm-1 herb must be swallowed (interval 2), age="
+                        + crop.getAge(level.getBlockState(floor)));
+            }
             crop.performBonemeal(level, alwaysHits, floor, level.getBlockState(floor));
             if (crop.getAge(level.getBlockState(floor)) < 1) {
-                throw new IllegalStateException("bonemeal on an ungated herb must jump"
+                throw new IllegalStateException("bonemeal on an open window must jump"
                         + " the age");
             }
             for (int attempt = 0; attempt < 20
@@ -521,21 +536,23 @@ public final class SpiritCommandGameTests {
                     lootAt(level, floor, herb, ItemStack.EMPTY));
             if (mature.size() != 1 || !mature.get(0).is(herbItem)
                     || mature.get(0).getTag() == null
-                    || mature.get(0).getTag().getInt("grade") != 1
+                    || mature.get(0).getTag().contains("grade")
                     || mature.get(0).getTag().getInt("realm_stage") != 1) {
-                throw new IllegalStateException("a mature stamped crop must drop its stamped"
-                        + " spirit item, got " + mature);
+                throw new IllegalStateException("a mature stamped crop must drop its"
+                        + " stamped spirit item with no grade key (A97), got "
+                        + mature);
             }
 
-            // A54.2's accrual: dead readings bank nothing, one whole step
-            // fills one grade inside the realm, halves bank toward the next.
+            // A54.2 + A97's accrual: dead readings bank nothing, one
+            // whole step climbs one rung inside the realm (roll()'s
+            // grade half is the rung decode), halves bank to the next.
             if (herb.accrue(0.0D) != 0 || herb.roll().grade() != 1) {
                 throw new IllegalStateException("a dead ley read must bank nothing");
             }
             if (herb.accrue(1.0D) != 1 || herb.roll().grade() != 2
                     || herb.roll().realmStage() != 1) {
-                throw new IllegalStateException("one whole step must fill one grade inside"
-                        + " the realm, got " + herb.roll());
+                throw new IllegalStateException("one whole step must climb one rung"
+                        + " inside the realm, got " + herb.roll());
             }
             if (herb.accrue(0.5D) != 0
                     || Float.compare(herb.accrualProgress(), 0.5F) != 0) {
@@ -543,7 +560,7 @@ public final class SpiritCommandGameTests {
                         + " next rung, got progress " + herb.accrualProgress());
             }
             if (herb.accrue(0.5D) != 1 || herb.roll().grade() != 3) {
-                throw new IllegalStateException("the banked halves must land the next grade");
+                throw new IllegalStateException("the banked halves must land the next rung");
             }
 
             // The cadence: the ticker stops at its interval, so the first
@@ -830,11 +847,11 @@ public final class SpiritCommandGameTests {
                 "set energy progress", "0",
                 Integer.toString(energy.tier(0).layers()));
 
-        // The spirit-variant slice: the grade band after a parsed target...
+        // The spirit-variant slice: the realm band after a parsed target...
         expectSuggestions(suggestions(dispatcher, source,
                         "cultivation beast convert @s "),
-                "beast convert grade", "1",
-                Integer.toString(SpiritRoll.MAX_GRADE));
+                "beast convert realm", "1",
+                Integer.toString(SpiritRoll.MAX_REALM));
         // ...the count band with the species names as its siblings...
         List<String> give = suggestions(dispatcher, source,
                 "cultivation herb give @s ");

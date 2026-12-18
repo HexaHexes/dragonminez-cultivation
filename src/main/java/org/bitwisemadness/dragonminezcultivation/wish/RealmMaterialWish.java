@@ -35,12 +35,6 @@ public class RealmMaterialWish extends ItemListWish {
         CORE
     }
 
-    /**
-     * The grade every wish stack carries (canon A31.3: grade 9 - the
-     * ceiling of the 1..9 ladder - instead of the grade-1 floor).
-     */
-    public static final int WISH_GRADE = 9;
-
     private static final Random RANDOM = new Random();
 
     private final String dragonId;
@@ -86,8 +80,10 @@ public class RealmMaterialWish extends ItemListWish {
 
     /**
      * Builds one stamped stack: a uniform realm roll inside the dragon's
-     * band, grade {@link #WISH_GRADE}, a rolled bloodline class and the
-     * placeholder energy stamps, exactly like the spirit commands.
+     * band, a rolled bloodline class and the placeholder energy stamps,
+     * exactly like the spirit commands. A97.3 retired the old grade-9
+     * stamp: the stack carries REALM ONLY (absent, never 0), and its
+     * energy reads 100 x realm clamped at the ladder's top.
      *
      * @param dragonId the dragon whose band stamps the realm
      * @param kind herbs or cores
@@ -96,9 +92,7 @@ public class RealmMaterialWish extends ItemListWish {
      */
     public static ItemStack stampedStack(String dragonId, Kind kind, Random random) {
         int realm = DragonWishRealms.forDragon(dragonId).roll(random);
-        SpiritRoll.Roll base = SpiritRoll.roll(WISH_GRADE, null, random);
-        SpiritRoll.Roll roll = new SpiritRoll.Roll(base.grade(), base.bloodlineClass(),
-                realm, base.energyAmount(), base.energyDensity());
+        SpiritRoll.Roll roll = SpiritRoll.roll(realm, null, random);
         if (kind == Kind.CORE) {
             ItemStack stack = new ItemStack(Items.BEAST_CORE.get(), Items.STACK_SIZE);
             stack.setTag(SpiritStamps.stamps(roll));

@@ -11,10 +11,13 @@ import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 
 /**
- * The natural core drop (issue #2): a spirit beast's death rolls its
+ * The natural core drop (issue #2 + A97): a spirit beast's death rolls its
  * bloodline class' chance and drops a core stamped from its LIVE state,
  * enriched by the life it lived - an old beast yields a richer core than
- * a fresh one of the same grade. Before this, cores came from commands
+ * a fresh one of the same realm. The stamp is REALM-only now (A97
+ * retired the grade key; legacy beasts read their realm_stage half,
+ * A41.2), and the energy amount reads 100 x realm clamped at the
+ * ladder's top (A97.3). Before this, cores came from commands
  * and dragon wishes only, so no kill paid one.
  */
 public final class SpiritCoreDrops {
@@ -52,8 +55,9 @@ public final class SpiritCoreDrops {
     }
 
     /**
-     * The core one beast yields: grade, class and realm straight from
-     * its stamps, the two energy fields scaled by the richness its age
+     * The core one beast yields: realm, class and the energy fields
+     * straight from its stamps (the retired grade key is never read -
+     * A41.2), the two energy fields scaled by the richness its age
      * and progress bought.
      *
      * @param mob the dying beast
@@ -69,19 +73,16 @@ public final class SpiritCoreDrops {
      * @return the stamped core stack, empty when the beast carries no roll
      */
     private static ItemStack coreStack(Mob mob, CompoundTag data) {
-        int grade = data.getInt(SpiritStamps.GRADE);
         String bloodline = data.getString(SpiritStamps.BLOODLINE_CLASS);
-        if (!SpiritRoll.isGrade(grade) || !SpiritRoll.isBloodlineClass(bloodline)) {
-            return ItemStack.EMPTY;
-        }
         int realm = data.getInt(SpiritStamps.REALM_STAGE);
-        if (realm < SpiritRoll.MIN_GRADE) {
-            realm = grade;
+        if (!SpiritRoll.isCarrierRealm(realm)
+                || !SpiritRoll.isBloodlineClass(bloodline)) {
+            return ItemStack.EMPTY;
         }
         float baseAmount = data.getFloat(SpiritStamps.ENERGY_AMOUNT);
         float baseDensity = data.getFloat(SpiritStamps.ENERGY_DENSITY);
         if (baseAmount <= 0.0F || baseDensity <= 0.0F) {
-            SpiritRoll.Roll derived = SpiritRoll.roll(grade, bloodline);
+            SpiritRoll.Roll derived = SpiritRoll.roll(realm, bloodline);
             baseAmount = Math.max(baseAmount, derived.energyAmount());
             baseDensity = Math.max(baseDensity, derived.energyDensity());
         }
@@ -90,7 +91,7 @@ public final class SpiritCoreDrops {
                 CultivationConfig.beastCoreRichnessPerDay(),
                 CultivationConfig.beastCoreRichnessPerProgress(),
                 CultivationConfig.beastCoreRichnessCap());
-        SpiritRoll.Roll roll = new SpiritRoll.Roll(grade, bloodline, realm,
+        SpiritRoll.Roll roll = new SpiritRoll.Roll(realm, bloodline, realm,
                 baseAmount * (float) richness,
                 (float) GrowthMath.coreDensity(baseDensity, richness));
         ItemStack stack = new ItemStack(Items.BEAST_CORE.get());

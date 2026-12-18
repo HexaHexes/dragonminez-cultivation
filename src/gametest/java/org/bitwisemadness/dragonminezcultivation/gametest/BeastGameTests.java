@@ -38,8 +38,9 @@ import org.bitwisemadness.dragonminezcultivation.client.color.RealmTints;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
- * Spirit beasts: realm-attribute stamps, age and grade power
- * splits, predator feeding and core drops.
+ * Spirit beasts: realm-attribute stamps (with SPIRIT_GRADE pinned at 9,
+ * A97.3), age and realm power
+ * splits, predator feeding and core drops (realm-only stamps, A97).
  *
  * <p>Keep the {@code expectedTests} count in
  * {@code build.forge.gradle} in sync with the total number of
@@ -54,12 +55,17 @@ public final class BeastGameTests {
     }
 
     /**
-     * Canon A52.1 + A83: the grade rides the twin syncable attribute,
-     * so the client's grade treatment has a channel to read - the
+     * Canon A52.1 + A83 + A97.3: the grade rides the twin syncable
+     * attribute, so the client's grade treatment has a channel to read -
+     * the
      * supplier carries it for every non-player type, a promotion
-     * writes it, an unpromoted mob stays 0, and the StartTracking
+     * writes the PINNED grade-9 value (A97.3: the grade dimension is
+     * gone; the aura varies via realm hue with fixed brightness), an
+     * unpromoted mob stays 0, and the StartTracking
      * fix-up stamps both slots for a beast saved before either
-     * existed. The ring colour proves the treatment itself: grade 9
+     * existed - the realm from its realm_stage stamp, the grade as the
+     * same 9 pin (legacy grade NBT never read, A41.2). The ring colour
+     * proves the treatment itself: grade 9
      * wears the energy path's own grade colour (never the plain realm
      * colour), grade 1 lands on that path's floor.
      *
@@ -82,8 +88,10 @@ public final class BeastGameTests {
         SpiritBeast.promote(cow, roll);
         helper.assertTrue(cow.getAttributeValue(
                         CultivationAttributes.SPIRIT_GRADE.get())
-                        == roll.grade(),
-                "the promoted beast carries its grade");
+                        == SpiritRoll.MAX_REALM,
+                "the promoted beast must carry the pinned grade-9"
+                        + " (A97.3), got " + cow.getAttributeValue(
+                        CultivationAttributes.SPIRIT_GRADE.get()));
         helper.assertTrue(sheep.getAttributeValue(
                         CultivationAttributes.SPIRIT_GRADE.get()) == 0.0D,
                 "an unstamped mob stays at grade 0");
@@ -104,8 +112,9 @@ public final class BeastGameTests {
                     + " path's own grade floor (A83)");
         }
 
-        // The tracking fix-up: a beast saved before the attributes
-        // existed earns both stamps the moment a player watches it.
+        // The tracking fix-up: realm from realm_stage, grade pinned
+        // at 9 regardless of the legacy grade 6 in its NBT
+        // (A97.3 + A41.2: never read).
         Cow legacy = helper.spawn(EntityType.COW, new BlockPos(5, 1, 1));
         legacy.addTag(SpiritBeast.TAG);
         CompoundTag stamps = new CompoundTag();
@@ -116,8 +125,11 @@ public final class BeastGameTests {
         SpiritBeast.onStartTracking(new PlayerEvent.StartTracking(
                 helper.makeMockPlayer(), legacy));
         helper.assertTrue(legacy.getAttributeValue(
-                        CultivationAttributes.SPIRIT_GRADE.get()) == 6.0D,
-                "the StartTracking fix-up must stamp the grade");
+                        CultivationAttributes.SPIRIT_GRADE.get())
+                        == SpiritRoll.MAX_REALM,
+                "the StartTracking fix-up must pin the grade at 9, got "
+                        + legacy.getAttributeValue(
+                        CultivationAttributes.SPIRIT_GRADE.get()));
         helper.assertTrue(legacy.getAttributeValue(
                         CultivationAttributes.SPIRIT_REALM.get()) == 9.0D,
                 "the StartTracking fix-up must stamp the realm too");
@@ -157,9 +169,10 @@ public final class BeastGameTests {
     }
 
     /**
-     * Issue #2's age box: two beasts of one grade diverge with age - the
+     * Issue #2's age box (A97.3 realm rename): two beasts of one
+     * realm diverge with age - the
      * older one's DMZ battle power (what ki sense reads) and its health
-     * climb while the grade stamp stays exactly where it was.
+     * climb while the realm stamp stays exactly where it was.
      *
      * @param helper the test harness
      */
@@ -177,12 +190,12 @@ public final class BeastGameTests {
                 "the aged beast must bank every tick it aged");
         helper.assertTrue(SpiritBeastGrowth.ageTicks(fresh) == 0L,
                 "the fresh beast must start at zero");
-        helper.assertTrue(beastGrade(aged) == 3 && beastGrade(fresh) == 3,
-                "age alone must not tip the grade (grade 3 costs 54000)");
+        helper.assertTrue(beastRealm(aged) == 3 && beastRealm(fresh) == 3,
+                "age alone must not tip the realm (realm 3 costs 54000)");
         int freshPower = MobBattlePowerHelper.calculate(fresh);
         int agedPower = MobBattlePowerHelper.calculate(aged);
         helper.assertTrue(agedPower > freshPower,
-                "the older same-grade beast must read stronger ("
+                "the older same-realm beast must read stronger ("
                         + freshPower + " then " + agedPower + ")");
         helper.assertTrue(aged.getAttributeValue(Attributes.MAX_HEALTH)
                         > fresh.getAttributeValue(Attributes.MAX_HEALTH),
@@ -191,9 +204,10 @@ public final class BeastGameTests {
     }
 
     /**
-     * Issue #2's grade-growth box: the step lands exactly at the
-     * configured threshold, the realm mirror and the syncable realm
-     * attribute the client aura reads follow it, and battle power rises
+     * Issue #2's growth box (A97.3 realm rename): the step lands
+     * exactly at the configured threshold, the syncable realm
+     * attribute the client aura reads follows it, the grade attribute
+     * stays pinned at 9, and battle power rises
      * with the re-derived stats.
      *
      * @param helper the test harness
@@ -204,28 +218,32 @@ public final class BeastGameTests {
         Cow cow = helper.spawn(EntityType.COW, new BlockPos(1, 1, 1));
         SpiritBeast.promote(cow, SpiritRoll.roll(1, "mortal"));
         int before = MobBattlePowerHelper.calculate(cow);
-        double threshold = GrowthMath.gradeUpTicks(
+        double threshold = GrowthMath.realmUpTicks(
                 CultivationConfig.beastGradeUpTicks(),
                 CultivationConfig.beastGradeUpScale(), 1);
         SpiritBeastGrowth.accrue(cow, (int) threshold - 20);
-        helper.assertTrue(beastGrade(cow) == 1,
-                "just short of the threshold must hold grade 1");
+        helper.assertTrue(beastRealm(cow) == 1,
+                "just short of the threshold must hold realm 1");
         SpiritBeastGrowth.accrue(cow, 40);
-        helper.assertTrue(beastGrade(cow) == 2,
-                "crossing the threshold must promote to grade 2");
+        helper.assertTrue(beastRealm(cow) == 2,
+                "crossing the threshold must promote to realm 2");
 
         CompoundTag data = cow.getPersistentData()
                 .getCompound(DragonMineZCultivation.MOD_ID);
         helper.assertTrue(data.getInt(SpiritStamps.REALM_STAGE) == 2,
-                "the realm stage must mirror the new grade");
+                "the realm stage must read the new realm");
         helper.assertTrue(cow.getAttributeValue(
                         CultivationAttributes.SPIRIT_REALM.get()) == 2.0D,
                 "the syncable realm attribute must follow for the aura");
+        helper.assertTrue(cow.getAttributeValue(
+                        CultivationAttributes.SPIRIT_GRADE.get())
+                        == SpiritRoll.MAX_REALM,
+                "the grade attribute must stay pinned at 9 (A97.3)");
         helper.assertTrue(SpiritBeastGrowth.progress(cow) < 1.0F,
                 "the fill must be consumed, not banked");
         int after = MobBattlePowerHelper.calculate(cow);
         helper.assertTrue(after > before,
-                "the grade step must raise battle power (" + before
+                "the realm step must raise battle power (" + before
                         + " then " + after + ")");
         helper.succeed();
     }
@@ -233,7 +251,7 @@ public final class BeastGameTests {
     /**
      * Issue #2's predation box: a spirit beast's kill banks growth, a
      * stronger victim banks more than a weaker one, a death no beast
-     * caused banks nothing, and enough kills tip the grade.
+     * caused banks nothing, and enough kills tip the realm.
      *
      * @param helper the test harness
      */
@@ -264,20 +282,21 @@ public final class BeastGameTests {
                 "a death no spirit beast caused must bank nothing");
 
         int kills = 0;
-        while (beastGrade(killer) == SpiritRoll.MIN_GRADE && kills < 60) {
+        while (beastRealm(killer) == SpiritRoll.MIN_REALM && kills < 60) {
             SpiritBeastGrowth.onLivingDeath(new LivingDeathEvent(weak,
                     helper.getLevel().damageSources().mobAttack(killer)));
             kills++;
         }
-        helper.assertTrue(beastGrade(killer) > SpiritRoll.MIN_GRADE,
-                "predation must climb the grade (kills so far: " + kills + ")");
+        helper.assertTrue(beastRealm(killer) > SpiritRoll.MIN_REALM,
+                "predation must climb the realm (kills so far: " + kills + ")");
         helper.succeed();
     }
 
     /**
-     * Issue #2's core box: the natural drop exists (a real kill pays a
-     * core), both beasts keep their grade, and the one that lived longer
-     * yields the richer core of the same grade.
+     * Issue #2's core box (A97: realm-only stamps): the natural drop
+     * exists (a real kill pays a
+     * core), both beasts keep their realm, and the one that lived longer
+     * yields the richer core of the same realm.
      *
      * @param helper the test harness
      */
@@ -299,9 +318,13 @@ public final class BeastGameTests {
 
             CompoundTag freshStamp = onlyCoreDrop(helper, fresh);
             CompoundTag oldStamp = onlyCoreDrop(helper, old);
-            helper.assertTrue(freshStamp.getInt(SpiritStamps.GRADE) == 3
-                            && oldStamp.getInt(SpiritStamps.GRADE) == 3,
-                    "both cores keep the grade the beast died at");
+            helper.assertTrue(freshStamp.getInt(SpiritStamps.REALM_STAGE) == 3
+                            && oldStamp.getInt(SpiritStamps.REALM_STAGE) == 3,
+                    "both cores keep the realm the beast died at");
+            helper.assertTrue(!freshStamp.contains(SpiritStamps.GRADE)
+                            && !oldStamp.contains(SpiritStamps.GRADE),
+                    "A97: core stamps carry no grade key at all, fresh="
+                            + freshStamp + " old=" + oldStamp);
             helper.assertTrue(oldStamp.getFloat(SpiritStamps.ENERGY_AMOUNT)
                             > freshStamp.getFloat(SpiritStamps.ENERGY_AMOUNT),
                     "the old beast's core must carry more energy");
@@ -363,12 +386,13 @@ public final class BeastGameTests {
 
     /**
      * @param mob the beast to read
-     * @return its stamped grade from the persistent data
+     * @return its stamped realm from the persistent data (A97: the
+     *     retired GRADE key is never read - A41.2)
      */
-    private static int beastGrade(Mob mob) {
+    private static int beastRealm(Mob mob) {
         return mob.getPersistentData()
                 .getCompound(DragonMineZCultivation.MOD_ID)
-                .getInt(SpiritStamps.GRADE);
+                .getInt(SpiritStamps.REALM_STAGE);
     }
 }
 //?}

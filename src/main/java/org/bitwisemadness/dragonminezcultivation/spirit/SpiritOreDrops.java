@@ -25,10 +25,11 @@ import org.bitwisemadness.dragonminezcultivation.registry.SpiritSources;
 
 /**
  * The A66 spirit-ore mining drop: breaking a SOURCE ore block as a
- * player may drop a spirit ore on a configurable chance, stamped with
- * the realm and grade the ley read at the mining spot derives - the
- * SAME rule spirit herbs start from ({@link HerbAccrualMath#startLadder}
- * over the same accrual curves), so one shape serves both carriers.
+ * player may drop a spirit ore stamped with the realm the ley read at
+ * the mining spot derives - the SAME rule spirit herbs start from
+ * ({@link HerbAccrualMath#startLadder} over the same accrual curves),
+ * so one shape serves both carriers. A97 retired the grade half of
+ * the stamp: the drop is realm-only.
  *
  * <p><b>Seam (researched, cited):</b> Forge 1.20.1 has NO
  * harvest-drops event - javap shows {@code BlockEvent.BreakEvent}
@@ -47,13 +48,18 @@ import org.bitwisemadness.dragonminezcultivation.registry.SpiritSources;
  * ({@code SpiritHarvestDropsMixin}) injects into OUR stamped crop's
  * {@code getDrops} path, which foreign ore blocks never reach.</p>
  *
- * <p>Rules (canon A66 + A66.1): players only (creative breaks never
- * drop - the herb harvest's own creative parity), silk touch keeps the
- * block pickup and no spirit drop (the herb mixin's carve-out),
- * a wrong tool drops nothing (vanilla's own harvest gate), ley
- * ABSENT or DEAD (quantity 0) drops nothing - A51's zero principle,
- * FLAG: a random fallback was the alternative - and the chance ships
- * at 0.01 (A66.1) under {@code spiritOres.dropChance}.</p>
+ * <p>Rules (canon A66 + A66.1 + A97): players only (creative breaks
+ * never drop - the herb harvest's own creative parity), silk touch
+ * keeps the block pickup and no spirit drop (the herb mixin's
+ * carve-out), a wrong tool drops nothing (vanilla's own harvest gate),
+ * ley ABSENT or DEAD (quantity 0) drops nothing - A51's zero
+ * principle, FLAG: a random fallback was the alternative - and the
+ * chance ships at 0.01 (A66.1) under {@code spiritOres.dropChance}.
+ * The drop stamps REALM ONLY: A97 retired A66's grade stamp (absent,
+ * never 0), and the energy amount reads 100 x realm clamped at the
+ * ladder's top (A97.3). The ley-derived rung still decodes through
+ * the full 107-rung ladder - the grade half of that decode is simply
+ * not stamped anymore.</p>
  */
 public final class SpiritOreDrops {
 
@@ -139,11 +145,11 @@ public final class SpiritOreDrops {
         ItemStack stack = new ItemStack(Items.SPIRIT_ORE.get());
         CompoundTag tag = stack.getOrCreateTag();
         tag.putInt(SpiritStamps.REALM_STAGE, rung.realm());
-        tag.putInt(SpiritStamps.GRADE, rung.grade());
         tag.putString(SpiritSources.STAMP, source.id());
         tag.putFloat(SpiritStamps.ENERGY_DENSITY, 1.0F);
         tag.putFloat(SpiritStamps.ENERGY_AMOUNT,
-                SpiritRoll.AMOUNT_PER_GRADE * rung.grade());
+                Math.min(SpiritRoll.AMOUNT_PER_GRADE * rung.realm(),
+                        SpiritRoll.MAX_ENERGY_AMOUNT));
         return stack;
     }
 
@@ -156,7 +162,8 @@ public final class SpiritOreDrops {
      *
      * @param quantity the site's energy quantity (0..1)
      * @param purity the site's energy purity (0..1)
-     * @return the realm/grade the drop carries
+     * @return the ladder position the drop's realm reads from (the
+     *     grade half of the decode is dropped with the A97 stamp)
      */
     public static HerbAccrualMath.Ladder ladderFor(double quantity, double purity) {
         HerbAccrualMath.Curves curves = new HerbAccrualMath.Curves(

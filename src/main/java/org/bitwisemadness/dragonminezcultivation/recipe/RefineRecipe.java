@@ -36,11 +36,14 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
  * {@code ResultSlot.onTake} shrinks each occupied slot by one), so a
  * stacked input refines repeatedly.</p>
  *
- * <p>The transferred keys are the canon-named stamps (realm, grade,
+ * <p>The transferred keys are the canon-named stamps (realm,
  * species/source) plus the shared energy pair - every key but
  * {@code bloodline_class}, which is deliberately NOT copied: canon A25
  * prefixes a stack's name from that stamp, and a "Divine Liquid
- * Essence" would contradict A62's single generic name (FLAG).</p>
+ * Essence" would contradict A62's single generic name (FLAG). The
+ * {@code grade} key never copies either (A97: the refined families are
+ * realm-only; a legacy grade-stamped input refines to a grade-less
+ * output, absent rather than 0).</p>
  *
  * <p>Scope: exactly one occupied slot. Two herbs in the grid match
  * nothing (no ambiguous 2:1 reading), and a non-member input (a senzu
@@ -54,13 +57,13 @@ public class RefineRecipe implements CraftingRecipe {
     public static final String SERIALIZER_PATH = "refine";
 
     /**
-     * The stamp keys the refinement transfers, canon A62's "keeping
-     * their realm and grade" plus the species key that selects the art
-     * and the energy pair the shared stamp vocabulary carries.
+     * The stamp keys the refinement transfers: the realm the input
+     * carried (A97: the grade key is retired from the refined families
+     * and never copies), plus the species key that selects the art and
+     * the energy pair the shared stamp vocabulary carries.
      */
     private static final String[] TRANSFER_KEYS = {
         SpiritStamps.REALM_STAGE,
-        SpiritStamps.GRADE,
         SpiritStamps.SOURCE_SPECIES,
         SpiritSources.STAMP,
         SpiritStamps.ENERGY_AMOUNT,

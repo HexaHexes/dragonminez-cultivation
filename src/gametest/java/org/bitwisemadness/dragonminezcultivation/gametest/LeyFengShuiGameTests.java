@@ -485,11 +485,12 @@ public final class LeyFengShuiGameTests {
         CompoundTag alwaysTag = always.getItem() == Items.SPIRIT_ORE.get()
                 ? always.getTag() : null;
         if (alwaysTag == null || alwaysTag.getInt(SpiritStamps.REALM_STAGE)
-                != realmCap || alwaysTag.getInt(SpiritStamps.GRADE)
-                != SpiritRoll.MAX_GRADE
+                != realmCap
+                || alwaysTag.contains(SpiritStamps.GRADE)
                 || !"iron".equals(alwaysTag.getString(SpiritSources.STAMP))) {
             throw new IllegalStateException("a full field at full purity must"
-                    + " drop a top-of-ladder iron spirit ore, got " + alwaysTag);
+                    + " drop a top-of-ladder iron spirit ore with no grade key"
+                    + " (A97), got " + alwaysTag);
         }
         // A76: the drop names its counterpart verbatim.
         if (!"Raw Iron".equals(always.getHoverName().getString())) {
@@ -560,12 +561,11 @@ public final class LeyFengShuiGameTests {
                 CompoundTag tag = entity.getItem().getTag();
                 if (tag == null || tag.getInt(SpiritStamps.REALM_STAGE) < 1
                         || tag.getInt(SpiritStamps.REALM_STAGE) > realmCap
-                        || tag.getInt(SpiritStamps.GRADE) < SpiritRoll.MIN_GRADE
-                        || tag.getInt(SpiritStamps.GRADE) > SpiritRoll.MAX_GRADE
+                        || tag.contains(SpiritStamps.GRADE)
                         || !"iron".equals(tag.getString(SpiritSources.STAMP))) {
                     throw new IllegalStateException("a live drop must carry a"
-                            + " ley-derived realm/grade and its source, got "
-                            + tag);
+                            + " ley-derived realm and its source, and no grade"
+                            + " key (A97), got " + tag);
                 }
             }
         } finally {

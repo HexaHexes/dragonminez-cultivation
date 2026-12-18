@@ -16,13 +16,16 @@ import org.bitwisemadness.dragonminezcultivation.registry.Effects;
 import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
 
 /**
- * Eating a spirit herb (issue #2's consumption half): below the grade
- * threshold the eat applies the temporary {@code herb_surge} buff (HUD
- * icon + timer, amplifier and duration from the herb's grade and
- * realm stamps); at or above it the eat pays a one-time aspect gain on
- * the species' facet - shrinking with every earlier grant and clamped
- * under the lifetime cap, so refining the same herb into a pill always
- * out-earns eating it.
+ * Eating a spirit herb (issue #2's consumption half + A97.3's realm
+ * retarget): below the realm threshold the eat applies the temporary
+ * {@code herb_surge} buff (HUD icon + timer, amplifier and duration
+ * from the herb's realm stamp); at or above it the eat pays a one-time
+ * aspect gain on the species' facet - shrinking with every earlier
+ * grant and clamped under the lifetime cap, so refining the same herb
+ * into a pill always out-earns eating it. The grade dimension is gone
+ * (A97): every knob this reads is in REALM units now, so the
+ * threshold realm arrives about nine times later than the grade
+ * threshold it replaced (owner-accepted, A97.3).
  */
 public final class HerbEating {
 
@@ -40,43 +43,44 @@ public final class HerbEating {
         if (player == null || stack == null) {
             return;
         }
-        int grade = Math.max(SpiritRoll.MIN_GRADE, StampedItem.gradeOf(stack));
         int realm = Math.max(SpiritRoll.MIN_GRADE, StampedItem.realmOf(stack));
-        if (grade < CultivationConfig.herbHighGradeThreshold()) {
-            surge(player, grade, realm);
+        if (realm < CultivationConfig.herbHighRealmThreshold()) {
+            surge(player, realm);
             return;
         }
         CultivationData data = player.getCapability(CultivationData.INSTANCE)
                 .resolve().orElse(null);
         if (data != null) {
-            grant(player, data, stack, grade);
+            grant(player, data, stack, realm);
         }
     }
 
     /**
-     * The low-grade buff: a short Herb Surge whose length and amplifier
-     * grow with the herb's grade and stamped realm stage.
+     * The low-band buff: a short Herb Surge whose length and amplifier
+     * grow with the herb's stamped realm stage (A97.3: the old
+     * per-grade duration and amplifier terms moved to realm units - the
+     * duration keeps its original shape with the grade term reading
+     * realm, and both amplifier keys now scale realm steps).
      *
      * @param player the taker
-     * @param grade the herb grade (1-9)
-     * @param realm the herb's stamped realm stage (1-9)
+     * @param realm the herb's stamped realm stage (1-based)
      */
-    static void surge(Player player, int grade, int realm) {
+    static void surge(Player player, int realm) {
         double seconds = (CultivationConfig.herbTempBaseSeconds()
-                + CultivationConfig.herbTempSecondsPerGrade() * (grade - 1))
+                + CultivationConfig.herbTempSecondsPerRealm() * (realm - 1))
                 * (1.0D + CultivationConfig.herbTempRealmStep() * (realm - 1));
         int ticks = Mth.clamp((int) Math.round(seconds * 20.0D), 1,
                 Integer.MAX_VALUE);
         int amplifier = Mth.clamp((int) Math.floor(
-                (grade - 1) * CultivationConfig.herbTempAmplifierPerGrade()
-                        + (realm - 1) * CultivationConfig.herbTempAmplifierPerRealm()),
+                (realm - 1) * (CultivationConfig.herbTempAmplifierPerGrade()
+                        + CultivationConfig.herbTempAmplifierPerRealm())),
                 0, CultivationConfig.herbTempAmplifierCap());
         player.addEffect(new MobEffectInstance(Effects.HERB_SURGE.get(),
                 ticks, amplifier));
     }
 
     /**
-     * The high-grade payoff: the species' aspect grows through the same
+     * The high-band payoff: the species' aspect grows through the same
      * no-cap curve and ledger the focus writers use, at a granted
      * amount shrunk by the diminishing step and clamped to the
      * lifetime cap (both read before this grant, both recorded after).
@@ -84,10 +88,10 @@ public final class HerbEating {
      * @param player the taker
      * @param data the taker's cultivation state
      * @param stack the herb stack
-     * @param grade the herb grade (at or above the threshold)
+     * @param realm the herb's stamped realm (at or above the threshold)
      */
     static void grant(Player player, CultivationData data, ItemStack stack,
-                      int grade) {
+                      int realm) {
         String aspect = HerbFacets.aspect(speciesOf(stack));
         if (aspect == null) {
             DragonMineZCultivation.LOGGER.warn(
@@ -95,8 +99,8 @@ public final class HerbEating {
             return;
         }
         double raw = CultivationConfig.herbPermanentBaseGain()
-                * (1.0D + CultivationConfig.herbPermanentGradeStep()
-                        * (grade - CultivationConfig.herbHighGradeThreshold()))
+                * (1.0D + CultivationConfig.herbPermanentRealmStep()
+                        * (realm - CultivationConfig.herbHighRealmThreshold()))
                 / (1.0D + CultivationConfig.herbPermanentDiminishStep()
                         * data.herbGrants());
         double remaining = CultivationConfig.herbPermanentTotalCap()
