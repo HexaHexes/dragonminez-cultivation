@@ -212,8 +212,9 @@ test {
 // *GameTests classes there).
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // 84 on alpha.94 (82 + the A62/A66 pair) + the six A67 machine tests
-    // = 90, matching the forge @GameTest count.
-    def expectedTests = 90
+    // = 90, + the one canon A79 xp-curve flow test (five checks folded
+    // into one knob-atomic body) = 91, matching the forge @GameTest count.
+    def expectedTests = 91
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and

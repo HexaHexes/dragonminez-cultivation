@@ -740,16 +740,17 @@ public final class SpiritCommandGameTests {
         data.clearDirty();
 
         runCommand(dispatcher, source, "cultivation set energy grade 3");
-        if (data.layerProgress(Track.ENERGY) != 3.0D || !data.isDirty()) {
-            throw new IllegalStateException("set grade must write completed layers and"
-                    + " owe a sync, got " + data.layerProgress(Track.ENERGY));
+        if (data.completedGrades(Track.ENERGY) != 3 || !data.isDirty()) {
+            throw new IllegalStateException("set grade must write three completed"
+                    + " grades' curve XP and owe a sync, got "
+                    + data.completedGrades(Track.ENERGY));
         }
         data.clearDirty();
 
         runCommand(dispatcher, source, "cultivation set energy progress 4.5");
         if (Math.abs(data.layerProgress(Track.ENERGY) - 4.5D) > 1.0E-9D
                 || !data.isDirty()) {
-            throw new IllegalStateException("set progress must write the layers and owe"
+            throw new IllegalStateException("set progress must write the XP and owe"
                     + " a sync, got " + data.layerProgress(Track.ENERGY));
         }
 
@@ -766,14 +767,14 @@ public final class SpiritCommandGameTests {
                 || data.tier(Track.ENERGY) != 4) {
             throw new IllegalStateException("realm 99 must be rejected untouched");
         }
-        // Grade and progress above the current realm's layers: same rule.
+        // Grade and progress above the current realm's ceiling: same rule.
         if (rejectingExecute(dispatcher, source,
                 "cultivation set energy grade 999") != 0
                 || rejectingExecute(dispatcher, source,
-                        "cultivation set energy progress 999.0") != 0
+                        "cultivation set energy progress 999999.0") != 0
                 || Math.abs(data.layerProgress(Track.ENERGY) - 4.5D) > 1.0E-9D) {
             throw new IllegalStateException("grade and progress must reject above the"
-                    + " realm's layers without writing");
+                    + " realm's bounds without writing");
         }
         // An unknown path fails through the exception channel.
         try {

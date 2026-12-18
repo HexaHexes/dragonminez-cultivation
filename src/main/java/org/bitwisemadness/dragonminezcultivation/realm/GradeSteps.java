@@ -5,16 +5,19 @@ package org.bitwisemadness.dragonminezcultivation.realm;
  * "Realm cultivation stat multiplier should increase only with each
  * grade and realm and not with a grade's progress").
  *
- * <p>A grade is one layer of the holder's tier (realm), a realm is
- * one tier of the ladder. The earned count is every layer of the
- * tiers below plus the <em>completed</em> layers of the current tier
- * - the {@code floor} of the live progress - so progress inside a
- * grade never moves the factor; completing a grade steps it up by
- * one. Crossing a realm keeps every step the finished realm granted
- * (its last grade supplied the final step, the breakthrough itself
- * is neutral), while the same progress in a higher realm sits above
- * the same progress in a lower one. No Minecraft types, so the unit
- * suite grades these functions directly.</p>
+ * <p>A grade is one grade of the holder's tier (realm), a realm is
+ * one tier of the ladder. The earned count is every grade of the
+ * tiers below plus the <em>completed</em> grades of the current
+ * realm - since canon A77.4 the caller passes that completed count
+ * straight from {@code CultivationData.completedGrades} (curve
+ * thresholds over raw-XP progress); the floor here stays as the
+ * defensive clamp, so completing a grade steps the factor up by one
+ * and progress inside a grade never moves it. Crossing a realm keeps
+ * every step the finished realm granted (its last grade supplied the
+ * final step, the breakthrough itself is neutral), while the same
+ * progress in a higher realm sits above the same progress in a lower
+ * one. No Minecraft types, so the unit suite grades these functions
+ * directly.</p>
  */
 public final class GradeSteps {
 

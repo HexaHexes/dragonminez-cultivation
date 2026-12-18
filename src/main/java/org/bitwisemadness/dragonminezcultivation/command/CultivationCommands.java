@@ -49,6 +49,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.block.SpiritHerbBlockEntity;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.realm.CultivationXpCurve;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Tier;
@@ -513,8 +514,9 @@ public final class CultivationCommands {
     }
 
     /**
-     * Sets one path's grade: completed grades inside the current realm,
-     * so the value lands as the tier's layer progress (canon A29).
+     * Sets one path's grade: completed grades inside the current realm
+     * (canon A29), written as the raw XP those grades' curve costs
+     * total (canon A77.4).
      *
      * @param ctx the parsed command
      * @return how many players were written, 0 when every target rejected
@@ -530,13 +532,14 @@ public final class CultivationCommands {
         int written = 0;
         for (ServerPlayer player : targets(ctx)) {
             CultivationData data = cultivation(player);
-            Tier tier = ladder.tier(tierIndex(data, track, ladder));
+            int tierIndex = tierIndex(data, track, ladder);
+            Tier tier = ladder.tier(tierIndex);
             if (value > tier.layers()) {
                 source.sendFailure(Component.translatable(MESSAGE + "grade_out_of_range",
                         value, tier.name(), tier.layers()));
                 continue;
             }
-            data.setLayerProgress(track, value);
+            data.setLayerProgress(track, completedXp(tierIndex, value));
             source.sendSuccess(() -> Component.translatable(MESSAGE + "set_grade_ok",
                     player.getDisplayName(), value, tier.layers(), tier.name(),
                     Component.translatable(track.labelKey())), true);
@@ -546,8 +549,9 @@ public final class CultivationCommands {
     }
 
     /**
-     * Sets one path's progress: the fractional layers inside the current
-     * tier - the unit the gain and spend mutators use (canon A29).
+     * Sets one path's progress: raw XP (meridians, canon A77.4)
+     * inside the current realm - the unit the gain and spend mutators
+     * use (canon A29).
      *
      * @param ctx the parsed command
      * @return how many players were written, 0 when every target rejected
@@ -563,11 +567,13 @@ public final class CultivationCommands {
         int written = 0;
         for (ServerPlayer player : targets(ctx)) {
             CultivationData data = cultivation(player);
-            Tier tier = ladder.tier(tierIndex(data, track, ladder));
-            if (value > tier.layers()) {
+            int tierIndex = tierIndex(data, track, ladder);
+            Tier tier = ladder.tier(tierIndex);
+            double ceiling = data.realmXpTotal(track);
+            if (value > ceiling) {
                 source.sendFailure(Component.translatable(
                         MESSAGE + "progress_out_of_range",
-                        value, tier.name(), tier.layers()));
+                        value, tier.name(), ceiling));
                 continue;
             }
             data.setLayerProgress(track, value);
@@ -577,6 +583,20 @@ public final class CultivationCommands {
             written++;
         }
         return written;
+    }
+
+    /**
+     * The raw XP (meridians) that completes {@code grades} grades on
+     * one realm - the curve's cumulative threshold (canon A77.4).
+     *
+     * @param tierIndex the zero-based realm index
+     * @param grades the completed grade count to write
+     * @return the XP below that grade
+     */
+    private static double completedXp(int tierIndex, int grades) {
+        return CultivationXpCurve.cumulativeXp(tierIndex, grades,
+                CultivationConfig.xpBaseXp(), CultivationConfig.xpRealmMultiplier(),
+                CultivationConfig.xpGradeStep(), CultivationConfig.xpDivineJump());
     }
 
     /**

@@ -257,7 +257,7 @@ public final class SyncGameTests {
         }
         // A breakthrough marks again (respawn clone path included).
         clientCopy.clearDirty();
-        clientCopy.addProgress(Track.ENERGY, 1000.0D);
+        GameTestUtil.fillTrack(clientCopy, Track.ENERGY);
         if (!clientCopy.tryBreakthrough(null, Track.ENERGY) || !clientCopy.isDirty()) {
             throw new IllegalStateException("a breakthrough must owe a sync");
         }

@@ -422,7 +422,7 @@ public final class PurityGameTests {
                 CultivationConfig.curveExponent(), CultivationConfig.curveKnee());
 
         // Energy: ki Purity takes the curved step; blood Purity stays put.
-        data.addProgress(Track.ENERGY, 1000.0D);
+        GameTestUtil.fillTrack(data, Track.ENERGY);
         if (!data.tryBreakthrough(player, Track.ENERGY)) {
             throw new IllegalStateException(
                     "a filled energy tier must break through");
@@ -445,7 +445,7 @@ public final class PurityGameTests {
                 AspectCatalog.KI_PURITY);
         double bloodExpected = NoCapCurve.apply(0.10D, bloodBefore,
                 CultivationConfig.curveExponent(), CultivationConfig.curveKnee());
-        data.addProgress(Track.PHYSICAL, 1000.0D);
+        GameTestUtil.fillTrack(data, Track.PHYSICAL);
         if (!data.tryBreakthrough(player, Track.PHYSICAL)) {
             throw new IllegalStateException(
                     "a filled physical tier must break through");
@@ -460,7 +460,7 @@ public final class PurityGameTests {
                 "the blood grant must ledger");
 
         // Spiritual: no purity aspect exists - neither moves.
-        data.addProgress(Track.SPIRITUAL, 1000.0D);
+        GameTestUtil.fillTrack(data, Track.SPIRITUAL);
         if (!data.tryBreakthrough(player, Track.SPIRITUAL)) {
             throw new IllegalStateException(
                     "a filled spiritual tier must break through");
@@ -491,7 +491,7 @@ public final class PurityGameTests {
                     .resolve()
                     .orElseThrow(() -> new IllegalStateException(
                             "CultivationData missing"));
-            data.addProgress(Track.ENERGY, 1000.0D);
+            GameTestUtil.fillTrack(data, Track.ENERGY);
             if (!data.tryBreakthrough(player, Track.ENERGY)) {
                 throw new IllegalStateException(
                         "the first energy breakthrough must land");
@@ -503,7 +503,7 @@ public final class PurityGameTests {
                     CultivationConfig.curveExponent(), 1.0D),
                     "the first grant must run through the no-cap curve");
 
-            data.addProgress(Track.ENERGY, 1000.0D);
+            GameTestUtil.fillTrack(data, Track.ENERGY);
             if (!data.tryBreakthrough(player, Track.ENERGY)) {
                 throw new IllegalStateException(
                         "the second energy breakthrough must land");
@@ -599,7 +599,7 @@ public final class PurityGameTests {
                     .resolve()
                     .orElseThrow(() -> new IllegalStateException(
                             "CultivationData missing"));
-            data.addProgress(Track.ENERGY, 1000.0D);
+            GameTestUtil.fillTrack(data, Track.ENERGY);
             if (!data.tryBreakthrough(player, Track.ENERGY)) {
                 throw new IllegalStateException(
                         "the breakthrough must still advance the ladder");
@@ -662,7 +662,7 @@ public final class PurityGameTests {
                 - meditationGain;
 
         // Channel 3: the A69 breakthrough grant.
-        data.addProgress(Track.ENERGY, 1000.0D);
+        GameTestUtil.fillTrack(data, Track.ENERGY);
         if (!data.tryBreakthrough(player, Track.ENERGY)) {
             throw new IllegalStateException(
                     "the breakthrough channel must run");
@@ -735,8 +735,8 @@ public final class PurityGameTests {
                     "realm.spiritualScale must default to the flagged 0.5,"
                             + " got " + CultivationConfig.realmSpiritualScale());
         }
-        data.addProgress(Track.PHYSICAL, 1000.0D);
-        data.addProgress(Track.SPIRITUAL, 1000.0D);
+        GameTestUtil.fillTrack(data, Track.PHYSICAL);
+        GameTestUtil.fillTrack(data, Track.SPIRITUAL);
         double physical = 1.0D + perGrade * 9.0D;
         double spirit = 1.0D + perGrade * 0.5D * 9.0D;
 
@@ -795,8 +795,8 @@ public final class PurityGameTests {
                             "CultivationData missing"));
             StatsData dmz = stats(player);
             double perGrade = CultivationConfig.realmMultiplierPerGrade();
-            data.addProgress(Track.PHYSICAL, 1000.0D);
-            data.addProgress(Track.SPIRITUAL, 1000.0D);
+            GameTestUtil.fillTrack(data, Track.PHYSICAL);
+            GameTestUtil.fillTrack(data, Track.SPIRITUAL);
 
             double strDefault = dmz.getTotalMultiplier("STR");
             scale.set(0.0D);
@@ -844,7 +844,7 @@ public final class PurityGameTests {
                 .resolve()
                 .orElseThrow(() -> new IllegalStateException(
                         "CultivationData missing"));
-        data.addProgress(Track.SPIRITUAL, 1000.0D);
+        GameTestUtil.fillTrack(data, Track.SPIRITUAL);
         double perGrade = CultivationConfig.realmMultiplierPerGrade();
         double spirit = 1.0D + perGrade * CultivationConfig.realmSpiritualScale()
                 * 9.0D;
@@ -860,7 +860,7 @@ public final class PurityGameTests {
         if (PurityPurchase.buy(player, AspectCatalog.BLOOD_PURITY, 4) != 4) {
             throw new IllegalStateException("the AP channel must pay");
         }
-        data.addProgress(Track.PHYSICAL, 1000.0D);
+        GameTestUtil.fillTrack(data, Track.PHYSICAL);
         if (!data.tryBreakthrough(player, Track.PHYSICAL)) {
             throw new IllegalStateException("the breakthrough must run");
         }
@@ -925,7 +925,7 @@ public final class PurityGameTests {
         double speedBefore = dmz.getSpeed();
         double ownBefore = RealmGradeMultiplier.factorForStat("VIT", dmz);
 
-        data.addProgress(Track.SPIRITUAL, 1000.0D);
+        GameTestUtil.fillTrack(data, Track.SPIRITUAL);
 
         // The own-track reads (row lines, speed) never absorb the
         // spirit factor - speed is physical-only (flagged).

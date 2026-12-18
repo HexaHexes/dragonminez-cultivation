@@ -164,11 +164,13 @@ public final class RealmGradeMultiplier {
     }
 
     /**
-     * Grades earned on one track: every layer of the tiers below the
-     * holder's tier, plus the <em>completed</em> layers of the
-     * current tier (owner stepping ruling - the live progress
-     * counts only up to its floor, so progress inside a grade never
-     * moves the factor; see {@link GradeSteps#earned}).
+     * Grades earned on one track: every grade of the tiers below the
+     * holder's tier, plus the <em>completed</em> grades of the
+     * current realm (owner stepping ruling - live progress inside a
+     * grade never moves the factor; under canon A77.4 the completed
+     * count is derived from the curve thresholds the raw-XP progress
+     * has crossed, see {@link CultivationData#completedGrades} and
+     * {@link GradeSteps#earned}).
      *
      * @param track the cultivation track
      * @param data the holder's cultivation state
@@ -189,7 +191,7 @@ public final class RealmGradeMultiplier {
         for (int i = 0; i < tier; i++) {
             below += ladder.tier(i).layers();
         }
-        return GradeSteps.earned(below, data.layerProgress(track));
+        return GradeSteps.earned(below, data.completedGrades(track));
     }
 
     /**

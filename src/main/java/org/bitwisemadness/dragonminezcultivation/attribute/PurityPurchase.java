@@ -13,6 +13,7 @@ import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
+import org.bitwisemadness.dragonminezcultivation.growth.StatGrowthTrickle;
 
 /**
  * <p>The AP purchase half of the 7th/8th stat (owner ruling: KPR and
@@ -116,6 +117,9 @@ public final class PurityPurchase {
                 CultivationData.INSTANCE).resolve().orElse(null);
         if (data != null) {
             data.addFocusGain(aspect, gain);
+            // Canon A88: bought points are dynamic growth too - the
+            // row points just spent trickle at the same 1:1 seam.
+            StatGrowthTrickle.onStatGrowth(player, aspect, amount);
             data.markDirty();
         }
         stats.getResources().removePendingAttributePoints(amount);

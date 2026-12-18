@@ -21,6 +21,7 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
+import org.bitwisemadness.dragonminezcultivation.growth.StatGrowthTrickle;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.util.NoCapCurve;
 
@@ -228,6 +229,9 @@ public final class AspectCatalog {
         // The menu's per-path stat line reads this: only the delta
         // that actually landed counts as this path's contribution.
         data.addFocusGain(aspect.id(), delta);
+        // Canon A88: this growth also trickles into its path's realm.
+        StatGrowthTrickle.onStatGrowth(player, aspect.id(),
+                StatGrowthTrickle.growthPoints(aspect.id(), delta));
         syncBonuses(player);
         return true;
     }

@@ -22,11 +22,13 @@ import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 import org.bitwisemadness.dragonminezcultivation.progression.EntryProgress;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionManager;
+import org.bitwisemadness.dragonminezcultivation.realm.CultivationXpCurve;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Tier;
@@ -38,8 +40,13 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  *
  * <p>Attached as a capability (the DMZ StatsCapability pattern, our own
  * namespace). Progress math is config-driven (tunability rule): gains are
- * scaled by the rate multiplier, clamp at the current tier's layers, and
- * wait at the ceiling until a breakthrough advances the tier. A
+ * scaled by the rate multiplier, clamp at the current realm's curve total
+ * (canon A77.4 - progress is raw XP/meridians; grade boundaries and the
+ * breakthrough gate derive from {@code xpForGrade} on every read), and
+ * wait at the ceiling until a breakthrough advances the tier. Point
+ * payouts (the realm focus and the world trickle) land through
+ * {@link #addProgressPoints}, which prices the holder's purity through
+ * canon A79's discount at accrual. A
  * breakthrough writes no attribute of its own any more (owner ruling:
  * realm/grade IS the reward - it multiplies DMZ's stats through
  * {@link org.bitwisemadness.dragonminezcultivation.realm.RealmGradeMultiplier}),
@@ -109,7 +116,8 @@ public final class CultivationData {
 
     /**
      * @param track the track
-     * @return fractional progress inside the current tier's layers
+     * @return the raw XP (meridians, canon A77.4) banked in the
+     *     current realm
      */
     public double layerProgress(Track track) {
         return progress[track.ordinal()];
@@ -482,12 +490,15 @@ public final class CultivationData {
     }
 
     /**
-     * Adds realm progress for a track, scaled by config and clamped at the
-     * current tier's layer ceiling.
+     * Adds cultivation XP (meridians, canon A77.4) for a track, scaled
+     * by config and clamped at the current realm's curve total - the
+     * raw-XP progress field the whole ladder reads: grade boundaries
+     * and the breakthrough gate both derive from the curve, never
+     * from a fixed layer bound.
      *
      * @param track the track
-     * @param baseAmount the unscaled gain
-     * @return the progress actually applied (0 when disabled or saturated)
+     * @param baseAmount the unscaled XP gain
+     * @return the XP actually applied (0 when disabled or saturated)
      */
     public double addProgress(Track track, double baseAmount) {
         if (!CultivationConfig.enabled() || baseAmount <= 0.0D) {
@@ -497,15 +508,203 @@ public final class CultivationData {
         if (ladder == null || tiers[track.ordinal()] > ladder.lastIndex()) {
             return 0.0D;
         }
-        Tier current = ladder.tier(tiers[track.ordinal()]);
+        int tierIndex = tierIndexOf(track, ladder);
         double amount = baseAmount * CultivationConfig.progressRateMultiplier();
-        double room = current.layers() - progress[track.ordinal()];
+        double room = realmXpTotal(ladder, tierIndex) - progress[track.ordinal()];
         double applied = Math.min(amount, room);
         if (applied > 0.0D) {
             progress[track.ordinal()] += applied;
             dirty = true;
         }
         return applied;
+    }
+
+    /**
+     * Adds one payout of grade points (meridians, canon A79/A77.4) to
+     * a track: the holder's purity stat prices the payout through the
+     * A79 discount, applied at ACCRUAL so every threshold stays raw
+     * (canon A77.4 - the display's denominator and the spend side's
+     * boundaries both read the un-discounted curve). One meridian
+     * counts {@code 1 + purity x xpCurve.purityScale} toward the
+     * grade; at the shipped 0 scale this is a plain XP add. This is
+     * the single points seam - the realm focus and the world trickle
+     * both land here.
+     *
+     * @param holder the cultivator carrying the purity stat (null
+     *     reads as no purity, so no discount)
+     * @param track the track
+     * @param basePoints the unscaled meridians this payout carries
+     * @return the meridians actually applied (0 when disabled or the
+     *     realm brims)
+     */
+    public double addProgressPoints(Player holder, Track track,
+                                    double basePoints) {
+        if (!CultivationConfig.enabled() || basePoints <= 0.0D) {
+            return 0.0D;
+        }
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track).orElse(null);
+        if (ladder == null || tiers[track.ordinal()] > ladder.lastIndex()) {
+            return 0.0D;
+        }
+        double purityStat = CultivationAttributes.xpPurityPoints(holder, track);
+        double factor = 1.0D + Math.max(0.0D, purityStat)
+                * CultivationConfig.xpPurityScale();
+        int tierIndex = tierIndexOf(track, ladder);
+        double amount = basePoints * CultivationConfig.progressRateMultiplier()
+                * factor;
+        double room = realmXpTotal(ladder, tierIndex) - progress[track.ordinal()];
+        double applied = Math.min(amount, room);
+        if (applied > 0.0D) {
+            progress[track.ordinal()] += applied;
+            dirty = true;
+        }
+        return applied;
+    }
+
+    /**
+     * The XP (meridians, canon A77.4) that fills the holder's current
+     * realm on a track: the sum of every grade's curve cost - the
+     * breakthrough gate, the display's per-realm ceiling and the
+     * spend side's realm boundary all read this one number.
+     *
+     * @param track the track
+     * @return the realm's total XP, 0 without a ladder
+     */
+    public double realmXpTotal(Track track) {
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track).orElse(null);
+        return ladder == null ? 0.0D
+                : realmXpTotal(ladder, tierIndexOf(track, ladder));
+    }
+
+    /**
+     * The completed grades inside the holder's current realm (canon
+     * A77.4): how many curve thresholds the raw-XP progress has
+     * crossed - 0 until the first grade's cost is paid, layers when
+     * the realm brims. Derived, never stored, so a spend that drops
+     * grade or realm and a relog both re-derive the same number.
+     *
+     * @param track the track
+     * @return the completed grade count (0..layers, 0 without a ladder)
+     */
+    public int completedGrades(Track track) {
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track).orElse(null);
+        if (ladder == null) {
+            return 0;
+        }
+        int tierIndex = tierIndexOf(track, ladder);
+        Tier current = ladder.tier(tierIndex);
+        double reached = 0.0D;
+        double live = progress[track.ordinal()];
+        int completed = 0;
+        while (completed < current.layers()) {
+            reached += gradeXp(tierIndex, completed);
+            if (live < reached) {
+                break;
+            }
+            completed++;
+        }
+        return completed;
+    }
+
+    /**
+     * The zero-based grade being filled on a track - the grade whose
+     * cost the next meridian pays (canon A77.4's {@code
+     * xpForGrade(realm, grade)} display denominator).
+     *
+     * @param track the track
+     * @return the grade index, clamped inside the realm's grades
+     */
+    public int gradeIndex(Track track) {
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track).orElse(null);
+        if (ladder == null) {
+            return 0;
+        }
+        Tier current = ladder.tier(tierIndexOf(track, ladder));
+        return Math.min(completedGrades(track),
+                Math.max(current.layers() - 1, 0));
+    }
+
+    /**
+     * The meridians already banked inside the grade being filled
+     * (canon A77.4's display {@code X}) - the live progress minus
+     * every threshold below that grade; a brimming realm reads its
+     * last grade's full cost so the display shows the grade complete.
+     *
+     * @param track the track
+     * @return the XP into the current grade (never negative)
+     */
+    public double xpIntoGrade(Track track) {
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track).orElse(null);
+        if (ladder == null) {
+            return 0.0D;
+        }
+        int tierIndex = tierIndexOf(track, ladder);
+        int grade = Math.min(completedGrades(track),
+                Math.max(ladder.tier(tierIndex).layers() - 1, 0));
+        double below = CultivationXpCurve.cumulativeXp(tierIndex, grade,
+                CultivationConfig.xpBaseXp(), CultivationConfig.xpRealmMultiplier(),
+                CultivationConfig.xpGradeStep(), CultivationConfig.xpDivineJump());
+        return Math.max(0.0D, progress[track.ordinal()] - below);
+    }
+
+    /**
+     * The meridians the grade being filled requires (canon A77.4's
+     * display {@code Y}): the curve evaluated from LIVE state on
+     * every read - never cached, so a spend that drops grade or
+     * realm re-prices immediately.
+     *
+     * @param track the track
+     * @return the current grade's raw curve cost, 0 without a ladder
+     */
+    public double gradeXpTarget(Track track) {
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track).orElse(null);
+        return ladder == null ? 0.0D
+                : gradeXp(tierIndexOf(track, ladder), gradeIndex(track));
+    }
+
+    /**
+     * The zero-based tier index clamped inside the ladder.
+     *
+     * @param track the track
+     * @param ladder the resolved ladder
+     * @return the live tier, floored and capped
+     */
+    private int tierIndexOf(Track track, RealmLadder ladder) {
+        return Math.min(Math.max(tiers[track.ordinal()], 0), ladder.lastIndex());
+    }
+
+    /**
+     * One realm's full curve cost on a ladder (canon A77.4): the sum
+     * of every grade's raw {@link CultivationXpCurve#xpForGrade} -
+     * thresholds stay raw; purity prices accrual only.
+     *
+     * @param ladder the resolved ladder
+     * @param tierIndex the zero-based tier
+     * @return the realm's total XP
+     */
+    private static double realmXpTotal(RealmLadder ladder, int tierIndex) {
+        Tier tier = ladder.tier(tierIndex);
+        double total = 0.0D;
+        for (int grade = 0; grade < tier.layers(); grade++) {
+            total += gradeXp(tierIndex, grade);
+        }
+        return total;
+    }
+
+    /**
+     * One grade's raw curve cost over the shipped {@code xpCurve}
+     * knobs (canon A79/A77.4) - the config read lives at this one
+     * call site, mirroring how the no-cap curve reads its knobs at
+     * the payout site.
+     *
+     * @param realmIndex the zero-based realm (the tier index)
+     * @param gradeIndex the zero-based grade inside the realm
+     * @return the whole meridians, never below 1
+     */
+    private static long gradeXp(int realmIndex, int gradeIndex) {
+        return CultivationXpCurve.xpForGrade(realmIndex, gradeIndex,
+                CultivationConfig.xpBaseXp(), CultivationConfig.xpRealmMultiplier(),
+                CultivationConfig.xpGradeStep(), CultivationConfig.xpDivineJump());
     }
 
     /**
@@ -538,7 +737,7 @@ public final class CultivationData {
      * Writes a track's tier outright - the admin setter's write surface
      * (the command validates against the ladder first; this clamps
      * defensively so no caller can strand the state outside it). The
-     * progress folds into the new tier's layer ceiling and the change
+     * progress folds into the new realm's curve ceiling and the change
      * owes a sync, exactly like a breakthrough's write.
      *
      * @param track the track
@@ -551,19 +750,19 @@ public final class CultivationData {
         }
         int written = Math.min(Math.max(tier, 0), ladder.lastIndex());
         tiers[track.ordinal()] = written;
-        double ceiling = ladder.tier(written).layers();
+        double ceiling = realmXpTotal(ladder, written);
         progress[track.ordinal()] = Math.min(
                 Math.max(progress[track.ordinal()], 0.0D), ceiling);
         dirty = true;
     }
 
     /**
-     * Writes a track's layer progress outright (the admin setter's write
-     * surface): clamped into the current tier's layers the way a gain
-     * is, and owed a sync.
+     * Writes a track's progress outright (the admin setter's write
+     * surface): raw XP (meridians, canon A77.4) clamped into the
+     * current realm's curve total the way a gain is, and owed a sync.
      *
      * @param track the track
-     * @param value the fractional progress inside the current tier's layers
+     * @param value the XP inside the current realm
      */
     public void setLayerProgress(Track track, double value) {
         RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track).orElse(null);
@@ -572,19 +771,21 @@ public final class CultivationData {
         }
         int tier = Math.min(Math.max(tiers[track.ordinal()], 0), ladder.lastIndex());
         progress[track.ordinal()] = Math.min(Math.max(value, 0.0D),
-                ladder.tier(tier).layers());
+                realmXpTotal(ladder, tier));
         dirty = true;
     }
 
     /**
      * @param track the track
-     * @return true when the current tier is filled and a higher tier exists
+     * @return true when the current realm's curve total is banked and
+     *     a higher tier exists
      */
     public boolean canBreakthrough(Track track) {
         return RealmLadderManager.INSTANCE.ladder(track).map(ladder -> {
             int tier = tiers[track.ordinal()];
             if (tier >= ladder.lastIndex()
-                    || progress[track.ordinal()] < ladder.tier(tier).layers()) {
+                    || progress[track.ordinal()]
+                            < realmXpTotal(ladder, tierIndexOf(track, ladder))) {
                 return false;
             }
             // The divine band opens only for divines (divine ki or a god

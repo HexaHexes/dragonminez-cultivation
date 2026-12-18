@@ -17,6 +17,7 @@ import net.minecraftforge.registries.RegistryObject;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmGradeMultiplier;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
  * Cultivation's own attributes: the <b>ki Purity</b> sub-stat (the
@@ -212,6 +213,30 @@ public final class CultivationAttributes {
      */
     public static int statValue(Player player, String name) {
         return (int) Math.round(statPoints(player, name));
+    }
+
+    /**
+     * Canon A79's purity stat for the experience curve: the path's
+     * purity in stat points - ki Purity on the energy path, blood
+     * Purity on the physical path - and 0 on the spiritual path,
+     * which has no purity stat, so its grades take no discount. The
+     * same track mapping the breakthrough grant
+     * ({@code CultivationData.grantBreakthroughPurity}) and the
+     * focus picker's track lists use.
+     *
+     * @param player the cultivator (null reads as no purity)
+     * @param track the path being paid
+     * @return the purity points (never negative)
+     */
+    public static double xpPurityPoints(Player player, Track track) {
+        if (track == null) {
+            return 0.0D;
+        }
+        return switch (track) {
+            case PHYSICAL -> statPoints(player, "blood_purity");
+            case ENERGY -> statPoints(player, "ki_purity");
+            case SPIRITUAL -> 0.0D;
+        };
     }
 
     private static void onEntityAttributeModification(

@@ -56,8 +56,14 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue PROGRESS_RATE_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue REALM_MULTIPLIER_PER_GRADE;
     private static final ForgeConfigSpec.DoubleValue REALM_SPIRITUAL_SCALE;
+    private static final ForgeConfigSpec.DoubleValue XP_BASE_XP;
+    private static final ForgeConfigSpec.DoubleValue XP_REALM_MULTIPLIER;
+    private static final ForgeConfigSpec.DoubleValue XP_GRADE_STEP;
+    private static final ForgeConfigSpec.DoubleValue XP_DIVINE_JUMP;
+    private static final ForgeConfigSpec.DoubleValue XP_PURITY_SCALE;
     private static final ForgeConfigSpec.DoubleValue CURVE_EXPONENT;
     private static final ForgeConfigSpec.DoubleValue CURVE_KNEE;
+    private static final ForgeConfigSpec.DoubleValue STAT_TRICKLE_RATIO;
     private static final ForgeConfigSpec.DoubleValue SKILL_XP_PER_LEVEL;
     private static final ForgeConfigSpec.IntValue SKILL_USAGE_INTERVAL;
     private static final ForgeConfigSpec.DoubleValue SKILL_XP_PER_USE;
@@ -295,6 +301,51 @@ public final class CultivationConfig {
                 .defineInRange("spiritualScale", 0.5D, 0.0D, 10.0D);
         builder.pop();
 
+        builder.comment("Per-grade per-realm experience curve (canon A79): the",
+                "grade points - meridians - that fill one grade of one realm:",
+                "baseXp x divineJump (realms 10-12) x realmMultiplier^realm x",
+                "(1 + gradeStep)^grade, rounded to whole points and never below",
+                "1, with the path's purity stat dividing the cost. Defaults are",
+                "the owner's (A79.1: base 100, realm 2.2, divine 4.0) with",
+                "gradeStep 0.16 reverse-engineered from the owner's cost table",
+                "(A79.2 - derived, not stated in prose: FLAGGED for explicit",
+                "confirmation); purityScale still ships 0 (FLAGGED, no owner",
+                "number yet).").push("xpCurve");
+        XP_BASE_XP = builder
+                .comment("Points the first mortal grade (realm 1, grade 1)",
+                        "costs: 100, the owner's default (A79.1) and the",
+                        "0-100 points fill one grade rule the realm-focus",
+                        "write and the meridian tooltip already state.")
+                .defineInRange("baseXp", 100.0D, 1.0D, 1000000.0D);
+        XP_REALM_MULTIPLIER = builder
+                .comment("Growth per realm climbed (owner default 2.2, A79.1:",
+                        "realm 9 costs 100 x 2.2^8 = 54,876 points per grade;",
+                        "1.0 restores a flat-per-realm ladder).")
+                .defineInRange("realmMultiplier", 2.2D, 0.1D, 100.0D);
+        XP_GRADE_STEP = builder
+                .comment("Growth per grade inside a realm (owner-implied 0.16,",
+                        "A79.2: 1.16^8 = 3.2784 fits the table's g=8 cells -",
+                        "grade 9 of realm 1 costs 328; FLAGGED: derived from",
+                        "the table, not stated in prose; 0 flattens every",
+                        "realm's grades to one price).")
+                .defineInRange("gradeStep", 0.16D, 0.0D, 10.0D);
+        XP_DIVINE_JUMP = builder
+                .comment("Extra multiplier on every grade of the divine band",
+                        "(realms 10-12, indices 9-11; owner default 4.0,",
+                        "A79.1: realm 10 grade 1 = 100 x 4 x 2.2^9 = 482,908;",
+                        "1.0 removes the premium).")
+                .defineInRange("divineJump", 4.0D, 0.1D, 100.0D);
+        XP_PURITY_SCALE = builder
+                .comment("Purity discount scale: the path's purity stat (ki",
+                        "Purity points on the energy path, blood Purity points",
+                        "on the physical path, none on the spiritual path)",
+                        "divides the grade cost by 1 + points x this (0 = no",
+                        "discount, today's behaviour - FLAGGED default, no",
+                        "owner number yet; 0.0009 would match the cost-",
+                        "divisor's 10x ceiling at the default anchor).")
+                .defineInRange("purityScale", 0.0D, 0.0D, 1.0D);
+        builder.pop();
+
         builder.comment("Growth formula foundation: the diminishing / no-cap",
                 "curve shape (the tunability rule's shared curve knobs; first",
                 "consumed by meditation aspect yields in M2).").push("growth");
@@ -304,6 +355,14 @@ public final class CultivationConfig {
         CURVE_KNEE = builder
                 .comment("The value where the curve starts biting (DMZ curveKnee pattern).")
                 .defineInRange("curveKnee", 100.0D, 1.0D, 1000000.0D);
+        STAT_TRICKLE_RATIO = builder
+                .comment("Canon A88/A88.1: stat dynamic growth trickles into the",
+                        "related path's realm cultivation - each stat point of growth",
+                        "pays this many meridians of realm progress (1.0 = the owner's",
+                        "1:1 default; 0 switches the channel off). FLAGGED range:",
+                        "0-10, generous because a purity AP point is worth a full",
+                        "anchor-unit meridian count.")
+                .defineInRange("statTrickleRatio", 1.0D, 0.0D, 10.0D);
         builder.pop();
 
         builder.comment("Skill usage ladder (decision 7: usage drives progress,",
@@ -331,7 +390,8 @@ public final class CultivationConfig {
                 "pays its stock rewards again (the supported rollback).").push("meditation");
         MEDITATION_BASE_YIELD = builder
                 .comment("Realm progress points per 5-second cycle at the",
-                        "Calm stage (0-100 points fill one grade).")
+                        "Calm stage (points are meridians - canon A77.4 - a",
+                        "grade costs its xpForGrade figure).")
                 .defineInRange("baseYield", 0.05D, 0.0D, 1000.0D);
         MEDITATION_TOP_FACTOR = builder
                 .comment("Yield multiplier at the Transcendent stage; the stage",
@@ -1105,6 +1165,75 @@ public final class CultivationConfig {
     }
 
     /**
+     * Canon A79/A79.1: the points the first mortal grade costs (the
+     * curve's {@code baseXp}); 100, the owner's default.
+     *
+     * @return the base grade cost (default 100.0)
+     */
+    public static double xpBaseXp() {
+        if (!SPEC.isLoaded()) {
+            return 100.0D;
+        }
+        return XP_BASE_XP.get();
+    }
+
+    /**
+     * Canon A79/A79.1: the curve's growth per realm climbed - the
+     * owner's 2.2 (1.0 restores a flat-per-realm ladder).
+     *
+     * @return the realm multiplier (default 2.2)
+     */
+    public static double xpRealmMultiplier() {
+        if (!SPEC.isLoaded()) {
+            return 2.2D;
+        }
+        return XP_REALM_MULTIPLIER.get();
+    }
+
+    /**
+     * Canon A79/A79.2: the curve's growth per grade inside a realm -
+     * 0.16 reverse-engineered from the owner's cost table (1.16^8
+     * = 3.2784 fits every g=8 cell); FLAGGED: derived from the
+     * table, not stated in prose.
+     *
+     * @return the grade step (default 0.16)
+     */
+    public static double xpGradeStep() {
+        if (!SPEC.isLoaded()) {
+            return 0.16D;
+        }
+        return XP_GRADE_STEP.get();
+    }
+
+    /**
+     * Canon A79/A79.1: the multiplier on the divine band's grades
+     * (realms 10-12; the owner's 4.0 - realm 10 grade 1 costs
+     * 100 x 4 x 2.2^9 = 482,908 points).
+     *
+     * @return the divine jump (default 4.0)
+     */
+    public static double xpDivineJump() {
+        if (!SPEC.isLoaded()) {
+            return 4.0D;
+        }
+        return XP_DIVINE_JUMP.get();
+    }
+
+    /**
+     * Canon A79: the purity discount scale - the path's purity stat
+     * divides the grade cost by {@code 1 + stat x this} (0 = no
+     * discount, today's behaviour; FLAGGED default, no owner number).
+     *
+     * @return the purity scale (default 0.0)
+     */
+    public static double xpPurityScale() {
+        if (!SPEC.isLoaded()) {
+            return 0.0D;
+        }
+        return XP_PURITY_SCALE.get();
+    }
+
+    /**
      * @return the diminishing-curve exponent
      */
     public static double curveExponent() {
@@ -1122,6 +1251,20 @@ public final class CultivationConfig {
             return 100.0D;
         }
         return CURVE_KNEE.get();
+    }
+
+    /**
+     * Canon A88/A88.1: how many meridians of realm progress one stat
+     * point of dynamic growth pays (1.0 = the owner's 1:1 default,
+     * 0 = the channel off).
+     *
+     * @return the stat-growth trickle ratio (default 1.0)
+     */
+    public static double statTrickleRatio() {
+        if (!SPEC.isLoaded()) {
+            return 1.0D;
+        }
+        return STAT_TRICKLE_RATIO.get();
     }
 
     /**
