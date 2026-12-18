@@ -9,8 +9,10 @@ import java.util.Optional;
  *
  * @param id stable datapack id (snake_case, used in gating and saves)
  * @param display name shown to players
- * @param layers layers inside this tier; a realm-focus sit fills layers,
- *     and the tier's last layer gates the breakthrough (owner reviews the
+ * @param layers grades inside this tier (canon A77.4: a realm-focus
+ *     sit fills raw XP toward the tier's curve total, and
+ *     {@code layers} stays the GRADE COUNT - nine by default); the
+ *     tier's last grade gates the breakthrough (owner reviews the
  *     default count)
  * @param tribulation fires a tribulation when crossed (the top three
  *     tiers of every ladder per the plan)

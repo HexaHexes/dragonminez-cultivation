@@ -4,6 +4,8 @@ package org.bitwisemadness.dragonminezcultivation.gametest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.Item;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import com.mojang.authlib.GameProfile;
 import java.lang.reflect.Field;
 import java.util.List;
@@ -135,6 +137,46 @@ final class GameTestUtil {
         if (Math.abs(actual - expected) > 1.0E-9D) {
             throw new IllegalStateException(what + ": expected " + expected
                     + ", got " + actual);
+        }
+    }
+
+    /**
+     * Fills a track to its breakthrough gate. Under canon A77.4
+     * realms cost absolute XP (the curve's totals grow per realm),
+     * so tests pay MAX instead of a flat amount.
+     *
+     * @param data the holder's cultivation state
+     * @param track the path to fill
+     */
+    static void fillTrack(CultivationData data, Track track) {
+        data.addProgress(track, Double.MAX_VALUE);
+    }
+
+    /**
+     * Sets one double knob, retrying when the server config's file
+     * save is locked by another concurrent write (the suite mutates
+     * one config file from several tests).
+     *
+     * @param name the CultivationConfig field to set
+     * @param value the value to write
+     */
+    static void setDoubleKnob(String name, double value) {
+        ForgeConfigSpec.DoubleValue knob = spawnDoubleKnob(name);
+        for (int attempt = 1; ; attempt++) {
+            try {
+                knob.set(value);
+                return;
+            } catch (RuntimeException locked) {
+                if (attempt >= 3) {
+                    throw locked;
+                }
+                try {
+                    Thread.sleep(25L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw locked;
+                }
+            }
         }
     }
 }

@@ -20,6 +20,7 @@ import org.bitwisemadness.dragonminezcultivation.progression.ProgressionManager;
 import org.bitwisemadness.dragonminezcultivation.progression.SkillProgress;
 import org.bitwisemadness.dragonminezcultivation.teaching.TeachingCosts;
 import org.bitwisemadness.dragonminezcultivation.creation.CreationCosts;
+import org.bitwisemadness.dragonminezcultivation.realm.CultivationXpCurve;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmGradeMultiplier;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
@@ -83,8 +84,9 @@ public final class ProgressionGameTests {
     }
 
     /**
-     * CultivationData progresses, clamps at the tier ceiling, breaks
-     * through, and survives an NBT round trip.
+     * CultivationData progresses as raw XP (canon A77.4), clamps at
+     * the realm's curve total, breaks through, and survives an NBT
+     * round trip.
      */
     @GameTest(template = "empty")
     public static void cultivation_data_progresses(GameTestHelper helper) {
@@ -94,16 +96,25 @@ public final class ProgressionGameTests {
                 .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
         double added = data.addProgress(Track.ENERGY, 5.0D);
         if (Math.abs(added - 5.0D) > 1.0E-6D) {
-            throw new IllegalStateException("expected 5.0 at rate 1.0, got " + added);
+            throw new IllegalStateException("expected 5.0 XP at rate 1.0, got " + added);
         }
-        double saturating = data.addProgress(Track.ENERGY, 1000.0D);
-        if (Math.abs(data.layerProgress(Track.ENERGY) - 9.0D) > 1.0E-6D
-                || Math.abs(saturating - 4.0D) > 1.0E-6D) {
-            throw new IllegalStateException("progress must clamp at the tier's 9 layers"
-                    + " (progress " + data.layerProgress(Track.ENERGY)
+        double total = data.realmXpTotal(Track.ENERGY);
+        if (Math.abs(total - 1753.0D) > 1.0E-6D) {
+            throw new IllegalStateException("the shipped curve must price realm 1"
+                    + " at 1,753 meridians (100 + ... + 328), got " + total);
+        }
+        double saturating = data.addProgress(Track.ENERGY, 1.0E12D);
+        if (Math.abs(data.layerProgress(Track.ENERGY) - total) > 1.0E-6D
+                || Math.abs(saturating - (total - 5.0D)) > 1.0E-6D) {
+            throw new IllegalStateException("progress must clamp at the realm's curve"
+                    + " total (progress " + data.layerProgress(Track.ENERGY)
                     + ", applied " + saturating + ")");
         }
-        if (!data.canBreakthrough(Track.ENERGY) || !data.tryBreakthrough(player, Track.ENERGY)) {
+        if (data.completedGrades(Track.ENERGY) != 9) {
+            throw new IllegalStateException("a brimming realm must derive nine"
+                    + " completed grades, got " + data.completedGrades(Track.ENERGY));
+        }
+        if (!data.canBreakthrough(Track.ENERGY) || !data.tryBreakthrough(null, Track.ENERGY)) {
             throw new IllegalStateException("a filled tier must break through");
         }
         if (data.tier(Track.ENERGY) != 1 || data.layerProgress(Track.ENERGY) != 0.0D) {
@@ -111,19 +122,19 @@ public final class ProgressionGameTests {
         }
         // Climb to the mortal cap, then prove the divine band stays closed.
         while (data.tier(Track.ENERGY) < 8) {
-            data.addProgress(Track.ENERGY, 1000.0D);
-            if (!data.tryBreakthrough(player, Track.ENERGY)) {
+            GameTestUtil.fillTrack(data, Track.ENERGY);
+            if (!data.tryBreakthrough(null, Track.ENERGY)) {
                 throw new IllegalStateException(
                         "mortal climb blocked at tier " + data.tier(Track.ENERGY));
             }
         }
-        data.addProgress(Track.ENERGY, 1000.0D);
+        GameTestUtil.fillTrack(data, Track.ENERGY);
         if (data.canBreakthrough(Track.ENERGY)) {
             throw new IllegalStateException(
                     "the divine band must stay closed without divinity");
         }
         data.grantDivinity();
-        if (!data.tryBreakthrough(player, Track.ENERGY) || data.tier(Track.ENERGY) != 9) {
+        if (!data.tryBreakthrough(null, Track.ENERGY) || data.tier(Track.ENERGY) != 9) {
             throw new IllegalStateException("divinity must open the divine band");
         }
         CultivationData restored = new CultivationData();
@@ -152,8 +163,8 @@ public final class ProgressionGameTests {
                     + " got " + rate0 + " / " + ceiling0);
         }
         while (data.tier(Track.ENERGY) < 3) {
-            data.addProgress(Track.ENERGY, 1000.0D);
-            if (!data.tryBreakthrough(player, Track.ENERGY)) {
+            GameTestUtil.fillTrack(data, Track.ENERGY);
+            if (!data.tryBreakthrough(null, Track.ENERGY)) {
                 throw new IllegalStateException("climb blocked at " + data.tier(Track.ENERGY));
             }
         }
@@ -221,7 +232,7 @@ public final class ProgressionGameTests {
                 .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
         int atTier0 = CultivationRates.scaleTechniqueXp(data, 100);
         while (cultivation.tier(Track.ENERGY) < 3) {
-            cultivation.addProgress(Track.ENERGY, 1000.0D);
+            GameTestUtil.fillTrack(cultivation, Track.ENERGY);
             if (!cultivation.tryBreakthrough(player, Track.ENERGY)) {
                 throw new IllegalStateException(
                         "climb blocked at " + cultivation.tier(Track.ENERGY));
@@ -258,7 +269,7 @@ public final class ProgressionGameTests {
         character.gainMastery("super", "ssj", 40.0D);
         double atTier0 = character.getFormMasteries().getMastery("super", "ssj");
         while (cultivation.tier(Track.ENERGY) < 3) {
-            cultivation.addProgress(Track.ENERGY, 1000.0D);
+            GameTestUtil.fillTrack(cultivation, Track.ENERGY);
             if (!cultivation.tryBreakthrough(player, Track.ENERGY)) {
                 throw new IllegalStateException(
                         "climb blocked at " + cultivation.tier(Track.ENERGY));
@@ -323,7 +334,7 @@ public final class ProgressionGameTests {
         // Growing cultivation raises the rung to the skill's own max (3):
         // the backlog pops immediately on the next grant.
         while (cultivation.tier(Track.ENERGY) < 3) {
-            cultivation.addProgress(Track.ENERGY, 1000.0D);
+            GameTestUtil.fillTrack(cultivation, Track.ENERGY);
             if (!cultivation.tryBreakthrough(player, Track.ENERGY)) {
                 throw new IllegalStateException(
                         "climb blocked at " + cultivation.tier(Track.ENERGY));
@@ -528,7 +539,7 @@ public final class ProgressionGameTests {
 
         // When cultivation's ceiling grows past it, climbing resumes.
         while (cultivation.tier(Track.ENERGY) < 3) {
-            cultivation.addProgress(Track.ENERGY, 1000.0D);
+            GameTestUtil.fillTrack(cultivation, Track.ENERGY);
             if (!cultivation.tryBreakthrough(player, Track.ENERGY)) {
                 throw new IllegalStateException(
                         "climb blocked at " + cultivation.tier(Track.ENERGY));
@@ -572,8 +583,9 @@ public final class ProgressionGameTests {
                     + " 1.0 total multiplier, got " + neutralVit);
         }
 
-        // Tier 0 holds 9 layers: ten points clamp there - 9 grades.
-        data.addProgress(Track.PHYSICAL, 1000.0D);
+        // A full realm = the curve's total: nine completed grades
+        // (canon A77.4 - progress is raw XP, the gate is the sum).
+        GameTestUtil.fillTrack(data, Track.PHYSICAL);
         double firstExpected = 1.0D + perGrade * 9.0D;
         double firstVit = stats.getTotalMultiplier("VIT");
         double firstSpeed = stats.getSpeed();
@@ -586,14 +598,24 @@ public final class ProgressionGameTests {
                     + neutralSpeed * firstExpected + ")");
         }
 
-        // A breakthrough banks the finished tier's 9 grades; the next
-        // tier counts completed grades only (owner stepping ruling):
-        // 4.5 layers in = 4 grades, so 13 - not the old 13.5.
-        if (!data.tryBreakthrough(player, Track.PHYSICAL)) {
+        // A breakthrough banks the finished realm's nine grades; the
+        // next realm counts completed grades only (13 - not 13.5).
+        // No holder, so the A88 grant cannot shift this XP meter.
+        if (!data.tryBreakthrough(null, Track.PHYSICAL)) {
             throw new IllegalStateException("a filled physical tier must"
                     + " break through");
         }
-        data.addProgress(Track.PHYSICAL, 4.5D);
+        double fifthGrade = CultivationXpCurve.xpForGrade(1, 4,
+                CultivationConfig.xpBaseXp(), CultivationConfig.xpRealmMultiplier(),
+                CultivationConfig.xpGradeStep(), CultivationConfig.xpDivineJump());
+        data.addProgress(Track.PHYSICAL, CultivationXpCurve.cumulativeXp(1, 4,
+                CultivationConfig.xpBaseXp(), CultivationConfig.xpRealmMultiplier(),
+                CultivationConfig.xpGradeStep(), CultivationConfig.xpDivineJump())
+                + fifthGrade / 2.0D);
+        if (data.completedGrades(Track.PHYSICAL) != 4) {
+            throw new IllegalStateException("four curve thresholds must read four"
+                    + " completed grades, got " + data.completedGrades(Track.PHYSICAL));
+        }
         double secondExpected = 1.0D + perGrade * 13.0D;
         double secondVit = stats.getTotalMultiplier("VIT");
         if (Math.abs(secondVit - secondExpected) > 1.0E-9D
@@ -603,10 +625,9 @@ public final class ProgressionGameTests {
                     + " (expected " + secondExpected + ")");
         }
 
-        // Progress inside a grade must not move the factor (4.5 ->
-        // 4.75 stays in grade four), while completing that grade
-        // (-> 5.0) steps it up by exactly one knob step.
-        data.addProgress(Track.PHYSICAL, 0.25D);
+        // Progress inside a grade must not move the factor: bank
+        // three-quarters of grade five, nudge inside it, then cross it.
+        data.addProgress(Track.PHYSICAL, fifthGrade / 4.0D);
         if (Math.abs(stats.getTotalMultiplier("VIT") - secondExpected)
                 > 1.0E-9D) {
             throw new IllegalStateException("progress inside a grade must"
@@ -614,7 +635,7 @@ public final class ProgressionGameTests {
                     + stats.getTotalMultiplier("VIT") + " (expected "
                     + secondExpected + ")");
         }
-        data.addProgress(Track.PHYSICAL, 0.25D);
+        data.addProgress(Track.PHYSICAL, fifthGrade / 2.0D);
         double steppedExpected = secondExpected + perGrade;
         if (Math.abs(stats.getTotalMultiplier("VIT") - steppedExpected)
                 > 1.0E-9D) {
@@ -627,7 +648,7 @@ public final class ProgressionGameTests {
         // Canon A72: spiritual progress scales EVERY stat - its own
         // factor steps by perGrade x spiritualScale (half the
         // physical/energy step at the 0.5 default) per grade earned.
-        data.addProgress(Track.SPIRITUAL, 1000.0D);
+        GameTestUtil.fillTrack(data, Track.SPIRITUAL);
         double spiritGrades = RealmGradeMultiplier.gradesEarned(
                 Track.SPIRITUAL, data);
         double spiritStep = perGrade * CultivationConfig.realmSpiritualScale();

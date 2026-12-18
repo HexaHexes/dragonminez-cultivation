@@ -38,9 +38,11 @@ import org.slf4j.Logger;
  * that one - so the source goes quiet until the pack fixes it.)</p>
  *
  * <p>A payout is {@code rate x units x trickle.rateMultiplier} grade
- * points, split whole onto every track the row lists;
- * {@code CultivationData.addProgress} applies the realm
- * {@code progressRateMultiplier} and clamps at the tier ceiling.</p>
+ * points, paid onto every track the row lists;
+ * {@code CultivationData.addProgressPoints} pays them as raw XP
+ * (meridians, canon A77.4) - applying the realm
+ * {@code progressRateMultiplier} and clamping at the realm's curve
+ * total.</p>
  */
 public final class TrickleManager {
 
@@ -258,7 +260,7 @@ public final class TrickleManager {
             return;
         }
         for (Track track : row.tracks()) {
-            data.addProgress(track, points / 100.0D);
+            data.addProgressPoints(player, track, points);
         }
     }
 

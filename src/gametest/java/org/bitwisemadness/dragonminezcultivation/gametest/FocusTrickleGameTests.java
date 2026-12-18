@@ -293,16 +293,18 @@ public final class FocusTrickleGameTests {
                     + " form focus must pay nothing");
         }
 
-        // A realm focus advances the ladder (points -> layers: 100 = 1).
-        double progressBefore = data.layerProgress(Track.ENERGY);
+        // A realm focus advances the ladder: 100 meridians of raw XP
+        // (A77.4). The spiritual ladder rides here: it owns no stats,
+        // so no A88 growth can brim its ceiling before this proof.
+        double progressBefore = data.layerProgress(Track.SPIRITUAL);
         if (!FocusWriters.pay(player, data,
-                MeditationYield.parseFocus("realm:energy"), 100.0D)) {
+                MeditationYield.parseFocus("realm:spiritual"), 100.0D)) {
             throw new IllegalStateException("the realm focus must pay");
         }
-        if (Math.abs(data.layerProgress(Track.ENERGY) - progressBefore - 1.0D)
+        if (Math.abs(data.layerProgress(Track.SPIRITUAL) - progressBefore - 100.0D)
                 > 1.0E-9D) {
-            throw new IllegalStateException("one hundred points must be one"
-                    + " layer, got " + (data.layerProgress(Track.ENERGY)
+            throw new IllegalStateException("one hundred points must bank one"
+                    + " hundred meridians, got " + (data.layerProgress(Track.SPIRITUAL)
                     - progressBefore));
         }
         helper.succeed();
@@ -352,10 +354,10 @@ public final class FocusTrickleGameTests {
 
             double before = data.layerProgress(Track.PHYSICAL);
             TrickleManager.INSTANCE.pay(player, "combat", 10.0D);
-            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before - 0.5D)
+            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before - 50.0D)
                     > 1.0E-9D) {
                 throw new IllegalStateException("a row must pay rate x units"
-                        + " / 100 layers, got "
+                        + " meridians (5 x 10 = 50), got "
                         + (data.layerProgress(Track.PHYSICAL) - before));
             }
 
@@ -363,7 +365,7 @@ public final class FocusTrickleGameTests {
             TrickleManager.INSTANCE.apply(
                     Map.of(id, new JsonPrimitive("broken")));
             TrickleManager.INSTANCE.pay(player, "combat", 10.0D);
-            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before - 1.0D)
+            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before - 100.0D)
                     > 1.0E-9D) {
                 throw new IllegalStateException("a broken file must keep the"
                         + " last good row paying");
@@ -373,7 +375,7 @@ public final class FocusTrickleGameTests {
             TrickleManager.INSTANCE.apply(Map.of());
             TrickleManager.INSTANCE.pay(player, "combat", 10.0D);
             TrickleManager.INSTANCE.pay(player, "mining", 10.0D);
-            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before - 1.0D)
+            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before - 100.0D)
                     > 1.0E-9D) {
                 throw new IllegalStateException("a removed source must pay"
                         + " nothing");

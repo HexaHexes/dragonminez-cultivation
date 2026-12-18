@@ -21,8 +21,9 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * composed sit-yield lands for every target kind the picker offers.
  *
  * <p>The split rules are the plan's: a realm focus advances the
- * dantian's ladder (the yield is grade-progress points, converted to
- * layers at this single write); an aspect grows one stat through the
+ * dantian's ladder (the yield is meridians paid straight into raw-XP
+ * progress at this single write, canon A77.4); an aspect grows one stat
+ * through the
  * no-cap curve; a general focus spreads evenly across <i>that track's</i>
  * aspects - or, on the spirit path, across the alchemy families'
  * research (the ruling's de-gated three take no share); a research
@@ -59,7 +60,7 @@ public final class FocusWriters {
             return false;
         }
         return switch (focus.kind()) {
-            case REALM -> realm(data, focus, yield);
+            case REALM -> realm(player, data, focus, yield);
             case ASPECT -> AspectCatalog.pay(player, focus.target(), yield);
             case GROUP -> group(player, focus.target(), yield);
             case GENERAL -> general(player, data, focus, yield);
@@ -75,23 +76,26 @@ public final class FocusWriters {
     }
 
     /**
-     * The dantian ladder: the yield is grade-progress points (0-100
-     * per grade) while layerProgress counts layers, so this single
-     * write converts.
+     * The dantian ladder: the yield is meridians - raw XP under canon
+     * A77.4 - paid straight into the realm's progress, with the A79
+     * purity discount priced at this accrual and the curve's
+     * thresholds deciding where every grade sits, so this single
+     * write stays the sit's points seam.
      *
+     * @param player the sitting holder (carries the purity stat)
      * @param data the cultivation state
      * @param focus the parsed focus (track never null on a realm id)
-     * @param yield the composed points
+     * @param yield the composed meridians
      * @return true when the ladder moved
      */
-    private static boolean realm(CultivationData data,
+    private static boolean realm(Player player, CultivationData data,
                                  MeditationYield.Focus focus, double yield) {
         if (focus.track() == null) {
             return false;
         }
-        // addProgress returns what it could add - a full ladder (the
+        // addProgressPoints returns what it could pay - a full ladder (the
         // breakthrough is due) pays nothing, so the popup stays honest.
-        return data.addProgress(focus.track(), yield / 100.0D) > 0.0D;
+        return data.addProgressPoints(player, focus.track(), yield) > 0.0D;
     }
 
     /**
