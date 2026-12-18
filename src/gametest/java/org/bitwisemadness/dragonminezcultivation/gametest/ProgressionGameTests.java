@@ -133,7 +133,14 @@ public final class ProgressionGameTests {
             throw new IllegalStateException(
                     "the divine band must stay closed without divinity");
         }
-        data.grantDivinity();
+        // Canon A93: divinity derives from the divine-form unlock -
+        // DMZ's godforms skill opening the godforms group is the
+        // whole of the definition (the pre-A93 flag had no callers).
+        GameTestUtil.unlockGodForm(player);
+        if (!data.isDivine()) {
+            throw new IllegalStateException(
+                    "a divine form must read as divinity (A93)");
+        }
         if (!data.tryBreakthrough(null, Track.ENERGY) || data.tier(Track.ENERGY) != 9) {
             throw new IllegalStateException("divinity must open the divine band");
         }

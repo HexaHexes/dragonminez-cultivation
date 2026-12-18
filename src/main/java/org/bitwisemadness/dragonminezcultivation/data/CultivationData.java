@@ -24,6 +24,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.divinity.DivineForms;
 import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 import org.bitwisemadness.dragonminezcultivation.progression.EntryProgress;
@@ -79,6 +80,17 @@ public final class CultivationData {
     private final int[] tiers = new int[TRACKS];
     private final double[] progress = new double[TRACKS];
     private String focus = "realm";
+
+    /**
+     * Canon A93's derivation handle: the player this state is
+     * attached to, so {@link #isDivine()} can ask DMZ's form-unlock
+     * state directly. Null for detached copies (the client sync
+     * target and the NBT round-trip fixtures), which read the synced
+     * carrier instead. The server never trusts the carrier - it is
+     * kept truthful by {@link #refreshDivinity(Player)} and pushed
+     * to clients through {@code applySync}.
+     */
+    private final Player owner;
     private boolean divinity;
     private boolean dirty;
     private final Map<String, Double> skillXp = new HashMap<>();
@@ -107,6 +119,18 @@ public final class CultivationData {
 
     /** Fresh, empty cultivation state (capability construction / NBT load). */
     public CultivationData() {
+        this(null);
+    }
+
+    /**
+     * State attached to its holder (canon A93): the owner is the
+     * derivation handle {@link #isDivine()} reads DMZ's form-unlock
+     * state through.
+     *
+     * @param owner the player holding this state, null when detached
+     */
+    private CultivationData(Player owner) {
+        this.owner = owner;
     }
 
     /**
@@ -541,7 +565,9 @@ public final class CultivationData {
 
     /**
      * Overwrites this state from a server sync (client side); never
-     * re-marks dirty - it is the truth arriving.
+     * re-marks dirty - it is the truth arriving. The divinity byte
+     * is the A93 sync carrier: the client copy has no DMZ form
+     * state of its own to derive from, so it reads this flag.
      *
      * @param syncedTiers the tier per track
      * @param syncedProgress the layer progress per track
@@ -950,28 +976,53 @@ public final class CultivationData {
                             < realmXpTotal(ladder, tierIndexOf(track, ladder))) {
                 return false;
             }
-            // The divine band opens only for divines (divine ki or a god
-            // form - detection hooks land with the DMZ integration).
+            // The divine band opens only for divines - canon A93:
+            // divinity derives from DMZ's divine-form unlock (see
+            // isDivine), so the gate answers the real definition.
             Tier next = ladder.tier(tier + 1);
-            return !next.divine() || divinity;
+            return !next.divine() || isDivine();
         }).orElse(false);
     }
 
     /**
-     * @return whether this player has attained divinity (divine ki
-     *     enhancement or a god form - DMZ/Sparking)
+     * Canon A93: divinity IS having a divine form unlocked in DMZ -
+     * this reads DMZ's form-unlock state directly through the
+     * attached owner ({@link DivineForms#derive}), so a
+     * form grant opens it and a form reset (A94) revokes it with no
+     * flag of ours to forget. The stored {@code divinity} byte is
+     * only the sync/NBT carrier for copies that cannot derive (the
+     * client copy, a detached fixture, or a DMZ that is still
+     * loading its stats) and is refreshed from the derivation on
+     * every server tick.
+     *
+     * @return whether this player has a divine form unlocked
      */
     public boolean isDivine() {
+        if (owner != null) {
+            DivineForms.Derivation derivation = DivineForms.derive(owner);
+            if (derivation.answerable()) {
+                return derivation.divine();
+            }
+        }
         return divinity;
     }
 
     /**
-     * Grants divinity, opening every ladder's divine band (called by the
-     * detection hooks when divine ki is obtained or a god form unlocks).
+     * Re-derives divinity from DMZ's form-unlock state and keeps the
+     * synced carrier honest: a flip marks the state dirty so the
+     * tick flush pushes the new truth to the client (the A94 form-
+     * reset sync seam - the revoke itself needs no hook, it falls
+     * out of the derivation).
+     *
+     * @param player the holder to derive from (the server player
+     *     whose tick is running)
      */
-    public void grantDivinity() {
-        divinity = true;
-        dirty = true;
+    public void refreshDivinity(Player player) {
+        DivineForms.Derivation derivation = DivineForms.derive(player);
+        if (derivation.answerable() && divinity != derivation.divine()) {
+            divinity = derivation.divine();
+            dirty = true;
+        }
     }
 
     /**
@@ -1039,7 +1090,9 @@ public final class CultivationData {
             tag.putDouble(KEY_PROGRESS + i, progress[i]);
         }
         tag.putString(KEY_FOCUS, focus);
-        tag.putBoolean(KEY_DIVINITY, divinity);
+        // Canon A93: the carrier is written from the live derivation
+        // (an old save's stale flag can never outlive its form).
+        tag.putBoolean(KEY_DIVINITY, isDivine());
         CompoundTag xpTag = new CompoundTag();
         for (Map.Entry<String, Double> entry : skillXp.entrySet()) {
             xpTag.putDouble(entry.getKey(), entry.getValue());
@@ -1180,10 +1233,10 @@ public final class CultivationData {
      * @param event the attach event
      */
     public static void onAttachCapabilities(AttachCapabilitiesEvent<Entity> event) {
-        if (event.getObject() instanceof Player) {
+        if (event.getObject() instanceof Player player) {
             event.addCapability(
                     new ResourceLocation(DragonMineZCultivation.MOD_ID, "cultivation"),
-                    new Provider());
+                    new Provider(player));
         }
     }
 
@@ -1253,8 +1306,17 @@ public final class CultivationData {
     private static final class Provider implements ICapabilityProvider,
             ICapabilitySerializable<CompoundTag> {
 
-        private final CultivationData data = new CultivationData();
-        private final LazyOptional<CultivationData> optional = LazyOptional.of(() -> data);
+        private final CultivationData data;
+        private final LazyOptional<CultivationData> optional;
+
+        /**
+         * @param owner the player the capability is being attached to
+         *     (the A93 derivation handle)
+         */
+        private Provider(Player owner) {
+            this.data = new CultivationData(owner);
+            this.optional = LazyOptional.of(() -> data);
+        }
 
         @Override
         public <T> LazyOptional<T> getCapability(Capability<T> cap, Direction side) {
