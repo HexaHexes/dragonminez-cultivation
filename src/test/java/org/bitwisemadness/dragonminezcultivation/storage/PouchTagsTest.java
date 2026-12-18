@@ -1,3 +1,4 @@
+//? if forge {
 package org.bitwisemadness.dragonminezcultivation.storage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -10,7 +11,9 @@ import org.junit.jupiter.api.Test;
  * the PHYSICAL (body) path, ki - and anything unstamped or unknown,
  * which the pouch tint colours ki - is the ENERGY path; the spiritual
  * path is never reached (A37.1). The tooltip line and the client tint
- * both read this rule, so the pin keeps them agreeing.
+ * both read this rule, so the pin keeps them agreeing. Guarded with
+ * its forge-only subject {@code PouchTags} (house guard, CI: the
+ * fabric/neoforge nodes compile no forge-guarded subjects).
  */
 class PouchTagsTest {
 
@@ -32,3 +35,4 @@ class PouchTagsTest {
                 "an unknown currency falls back to ki, never crashes");
     }
 }
+//?}

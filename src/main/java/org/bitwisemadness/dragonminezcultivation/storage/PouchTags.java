@@ -68,7 +68,7 @@ public final class PouchTags {
     public static final String GROWTH_XP = "growth_xp";
     /** Pill realm stage on its path's ladder (canon A11; key name flagged). */
     public static final String PILL_REALM = "pill_realm";
-    /** Pouch realm stage on the Spirit ladder (canon A12; key name flagged). */
+    /** Pouch realm stage on its displaying ladder (canon A12; A89: ki = energy, demonic = body; key name flagged). */
     public static final String POUCH_REALM = "pouch_realm";
     /** Spirit-carrier realm stage; mirror of the spirit slice's key (issue #2). */
     public static final String REALM_STAGE = "realm_stage";

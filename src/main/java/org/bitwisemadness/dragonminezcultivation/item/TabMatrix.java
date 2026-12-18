@@ -93,9 +93,9 @@ public final class TabMatrix {
     }
 
     /**
-     * Appends one pouch's rows (canon A12): the Spirit ladder x the
-     * full grade band (A55) in both infusion currencies; every
-     * category the pouch holds stamps its realm+grade-derived cap
+     * Appends one pouch's rows (canon A12): the ki/body ladders
+     * (A89) x the full grade band (A55) in both infusion currencies;
+     * every category the pouch holds stamps its realm+grade-derived cap
      * (canon A46.2) so the tab shows progression, not the config
      * fallback.
      *
@@ -354,8 +354,8 @@ public final class TabMatrix {
     }
 
     /**
-     * Every pouch's rows, fresh (canon A12): the Spirit ladder x the
-     * full grade band (A55) in both infusion currencies.
+     * Every pouch's rows, fresh (canon A12): the ki/body ladders
+     * (A89) x the full grade band (A55) in both infusion currencies.
      *
      * @return the pouch matrix
      */
@@ -455,7 +455,11 @@ public final class TabMatrix {
 
     private static List<ItemStack> pouchRows(Item item) {
         List<ItemStack> rows = new ArrayList<>();
-        int realms = realmCount(Track.SPIRITUAL);
+        // A89: pouch rows display on the ki/body ladders only - the
+        // spread covers the shorter of the two so no row lands past
+        // its own display ladder (both ship 12 realms today).
+        int realms = Math.min(realmCount(Track.ENERGY),
+                realmCount(Track.PHYSICAL));
         for (int realm = 1; realm <= realms; realm++) {
             for (int grade = GRADE_MIN; grade <= GRADE_MAX; grade++) {
                 rows.add(pouchRow(item, realm, grade, PouchTags.INFUSION_KI));
@@ -476,7 +480,9 @@ public final class TabMatrix {
         // derived value instead of falling back to the config ceiling.
         ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
         if (id != null) {
-            int realms = realmCount(Track.SPIRITUAL);
+            // A89: this row's cap normalises on its own display
+            // ladder - ki infusion reads energy, demonic reads body.
+            int realms = realmCount(PouchTags.pathOf(infusion));
             PouchKind.of(id.toString()).ifPresent(kind -> {
                 for (PouchCategory category : kind.categories()) {
                     int derived = PouchKind.derivedCapacity(
@@ -491,8 +497,8 @@ public final class TabMatrix {
 
     /**
      * The spatial backpack's rows (canon A60.2): the full spread -
-     * both infusion currencies x the Spirit ladder x the full grade
-     * band - carrying exactly the keys the pouch tint reads
+     * both infusion currencies x the ki/body ladders (A89) x the
+     * full grade band - carrying exactly the keys the pouch tint reads
      * ({@code pouch_realm}/{@code pouch_grade}/{@code infusion_type});
      * the A46.2 capacity stamp self-guards (no {@link PouchKind}, so
      * no {@code max_*} rides along - the wrapper keeps Sophisticated

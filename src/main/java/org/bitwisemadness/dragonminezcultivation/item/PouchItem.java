@@ -30,7 +30,6 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
-import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
 
 /**
@@ -295,7 +294,9 @@ public class PouchItem extends BundleItem {
      * summed over the held categories, or the config ceiling when
      * unstamped (A39). Unstamped/unknown-kind stacks keep the vanilla
      * line. The infusion line names the path A37 maps the stack's
-     * {@code infusion_type} onto (ki = ki path, demonic = body path).
+     * {@code infusion_type} onto (ki = ki path, demonic = body path),
+     * and the realm/grade line rides that SAME ladder - A89: a pouch
+     * is ki-track or body-track only, never spiritual.
      *
      * @param stack the stack being named
      * @param level the level
@@ -307,7 +308,8 @@ public class PouchItem extends BundleItem {
                                 List<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, level, tooltip, flag);
         replaceFullnessLine(stack, tooltip);
-        StampedItem.appendRealmGrade(stack, Track.SPIRITUAL, tooltip);
+        StampedItem.appendRealmGrade(stack, PouchTags.infusionPath(stack),
+                tooltip);
         StampedItem.appendInfusionPath(stack, tooltip);
     }
 
