@@ -27,6 +27,13 @@ import org.bitwisemadness.dragonminezcultivation.registry.Items;
  * catalyst. Vanilla's smelting/blasting/smoking categories no longer
  * receive our rows (they can't - the recipes aren't vanilla types).
  *
+ * <p>A96-2: the rows are folded through {@link RefiningGroup#collide}
+ * before registration - every same-output/same-stats row of a machine
+ * becomes ONE category row whose input slot cycles all of its source
+ * ingredients (the spirit-copper stone/deepslate/namek variants are
+ * the motivating case; the fold is generic, so pack-shipped variant
+ * rows collapse too).</p>
+ *
  * <p>Discovery safety without JEI installed: nothing in the mod
  * references this class; JEI's plugin loader finds it by scanning the
  * annotation on the classpath, so a boot without jei never loads it
@@ -39,16 +46,16 @@ public final class AlchemyJeiPlugin implements IModPlugin {
     private static final String NAMESPACE = DragonMineZCultivation.MOD_ID;
 
     /** The JEI recipe types - one per machine family. */
-    static final RecipeType<RefiningRecipe> REFINE_TYPE =
+    static final RecipeType<RefiningGroup> REFINE_TYPE =
             RecipeType.create(NAMESPACE, RefiningRecipe.REFINING_PATH,
-                    RefiningRecipe.class);
-    static final RecipeType<RefiningRecipe> REFINE_BLASTING_TYPE =
+                    RefiningGroup.class);
+    static final RecipeType<RefiningGroup> REFINE_BLASTING_TYPE =
             RecipeType.create(NAMESPACE,
                     RefiningRecipe.REFINING_BLASTING_PATH,
-                    RefiningRecipe.class);
-    static final RecipeType<RefiningRecipe> REFINE_SMOKING_TYPE =
+                    RefiningGroup.class);
+    static final RecipeType<RefiningGroup> REFINE_SMOKING_TYPE =
             RecipeType.create(NAMESPACE, RefiningRecipe.REFINING_SMOKING_PATH,
-                    RefiningRecipe.class);
+                    RefiningGroup.class);
 
     @Override
     public ResourceLocation getPluginUid() {
@@ -80,12 +87,15 @@ public final class AlchemyJeiPlugin implements IModPlugin {
             return;
         }
         RecipeManager manager = level.getRecipeManager();
-        registration.addRecipes(REFINE_TYPE,
-                manager.getAllRecipesFor(RefiningRecipe.TYPE));
+        // A96-2: fold same-output rows into one display per machine
+        registration.addRecipes(REFINE_TYPE, RefiningGroup.collide(
+                manager.getAllRecipesFor(RefiningRecipe.TYPE)));
         registration.addRecipes(REFINE_BLASTING_TYPE,
-                manager.getAllRecipesFor(RefiningRecipe.TYPE_BLASTING));
+                RefiningGroup.collide(manager.getAllRecipesFor(
+                        RefiningRecipe.TYPE_BLASTING)));
         registration.addRecipes(REFINE_SMOKING_TYPE,
-                manager.getAllRecipesFor(RefiningRecipe.TYPE_SMOKING));
+                RefiningGroup.collide(manager.getAllRecipesFor(
+                        RefiningRecipe.TYPE_SMOKING)));
     }
 
     @Override
