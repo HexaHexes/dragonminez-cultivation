@@ -1,0 +1,56 @@
+{
+  "parent": "minecraft:item/generated",
+  "overrides": [
+    {
+      "model": "dragonminez_cultivation:item/spirit_ingot_iron",
+      "predicate": {
+        "dragonminez_cultivation:source": 0
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/spirit_ingot_gold",
+      "predicate": {
+        "dragonminez_cultivation:source": 1
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/spirit_ingot_copper",
+      "predicate": {
+        "dragonminez_cultivation:source": 2
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/spirit_ingot_lead",
+      "predicate": {
+        "dragonminez_cultivation:source": 3
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/spirit_ingot_silver",
+      "predicate": {
+        "dragonminez_cultivation:source": 4
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/spirit_ingot_uranium",
+      "predicate": {
+        "dragonminez_cultivation:source": 5
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/spirit_ingot_aluminum",
+      "predicate": {
+        "dragonminez_cultivation:source": 6
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/spirit_ingot_nickel",
+      "predicate": {
+        "dragonminez_cultivation:source": 7
+      }
+    }
+  ],
+  "textures": {
+    "layer0": "minecraft:item/iron_ingot"
+  }
+}

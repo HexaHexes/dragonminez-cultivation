@@ -1,0 +1,11 @@
+{
+  "type": "dragonminez_cultivation:refine",
+  "ingredients": [
+    {
+      "item": "dragonminez_cultivation:spirit_ore"
+    }
+  ],
+  "result": {
+    "item": "dragonminez_cultivation:spirit_ingot"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "dragonminez_cultivation:item/liquid_essence_kaioshin_fruit_base",
+    "layer1": "dragonminez_cultivation:item/liquid_essence_kaioshin_fruit_overlay"
+  }
+}

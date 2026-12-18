@@ -93,6 +93,37 @@ public final class AlchemyTintHelper {
     }
 
     /**
+     * Liquid Essence (canons A62 + A36/A35): layer0 the KI (energy)
+     * path's realm colour at the stamped grade's intensity, layer1 the
+     * grade ramp (A50.1). The same {@link RealmTints} bucket the beast
+     * core reads (A26's one place), keyed off the shared
+     * {@code realm_stage}/{@code grade} stamps.
+     *
+     * <p>A76 removed this treatment from spirit ore and spirit
+     * ingot - those two register no colour handler at all and render
+     * with their counterpart's native colors; essence keeps the full
+     * two-layer split because its owner art ships a base/overlay
+     * pair.</p>
+     *
+     * @param stack the refined stack
+     * @param tintIndex 0 for layer0 (realm colour + grade intensity), 1 for layer1 (grade ramp)
+     * @return the tint color for that layer
+     */
+    public static int getSpiritTint(ItemStack stack, int tintIndex) {
+        CompoundTag tag = stack.getTag();
+        int realm = tag != null ? tag.getInt(TAG_REALM_STAGE) : 0;
+        int grade = tag != null ? tag.getInt(TAG_SPIRIT_GRADE) : 0;
+
+        if (tintIndex == 0) {
+            return RealmTints.getRealmColor(Track.ENERGY, realm, grade);
+        }
+        if (tintIndex == 1) {
+            return RealmTints.getGradeColor(grade);
+        }
+        return 0xFFFFFF;
+    }
+
+    /**
      * Spirit herbs (canons A26/A36, registration retired by A50.4b):
      * layer0 recolours the DMZ plant texture with the KI path's realm
      * colour at grade intensity - that IS the herb's glow; every other

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "loader": "dragonminez_cultivation:source_layers",
+  "textures": {
+    "layer0": "dragonminez_cultivation:item/source_placeholder"
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "parent": "minecraft:item/generated",
+  "overrides": [
+    {
+      "model": "dragonminez_cultivation:item/liquid_essence_zenkai_lotus",
+      "predicate": {
+        "dragonminez_cultivation:species": 0
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/liquid_essence_aura_lily",
+      "predicate": {
+        "dragonminez_cultivation:species": 1
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/liquid_essence_hermit_fern",
+      "predicate": {
+        "dragonminez_cultivation:species": 2
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/liquid_essence_kaioshin_fruit",
+      "predicate": {
+        "dragonminez_cultivation:species": 3
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/liquid_essence_katchin_sprout",
+      "predicate": {
+        "dragonminez_cultivation:species": 4
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/liquid_essence_meteor_flower",
+      "predicate": {
+        "dragonminez_cultivation:species": 5
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/liquid_essence_namek_moss",
+      "predicate": {
+        "dragonminez_cultivation:species": 6
+      }
+    },
+    {
+      "model": "dragonminez_cultivation:item/liquid_essence_oozaru_root",
+      "predicate": {
+        "dragonminez_cultivation:species": 7
+      }
+    }
+  ],
+  "textures": {
+    "layer0": "dragonminez_cultivation:item/liquid_essence_zenkai_lotus_base",
+    "layer1": "dragonminez_cultivation:item/liquid_essence_zenkai_lotus_overlay"
+  }
+}

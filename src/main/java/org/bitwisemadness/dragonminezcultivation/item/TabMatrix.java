@@ -20,8 +20,10 @@ import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderTables;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.registry.SpiritSources;
 import org.bitwisemadness.dragonminezcultivation.registry.SpiritSpecies;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
 import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
 
 /**
@@ -54,6 +56,9 @@ public final class TabMatrix {
     private static final float MAX_PURITY = 1.0F;
     private static final String SPIRIT_PATH_PREFIX = "spirit_";
     private static final String BEAST_CORE_PATH = "beast_core";
+    private static final String ESSENCE_PATH = "liquid_essence";
+    private static final String ORE_PATH = "spirit_ore";
+    private static final String INGOT_PATH = "spirit_ingot";
 
     private TabMatrix() {
     }
@@ -205,7 +210,7 @@ public final class TabMatrix {
      */
     public static List<ItemStack> herbs() {
         List<ItemStack> rows = new ArrayList<>();
-        for (Item item : ourItems(path -> path.startsWith(SPIRIT_PATH_PREFIX))) {
+        for (Item item : ourItems(TabMatrix::isSpiritHerbPath)) {
             ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
             if (id == null) {
                 continue;
@@ -216,6 +221,126 @@ public final class TabMatrix {
                     : materialRows(item, species));
         }
         return rows;
+    }
+
+    /**
+     * @param path the registry path (namespace already filtered)
+     * @return whether the path is a spirit HERB - the {@code spirit_}
+     *     prefix historically stood in for the species table, which
+     *     A63 broke: {@code spirit_ore}/{@code spirit_ingot} share the
+     *     prefix but are no species' herb, so the species table now
+     *     answers for the herb families
+     */
+    private static boolean isSpiritHerbPath(String path) {
+        return path.startsWith(SPIRIT_PATH_PREFIX)
+                && SpiritSpecies.byId(
+                        path.substring(SPIRIT_PATH_PREFIX.length())).isPresent();
+    }
+
+    /**
+     * Every Liquid Essence row, fresh (canons A62 + A63): the eight
+     * textured crops (A62.1's senzu exclusion lives in
+     * {@link SpiritSpecies#ESSENCE_CROPS}) x the energy ladder x the
+     * full grade band, stamped with the canon-named keys - realm,
+     * grade and the species that picks the art - plus the shared
+     * energy pair. No bloodline class: A25 would prefix the output's
+     * name from it and essence names stay generic (A62 flag).
+     *
+     * @return the Liquid Essence matrix
+     */
+    public static List<ItemStack> essence() {
+        List<ItemStack> rows = new ArrayList<>();
+        for (Item item : ourItems(ESSENCE_PATH::equals)) {
+            for (SpiritSpecies.Entry species : SpiritSpecies.ESSENCE_CROPS) {
+                rows.addAll(refinedRows(item, SpiritStamps.SOURCE_SPECIES,
+                        species.id()));
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * Every spirit ore row, fresh (canons A63 + A76): the RAW
+     * materials this environment carries x the energy ladder x the
+     * full grade band, the {@code source} stamp picking the raw item's
+     * art through the model predicate (untinted, A76). An absent
+     * optional mod's sources never appear.
+     *
+     * @return the spirit ore matrix
+     */
+    public static List<ItemStack> spiritOres() {
+        return refinedFamily(ORE_PATH);
+    }
+
+    /**
+     * Every spirit ingot row, fresh (canons A63 + A76): the same
+     * ladder as the ores, the {@code source} stamp picking the ingot
+     * art - and staying identical across the ore -&gt; ingot refine,
+     * which copies it verbatim (untinted, A76).
+     *
+     * @return the spirit ingot matrix
+     */
+    public static List<ItemStack> spiritIngots() {
+        return refinedFamily(INGOT_PATH);
+    }
+
+    /**
+     * @param path the single registry path of the family
+     * @return that family's rows over every available source
+     */
+    private static List<ItemStack> refinedFamily(String path) {
+        List<ItemStack> rows = new ArrayList<>();
+        for (Item item : ourItems(path::equals)) {
+            for (SpiritSources.Entry source : SpiritSources.available()) {
+                rows.addAll(refinedRows(item, SpiritSources.STAMP, source.id()));
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * One source's full ladder as refined rows.
+     *
+     * @param item the family item
+     * @param sourceKey the art-selecting stamp key
+     * @param source the stamp value
+     * @return the realm x grade rows for that source
+     */
+    private static List<ItemStack> refinedRows(Item item, String sourceKey,
+                                               String source) {
+        List<ItemStack> rows = new ArrayList<>();
+        int realms = realmCount(Track.ENERGY);
+        for (int realm = 1; realm <= realms; realm++) {
+            for (int grade = GRADE_MIN; grade <= GRADE_MAX; grade++) {
+                rows.add(refinedRow(item, realm, grade, sourceKey, source));
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * One refined-family row: the canon stamps at top-of-band
+     * presentation, minus the bloodline class (A25 would rename the
+     * stack from it - A62 keeps essence names generic, and the ore /
+     * ingot families never carried a class at all).
+     *
+     * @param item the family item
+     * @param realm the stamped realm
+     * @param grade the stamped grade
+     * @param sourceKey the art-selecting stamp key
+     * @param source the stamp value
+     * @return the stamped row
+     */
+    private static ItemStack refinedRow(Item item, int realm, int grade,
+                                        String sourceKey, String source) {
+        ItemStack stack = new ItemStack(item);
+        CompoundTag tag = stack.getOrCreateTag();
+        tag.putInt(PouchTags.REALM_STAGE, realm);
+        tag.putInt(PouchTags.SPIRIT_GRADE, grade);
+        tag.putFloat(PouchTags.ENERGY_DENSITY, TOP_ENERGY_DENSITY);
+        tag.putFloat(PouchTags.ENERGY_AMOUNT, ENERGY_PER_GRADE * grade);
+        tag.putString(sourceKey, source);
+        return stack;
     }
 
     /**
@@ -420,6 +545,46 @@ public final class TabMatrix {
                             (ItemStack row) -> intTag(row, PouchTags.REALM_STAGE))
                     .thenComparingInt(row -> intTag(row, PouchTags.SPIRIT_GRADE))
                     .thenComparing(row -> itemId(row));
+
+    /**
+     * A60.1/A63: Liquid Essence sorts realm, grade, then the source
+     * species as the deterministic tiebreak (every row is one item, so
+     * the species IS the cell's identity).
+     */
+    public static final Comparator<ItemStack> ESSENCE_ORDER =
+            Comparator.comparingInt(
+                            (ItemStack row) -> intTag(row, PouchTags.REALM_STAGE))
+                    .thenComparingInt(row -> intTag(row, PouchTags.SPIRIT_GRADE))
+                    .thenComparing(row -> stringTag(row,
+                            SpiritStamps.SOURCE_SPECIES));
+
+    /** A60.1/A63: spirit ores sort realm, grade, then the source id. */
+    public static final Comparator<ItemStack> ORES_ORDER =
+            refinedOrder(SpiritSources.STAMP);
+
+    /** A60.1/A63: spirit ingots sort realm, grade, then the source id. */
+    public static final Comparator<ItemStack> INGOTS_ORDER =
+            refinedOrder(SpiritSources.STAMP);
+
+    /**
+     * The refined-family sort: realm first (the ladder), grade second,
+     * the art-selecting source string as the deterministic tiebreak -
+     * string order, not display names, so it holds across locales.
+     *
+     * @param sourceKey the art-selecting stamp key
+     * @return the comparator
+     */
+    private static Comparator<ItemStack> refinedOrder(String sourceKey) {
+        return Comparator.comparingInt(
+                        (ItemStack row) -> intTag(row, PouchTags.REALM_STAGE))
+                .thenComparingInt(row -> intTag(row, PouchTags.SPIRIT_GRADE))
+                .thenComparing(row -> stringTag(row, sourceKey));
+    }
+
+    private static String stringTag(ItemStack row, String key) {
+        CompoundTag tag = row.getTag();
+        return tag == null ? "" : tag.getString(key);
+    }
 
     /**
      * A60.1: pouches (and the backpack spread) sort by infusion path
