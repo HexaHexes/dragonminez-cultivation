@@ -17,13 +17,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * its array is length 6 - slots 6/7 would AIOOBE - so the two keys
  * are answered here. {@code hexCorner(6/7)} then runs the stock ENE
  * body (safe: that exact body already runs for the ENE corner) and
- * builds one {@code Tip}; its three content arguments are swapped
- * for the corner's own content before the record is created - no
- * record type of theirs is ever referenced, the slot travels through
- * a private static field (one render thread builds one tooltip at a
- * time).
+ * builds one {@code Tip}; its description and extras arguments are
+ * swapped for the corner's own content before the record is created
+ * (the title needs no swap - canon A68: stock titles from
+ * {@code statKey}, which this mixin already answers, so the stock
+ * {@code tr(statKey).BOLD} builds {@code KPR}/{@code BPR} exactly
+ * like every stock corner) - no record type of theirs is ever
+ * referenced, the slot travels through a private static field (one
+ * render thread builds one tooltip at a time).
  *
- * <p>Three {@code @ModifyArg}s, not one {@code @ModifyArgs}: the
+ * <p>Two {@code @ModifyArg}s, not one {@code @ModifyArgs}: the
  * Args helper needs a synthetic {@code Args$N} class this pack's
  * ModLauncher chain fails to serve at first use (paid for at runtime
  * - {@code NoClassDefFoundError} in {@code StatsPage.refresh}), and
@@ -76,33 +79,13 @@ public final class StatsOctagonTextsMixin {
     }
 
     /**
-     * The purity corners' title: the full attribute name, bold
-     * (ruling 2's two-key split - the label keeps the abbreviation).
-     * The stock body left ENE's title in place (its tableswitch
-     * default), which is junk for a cost divisor.
-     *
-     * @param title the stock title (replaced for slots 6/7)
-     * @return the corner's own title, stock otherwise
-     */
-    @ModifyArg(method = "hexCorner(Lcom/dragonminez/common/stats/StatsData;I)"
-            + "Lcom/yami/dmzsparking/client/menu/frame/StatsTexts$Tip;",
-            at = @At(value = "INVOKE",
-                    target = "Lcom/yami/dmzsparking/client/menu/frame"
-                            + "/StatsTexts$Tip;<init>(Lnet/minecraft/network"
-                            + "/chat/Component;Ljava/util/List;Ljava/util/"
-                            + "List;I)V"),
-            index = 0)
-    private static Component cultivation$cornerTitle(Component title) {
-        int stat = cultivation$corner;
-        if (stat != PurityRows.KPR && stat != PurityRows.BPR) {
-            return title;
-        }
-        return PurityRows.title(stat);
-    }
-
-    /**
-     * The purity corners' description: the divisor semantics (the
-     * stock body left ENE's two lines in place).
+     * The purity corners' title needs NO replacement (canon A68):
+     * the stock body titles with {@code tr(statKey(stat)).BOLD}
+     * (CFR StatsTexts.java:606) and {@code statKey} is already
+     * answered for slots 6/7 by this class's HEAD inject, so the
+     * stock path builds {@code KPR}/{@code BPR} bold - title ==
+     * label, the stock convention. The old full-name swap is gone
+     * with ruling 2's title superseded.
      *
      * @param desc the stock description (replaced for slots 6/7)
      * @return the corner's own description, stock otherwise
