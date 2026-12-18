@@ -24,15 +24,17 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * it a factor on OTHER stats instead), so this channel never pays
  * SPIRITUAL - FLAGGED for the owner.</p>
  *
- * <p><b>Hook placement</b> (one call per growth seam, flagged):
- * {@code AspectCatalog.pay} carries aspect-focus yields, the A69
- * breakthrough purity grants and the herb permanent gains - all
- * three funnel through it - and {@code PurityPurchase.buy} carries
- * AP purchases. No double count: a sit's yield pays EXACTLY ONE
- * focus target ({@code FocusWriters}' switch - realm accrual and
- * aspect growth are mutually exclusive), the login rebuild replays
- * the ledger through {@code payBonus} (never {@code pay}), and the
- * realm/trickle writers never enter these seams.</p>
+ * <p><b>Hook placement</b> (canon A88.2 - one call, flagged): the
+ * ONLY hook is {@code AspectCatalog.pay}, which carries aspect-focus
+ * yields, the A69 breakthrough purity grants and the herb permanent
+ * gains - all three funnel through it. AP purchases are EXCLUDED
+ * (DMZ's six main stats and our {@code PurityPurchase.buy}): they
+ * grow the stat but never trickle. No double count: a sit's yield
+ * pays EXACTLY ONE focus target ({@code FocusWriters}' switch -
+ * realm accrual and aspect growth are mutually exclusive), the
+ * login rebuild replays the ledger through {@code payBonus} (never
+ * {@code pay}), and the realm/trickle writers never enter this
+ * seam.</p>
  */
 public final class StatGrowthTrickle {
 

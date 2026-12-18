@@ -277,7 +277,7 @@ public final class LeyFengShuiGameTests {
         boolean wasEnabled = enabled.get();
         boolean wasFallback = fallback.get();
         try {
-            enabled.set(false);
+            GameTestUtil.setKnobSticky(enabled, false);
             if (CultivationConfig.leyEnabled()) {
                 throw new IllegalStateException("the ley switch must take");
             }
@@ -299,7 +299,7 @@ public final class LeyFengShuiGameTests {
                 throw new IllegalStateException("ley off with the default"
                         + " fallback must spawn nothing");
             }
-            fallback.set(true);
+            GameTestUtil.setKnobSticky(fallback, true);
             SpiritSpawnMath.Factors stock = SpiritSpawnMath.factors(
                     false, 0.0D, 0.0D, CultivationConfig
                             .leySpawnStockFallback(), curves);
@@ -310,8 +310,8 @@ public final class LeyFengShuiGameTests {
                         + " must restore the base rates exactly");
             }
         } finally {
-            enabled.set(wasEnabled);
-            fallback.set(wasFallback);
+            GameTestUtil.setKnobSticky(enabled, wasEnabled);
+            GameTestUtil.setKnobSticky(fallback, wasFallback);
         }
         helper.succeed();
     }
@@ -342,8 +342,8 @@ public final class LeyFengShuiGameTests {
         double wasChance = chance.get();
         double wasAttempts = attempts.get();
         try {
-            chance.set(0.5D);
-            attempts.set(8.0D);
+            GameTestUtil.setKnobSticky(chance, 0.5D);
+            GameTestUtil.setKnobSticky(attempts, 8.0D);
             if (Math.abs(CultivationConfig.leySpawnBeastChance()
                     - 0.5D) > 1.0E-12D
                     || Math.abs(CultivationConfig
@@ -362,8 +362,8 @@ public final class LeyFengShuiGameTests {
                         + " must reach the roll (got " + driven + ")");
             }
         } finally {
-            chance.set(wasChance);
-            attempts.set(wasAttempts);
+            GameTestUtil.setKnobSticky(chance, wasChance);
+            GameTestUtil.setKnobSticky(attempts, wasAttempts);
         }
         helper.succeed();
     }
@@ -528,7 +528,7 @@ public final class LeyFengShuiGameTests {
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
                 new ItemStack(net.minecraft.world.item.Items.DIAMOND_PICKAXE));
         try {
-            knob.set(0.5D);
+            GameTestUtil.setKnobSticky(knob, 0.5D);
             if (Math.abs(CultivationConfig.spiritOreDropChance() - 0.5D)
                     > 1.0E-12D) {
                 throw new IllegalStateException("the knob must drive the"
@@ -538,7 +538,7 @@ public final class LeyFengShuiGameTests {
             // The live seam with the chance off: an iron-ore break as a
             // real (non-creative) player with a proper tool must drop
             // nothing, whatever the ley under the structure reads.
-            knob.set(0.0D);
+            GameTestUtil.setKnobSticky(knob, 0.0D);
             SpiritOreDrops.onBlockBreak(new BlockEvent.BreakEvent(level, pos,
                     Blocks.IRON_ORE.defaultBlockState(), player));
             if (countSpiritOreDrops(level, pos) != 0) {
@@ -548,7 +548,7 @@ public final class LeyFengShuiGameTests {
             // Chance on: the seam either finds a dead ley (no drop) or
             // spawns exactly one stamped ore - never two, never a
             // malformed stamp.
-            knob.set(1.0D);
+            GameTestUtil.setKnobSticky(knob, 1.0D);
             SpiritOreDrops.onBlockBreak(new BlockEvent.BreakEvent(level, pos,
                     Blocks.IRON_ORE.defaultBlockState(), player));
             int drops = countSpiritOreDrops(level, pos);
@@ -569,7 +569,7 @@ public final class LeyFengShuiGameTests {
                 }
             }
         } finally {
-            knob.set(was);
+            GameTestUtil.setKnobSticky(knob, was);
         }
         helper.succeed();
     }

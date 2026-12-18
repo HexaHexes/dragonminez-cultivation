@@ -172,7 +172,7 @@ public final class MeditationGameTests {
                 ? cultivationLeyEnabled() : null;
         boolean wasLey = leyEnabled != null && leyEnabled.get();
         if (leyEnabled != null) {
-            leyEnabled.set(false);
+            GameTestUtil.setKnobSticky(leyEnabled, false);
         }
         try {
             double figureBefore = stats.getTpSourceMultiplier(TpSource.KILL);
@@ -229,7 +229,7 @@ public final class MeditationGameTests {
             }
         } finally {
             if (leyEnabled != null) {
-                leyEnabled.set(wasLey);
+                GameTestUtil.setKnobSticky(leyEnabled, wasLey);
             }
         }
         helper.succeed();
@@ -294,7 +294,7 @@ public final class MeditationGameTests {
         // stock budget behaviour is what gets graded.
         ForgeConfigSpec.BooleanValue knob = noTimeLimits();
         boolean was = knob.get();
-        knob.set(false);
+        GameTestUtil.setKnobSticky(knob, false);
         try {
             // Same grounded fake player as the payout test: Sparking refuses
             // airborne starts and the interruption rules expect the floor.
@@ -345,7 +345,7 @@ public final class MeditationGameTests {
             }
             helper.succeed();
         } finally {
-            knob.set(was);
+            GameTestUtil.setKnobSticky(knob, was);
         }
     }
 
@@ -474,7 +474,7 @@ public final class MeditationGameTests {
             ForgeConfigSpec.BooleanValue enabled = cultivationEnabled();
             boolean wasEnabled = enabled.get();
             try {
-                enabled.set(false);
+                GameTestUtil.setKnobSticky(enabled, false);
                 if (CultivationConfig.enabled()) {
                     throw new IllegalStateException("the config-off switch must take");
                 }
@@ -492,7 +492,7 @@ public final class MeditationGameTests {
                             + ", sign stack " + stockSign + ")");
                 }
             } finally {
-                enabled.set(wasEnabled);
+                GameTestUtil.setKnobSticky(enabled, wasEnabled);
             }
         }
 
@@ -586,11 +586,11 @@ public final class MeditationGameTests {
         // knob off for this run and restore whatever it held.
         ForgeConfigSpec.BooleanValue knob = noTimeLimits();
         boolean was = knob.get();
-        knob.set(false);
+        GameTestUtil.setKnobSticky(knob, false);
         try {
             autoEndOutlineState(helper);
         } finally {
-            knob.set(was);
+            GameTestUtil.setKnobSticky(knob, was);
         }
     }
 
@@ -741,7 +741,7 @@ public final class MeditationGameTests {
                 helper.getLevel().getServer().getCommands().getDispatcher();
         TickEvent.PlayerTickEvent endPhase = new TickEvent.PlayerTickEvent(
                 TickEvent.Phase.END, player);
-        knob.set(true);
+        GameTestUtil.setKnobSticky(knob, true);
         try {
             dispatchMeditate(dispatcher, player);
             if (!Meditation.meditating(player.getUUID())) {
@@ -764,7 +764,7 @@ public final class MeditationGameTests {
                         + " exhausted budget must not end the sit");
             }
         } finally {
-            knob.set(was);
+            GameTestUtil.setKnobSticky(knob, was);
             if (Meditation.meditating(player.getUUID())) {
                 dispatchMeditate(dispatcher, player);
             }
@@ -1042,7 +1042,7 @@ public final class MeditationGameTests {
         ForgeConfigSpec.BooleanValue allow = booleanKnob(
                 "MEDITATION_ALLOW_TRAINING_ZONES");
         try {
-            allow.set(false);
+            GameTestUtil.setKnobSticky(allow, false);
             if (CultivationConfig.meditationAllowTrainingZones()) {
                 throw new IllegalStateException(
                         "the knob must turn the removal off");
@@ -1057,7 +1057,7 @@ public final class MeditationGameTests {
                         "with the knob off a normal spot must still pay");
             }
         } finally {
-            allow.set(true);
+            GameTestUtil.setKnobSticky(allow, true);
         }
         helper.succeed();
     }
@@ -1097,7 +1097,7 @@ public final class MeditationGameTests {
             worlds.put(dimId, 8.0D);
 
             // Knob off: the stock block zeroes the zone's sit.
-            allow.set(false);
+            GameTestUtil.setKnobSticky(allow, false);
             double blocked = sitQuiet(helper, dispatcher, player);
             if (blocked > 0.0D) {
                 throw new IllegalStateException(
@@ -1106,14 +1106,14 @@ public final class MeditationGameTests {
             }
 
             // Knob on: the same zone pays a full yield (A75).
-            allow.set(true);
+            GameTestUtil.setKnobSticky(allow, true);
             double paid = sitOnce(helper, dispatcher, player);
             if (!(paid > 0.0D)) {
                 throw new IllegalStateException(
                         "with the block removed the zone's sit must pay");
             }
         } finally {
-            allow.set(true);
+            GameTestUtil.setKnobSticky(allow, true);
             if (wasGravity == null) {
                 worlds.remove(dimId);
             } else {

@@ -27,23 +27,29 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * the same shape applied to stamina and health costs.
  *
  * <p>Each is a divisor on its cost family: 1.0 is neutral, anything
- * above discounts. The bases ship at 1.0 (can only ever discount) and
- * focus payouts compose as an additive modifier, so both are
+ * above discounts. The attribute still stores ruling 4's span (1.0
+ * -&gt; 10.0), but since canon A79.4.6 every funnel divides by the
+ * ONE shared formula {@code 1 + statPoints x purity.discountScale}
+ * - the same shape and value the A79 curve's accrual uses - so the
+ * anchor's points ({@code purity.statAnchor}, 10000 by default) are
+ * the full-value stat at a 30% discount (0.6998). Focus payouts
+ * compose as an additive modifier, so both attributes are
  * registered through forge's attribute-modification event (mod bus)
  * like DMZ's own main stats - players carry them from day one, mock
  * players included.</p>
  *
- * <p><b>Composition point (ruling 4).</b> The attribute is the ONE
- * place a purity stat composes: the stat's displayed/purchasable
- * value is this attribute's span (1.0 -&gt; 10.0) read in the
- * configured anchor's units, so 0 stat points is the neutral 1.0
- * divisor and the anchor's points ({@code purity.statAnchor}, 10000
- * by default) is the full 10.0 benefit. Both channels that grow the stat - focus
- * payouts and AP purchases - write this one attribute; the divisor
- * seams ({@code KiCostPurityMixin}, {@code FormDrainPurityMixin},
- * the stamina/health funnels) read it exactly once per cost; the
- * configurable cost multipliers live at their resource's funnel, a
- * separate factor on a separate path. Nothing scales a cost twice.</p>
+ * <p><b>Composition point (ruling 4 + A79.4.6).</b> The attribute
+ * is the ONE place a purity stat composes: the stat's
+ * displayed/purchasable value is this attribute's span read in the
+ * configured anchor's units, both channels that grow the stat -
+ * focus payouts and AP purchases - write this one attribute, and
+ * {@link #effectiveDivisor} turns its points into the divisor every
+ * cost seam ({@code KiCostPurityMixin}, {@code FormDrainPurityMixin},
+ * the stamina/health funnels) divides by exactly once per cost,
+ * with the spiritual realm factor multiplying that divisor once
+ * (A72). The configurable cost multipliers live at their resource's
+ * funnel, a separate factor on a separate path. Nothing scales a
+ * cost twice.</p>
  */
 public final class CultivationAttributes {
 
@@ -111,28 +117,34 @@ public final class CultivationAttributes {
     }
 
     /**
-     * The divisor both cost mixins divide by: the holder's live ki
-     * Purity, or 1.0 when the holder has no usable one (no player, no
-     * attribute, a non-finite or non-positive value) - the neutral
-     * divisor, so stock costs stand.
+     * The ki divisor the cost mixins divide by - the shared A79.4.6
+     * formula ({@code 1 + statPoints x purity.discountScale} x the
+     * spiritual factor) read through
+     * {@link #effectiveCostDivisor(StatsData)}, or 1.0 when the
+     * holder has no usable one, so stock costs stand.
      *
      * @param data the payer's stats (null reads as stock)
      * @return the divisor to discount the raw price by
      */
     public static double costDivisor(StatsData data) {
-        return purityValue(data == null ? null : data.getPlayer(), "ki_purity");
+        return effectiveCostDivisor(data);
     }
 
     /**
-     * Canon A72: the divisor a cost funnel actually divides by - the
-     * stored purity (the ONE attribute every channel writes) times the
-     * holder's spiritual realm factor. This is the purity half's
-     * composition point: AP purchase and the breakthrough/focus gains
-     * all land additively in the attribute, the spirit path multiplies
-     * the result once here, so the three channels can never count the
-     * same growth twice. The raw {@link #purityValue} stays the
-     * storage/display/purchase reading (row values, the AP cap, the
-     * tooltip) - only the funnels see the spirit-scaled number.
+     * Canon A79.4.6: the divisor every resource-cost funnel divides
+     * by - ONE formula and value across the whole board: the ki,
+     * stamina and health funnels (and the A79 curve's accrual, which
+     * uses the same {@code purity.discountScale}) all read
+     * {@code 1 + statPoints x purity.discountScale} - the stat's full
+     * value at the anchor's points - multiplied once by the holder's
+     * spiritual realm factor (canon A72's composition, unchanged).
+     * This is the purity half's composition point: AP purchase and
+     * the breakthrough/focus gains all land additively in the
+     * attribute, the spirit path multiplies the result once here, so
+     * the three channels can never count the same growth twice. The
+     * raw {@link #purityValue} stays the storage/display/purchase
+     * reading (row values, the AP cap, the tooltip) - only the
+     * funnels see this number.
      *
      * @param player the cost payer (null reads stock)
      * @param name the attribute name ({@code ki_purity} /
@@ -140,8 +152,10 @@ public final class CultivationAttributes {
      * @return the effective divisor (never below the neutral 1.0)
      */
     public static double effectiveDivisor(Player player, String name) {
-        return purityValue(player, name)
-                * RealmGradeMultiplier.spiritualFactor(player);
+        double points = Math.max(0.0D, statPoints(player, name));
+        double discount = 1.0D
+                + points * CultivationConfig.purityDiscountScale();
+        return discount * RealmGradeMultiplier.spiritualFactor(player);
     }
 
     /**

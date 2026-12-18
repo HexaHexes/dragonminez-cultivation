@@ -76,10 +76,12 @@ public final class XpCurveGameTests {
     }
 
     /**
-     * Config knobs read (canon A79/A79.1/A79.2/A88.1): the five
-     * curve parameters at the owner's defaults (100 / 2.2 / 0.16 /
-     * 4.0 / 0), the realm-1 total their sum pins (1,753), the
-     * accrual rate, and the stat-trickle ratio at its 1:1 default.
+     * Config knobs read (canon A79/A79.1/A79.2/A79.4.6/A88.1): the
+     * four curve parameters at the owner's defaults (100 / 2.2 /
+     * 0.16 / 4.0), the shared purity discount (0.0000429 - the same
+     * knob the cost funnels divide by), the realm-1 total their sum
+     * pins (1,753), the accrual rate, and the stat-trickle ratio at
+     * its 1:1 default.
      *
      * @param helper the running test
      */
@@ -103,10 +105,12 @@ public final class XpCurveGameTests {
                     + " the owner's 4.0 (A79.1), got "
                     + CultivationConfig.xpDivineJump());
         }
-        if (Math.abs(CultivationConfig.xpPurityScale() - 0.0D) > 1.0E-12D) {
-            throw new IllegalStateException("xpCurve.purityScale must default to"
-                    + " the still-flagged 0.0, got "
-                    + CultivationConfig.xpPurityScale());
+        if (Math.abs(CultivationConfig.purityDiscountScale() - 0.0000429D)
+                > 1.0E-12D) {
+            throw new IllegalStateException("purity.discountScale must default to"
+                    + " the owner's 0.0000429 - the shared 30%-at-10000"
+                    + " discount (A79.4.6), got "
+                    + CultivationConfig.purityDiscountScale());
         }
         if (Math.abs(CultivationConfig.progressRateMultiplier() - 1.0D)
                 > 1.0E-12D) {
@@ -180,18 +184,24 @@ public final class XpCurveGameTests {
         GameTestUtil.expectNear(data.layerProgress(Track.PHYSICAL), strGrowth,
                 "physical progress must not move on energy growth");
 
-        // AP purchases are growth too (A69's channel list): whole row
-        // points land at the same 1:1 seam.
+        // Canon A88.2: AP purchases are EXCLUDED from the trickle -
+        // the stat grows, the meridians do not.
         StatsData stats = player.getCapability(StatsCapability.INSTANCE)
                 .resolve()
                 .orElseThrow(() -> new IllegalStateException("StatsData missing"));
+        double divisorBefore = CultivationAttributes.purityValue(
+                player, AspectCatalog.KI_PURITY);
         stats.getResources().addPendingAttributePoints(3);
         if (PurityPurchase.buy(player, AspectCatalog.KI_PURITY, 3) != 3) {
             throw new IllegalStateException("the AP purchase must spend three"
                     + " points on ki Purity");
         }
-        GameTestUtil.expectNear(data.layerProgress(Track.ENERGY),
-                kiPoints + 3.0D, "three bought points must pay three meridians");
+        if (CultivationAttributes.purityValue(player,
+                AspectCatalog.KI_PURITY) <= divisorBefore) {
+            throw new IllegalStateException("the purchase must grow the stat");
+        }
+        GameTestUtil.expectNear(data.layerProgress(Track.ENERGY), kiPoints,
+                "an AP purchase must trickle 0 meridians (A88.2)");
 
         // The grant fires through the same pay seam: the ladder
         // resets first, so the fresh realm opens with exactly the
@@ -402,6 +412,23 @@ public final class XpCurveGameTests {
         GameTestUtil.expectNear(
                 StatGrowthTrickle.growthPoints("str", delta), delta,
                 "a main-stat delta must pass through in stat units");
+
+        // The shared discount is LIVE (canon A79.4.6): the full stat
+        // value - 10000 points - divides accrual and cost by 1.429
+        // (the owner's 30% discount), so 100 points bank 142.9.
+        player.getAttribute(CultivationAttributes.KI_PURITY.get())
+                .setBaseValue(10.0D);
+        GameTestUtil.expectNear(
+                CultivationAttributes.xpPurityPoints(player, Track.ENERGY),
+                10000.0D, "the full stat value must read 10000 points");
+        GameTestUtil.expectNear(
+                CultivationAttributes.effectiveDivisor(player,
+                        AspectCatalog.KI_PURITY),
+                1.429D, "the cost divisor at full value must be 1.429");
+        CultivationData data = data(player);
+        pay(player, data, Track.ENERGY, 100.0D);
+        GameTestUtil.expectNear(data.layerProgress(Track.ENERGY), 142.9D,
+                "100 points at the full-stat divisor must bank 142.9");
     }
 
     /**

@@ -345,21 +345,25 @@ public final class PurityGameTests {
             throw new IllegalStateException(
                     "players must carry blood_purity");
         }
-        AttributeWrites.addGain(bloodInstance, AspectCatalog.SOURCE, 1.0D);
-        if (CultivationAttributes.purityValue(player,
-                "blood_purity") != 2.0D) {
-            throw new IllegalStateException(
-                    "blood Purity must read 2.0 for the division check");
-        }
+        // Canon A79.4.6: the ONE shared formula divides every funnel
+        // - 1 + statPoints x 0.0000429. 0.9 divisor units = 1000
+        // points at the default anchor, so the divisor is 1.0429.
+        AttributeWrites.addGain(bloodInstance, AspectCatalog.SOURCE, 0.9D);
+        expectNear(CultivationAttributes.purityValue(player, "blood_purity"),
+                1.9D, "blood Purity must read 1.9 for the division check");
+        expectNear(CultivationAttributes.statPoints(player, "blood_purity"),
+                1000.0D, "0.9 divisor units must read 1000 stat points");
         resources.addStamina(1000.0F);
         float dividedBefore = resources.getCurrentStamina();
         resources.removeStamina(0.5F);
         double spentDivided = dividedBefore - resources.getCurrentStamina();
-        double expectedDivided = expectedNeutral / 2.0D;
+        double expectedDivided = quarterSpent(dividedBefore,
+                expectedNeutral / 1.0429D);
         if (Math.abs(spentDivided - expectedDivided) > 1.0E-3D) {
             throw new IllegalStateException(
-                    "purity must divide the scaled cost once, got "
-                            + spentDivided + " expected " + expectedDivided);
+                    "purity must divide the scaled cost by 1.0429 once (over"
+                            + " DMZ's quarter grid), got " + spentDivided
+                            + " expected " + expectedDivided);
         }
 
         // The knob overrides the default across the whole
@@ -376,7 +380,7 @@ public final class PurityGameTests {
                     "the costs.baseScale knob must stay reachable", e);
         }
         try {
-            baseScale.set(20.0D);
+            GameTestUtil.setKnobSticky(baseScale, 20.0D);
             resources.addEnergy(1000.0F);
             float knobBefore = resources.getCurrentEnergy();
             resources.removeEnergy(0.5F);
@@ -389,8 +393,41 @@ public final class PurityGameTests {
                                 + spentKnob + " expected " + expectedKnob);
             }
         } finally {
-            baseScale.set(10.0D);
+            GameTestUtil.setKnobSticky(baseScale, 10.0D);
         }
+
+        // Across the whole board (A79.4.6): ki Purity at 1000 points
+        // answers ONE shared divisor with blood - the ki calculation
+        // sites divide by it; removeEnergy stays undiscounted by design.
+        Attribute ki = ForgeRegistries.ATTRIBUTES.getValue(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID,
+                        "ki_purity"));
+        if (ki == null) {
+            throw new IllegalStateException("ki_purity attribute must register");
+        }
+        AttributeInstance kiInstance = player.getAttribute(ki);
+        if (kiInstance == null) {
+            throw new IllegalStateException("players must carry ki_purity");
+        }
+        AttributeWrites.addGain(kiInstance, AspectCatalog.SOURCE, 0.9D);
+        resources.addEnergy(1000.0F);
+        float chokeBefore = resources.getCurrentEnergy();
+        resources.removeEnergy(0.5F);
+        double chokeSpent = chokeBefore - resources.getCurrentEnergy();
+        double chokeExpected = quarterSpent(chokeBefore, expectedKi);
+        if (Math.abs(chokeSpent - chokeExpected) > 1.0E-3D) {
+            throw new IllegalStateException(
+                    "the removeEnergy choke point must stay undiscounted, got "
+                            + chokeSpent + " expected " + chokeExpected);
+        }
+        expectNear(CultivationAttributes.effectiveDivisor(player, "ki_purity"),
+                1.0429D, "the ki divisor at 1000 points");
+        expectNear(CultivationAttributes.effectiveDivisor(player,
+                        "blood_purity"),
+                CultivationAttributes.effectiveDivisor(player, "ki_purity"),
+                "ki and blood must answer ONE shared divisor (A79.4.6)");
+        expectNear(CultivationConfig.purityDiscountScale(), 0.0000429D,
+                "the shared discount scale must ship the owner's 0.0000429");
         helper.succeed();
     }
 
@@ -485,7 +522,7 @@ public final class PurityGameTests {
         ForgeConfigSpec.DoubleValue knee = doubleKnob("CURVE_KNEE");
         double wasKnee = CultivationConfig.curveKnee();
         try {
-            knee.set(1.0D);
+            GameTestUtil.setKnobSticky(knee, 1.0D);
             Player player = helper.makeMockPlayer();
             CultivationData data = player.getCapability(CultivationData.INSTANCE)
                     .resolve()
@@ -523,7 +560,7 @@ public final class PurityGameTests {
                         "decaying must never cap: the value must keep rising");
             }
         } finally {
-            knee.set(wasKnee);
+            GameTestUtil.setKnobSticky(knee, wasKnee);
         }
         helper.succeed();
     }
@@ -593,7 +630,7 @@ public final class PurityGameTests {
                 "PURITY_BREAKTHROUGH_GAIN");
         double wasGain = CultivationConfig.purityBreakthroughGain();
         try {
-            gain.set(0.0D);
+            GameTestUtil.setKnobSticky(gain, 0.0D);
             Player player = helper.makeMockPlayer();
             CultivationData data = player.getCapability(CultivationData.INSTANCE)
                     .resolve()
@@ -622,7 +659,7 @@ public final class PurityGameTests {
                                 + " channel off");
             }
         } finally {
-            gain.set(wasGain);
+            GameTestUtil.setKnobSticky(gain, wasGain);
         }
         helper.succeed();
     }
@@ -799,7 +836,7 @@ public final class PurityGameTests {
             GameTestUtil.fillTrack(data, Track.SPIRITUAL);
 
             double strDefault = dmz.getTotalMultiplier("STR");
-            scale.set(0.0D);
+            GameTestUtil.setKnobSticky(scale, 0.0D);
             double knobRead = CultivationConfig.realmSpiritualScale();
             double strOff = dmz.getTotalMultiplier("STR");
             expectNear(strOff, 1.0D + perGrade * 9.0D,
@@ -823,18 +860,18 @@ public final class PurityGameTests {
                             AspectCatalog.BLOOD_PURITY),
                     "with the scale off, the funnel must read the raw divisor");
         } finally {
-            scale.set(wasScale);
+            GameTestUtil.setKnobSticky(scale, wasScale);
         }
         helper.succeed();
     }
 
     /**
      * Canon A72 x A69 x AP composition: the three raw channels stack
-     * in the attribute/ledger (one modifier, one sum), the spirit
-     * factor multiplies that raw divisor exactly ONCE at the funnel,
-     * the purchasable row points stay raw (AP contract untouched by
-     * the spirit factor), and the row's realm line keeps reading the
-     * own-track factor alone.
+     * in the attribute/ledger (one modifier, one sum), the shared
+     * A79.4.6 divisor (1 + points x discountScale) takes the spirit
+     * factor exactly ONCE at the funnel, the purchasable row points
+     * stay raw (AP contract untouched by the spirit factor), and the
+     * row's realm line keeps reading its own-track factor alone.
      */
     @GameTest(template = "empty")
     public static void spiritual_purity_composition_single_multiply(
@@ -874,10 +911,17 @@ public final class PurityGameTests {
                         AspectCatalog.SOURCE), total,
                 "the one modifier must carry the ledger sum");
 
-        // The spirit factor multiplies ONCE, at the funnel only.
+        // The spirit factor multiplies ONCE, at the funnel only -
+        // the divisor itself is the shared A79.4.6 formula
+        // (1 + stat points x purity.discountScale).
+        double points = total * CultivationConfig.purityStatAnchor()
+                / CultivationAttributes.DIVISOR_SPAN;
         expectNear(CultivationAttributes.effectiveDivisor(player,
-                AspectCatalog.BLOOD_PURITY), raw * spirit,
-                "the funnel must read raw x spirit exactly once");
+                        AspectCatalog.BLOOD_PURITY),
+                (1.0D + points * CultivationConfig.purityDiscountScale())
+                        * spirit,
+                "the funnel must read 1 + points x discountScale, x spirit"
+                        + " exactly once");
 
         // The purchasable row stays raw: the spirit factor never
         // inflates the AP contract or the displayed points.
@@ -946,6 +990,24 @@ public final class PurityGameTests {
                     "the spirit factor must reach the injected total");
         }
         helper.succeed();
+    }
+
+    /**
+     * The measured spend over DMZ's quarter grid: every pool write
+     * rounds to the nearest 0.25 ({@code Resources.roundToQuarter}
+     * inside {@code clampToMax}, javap-verified), so a divided
+     * cost's delta is the raw scaled value quantized through that
+     * grid - the neutral spends pass untouched only because 7.5 and
+     * 15.0 are already quarter-aligned.
+     *
+     * @param before the pool reading before the spend
+     * @param rawScaled the cost the funnel computed, pre-grid
+     * @return the delta the pool will actually show
+     */
+    private static double quarterSpent(double before, double rawScaled) {
+        double after = Math.round(Math.max(0.0D, before - rawScaled) * 4.0D)
+                / 4.0D;
+        return before - after;
     }
 
     /**
