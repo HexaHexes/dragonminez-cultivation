@@ -287,24 +287,5 @@ public final class PurityRows {
     public static String bonusText(double divisor) {
         return DisplayPrecision.format(Locale.ROOT, divisor);
     }
-
-    /**
-     * DMZ's "modified" colour convention: the neutral stat (0
-     * points) renders plain, any cultivation- or AP-raised value
-     * renders yellow. The two constants are byte-for-byte the pair
-     * the stock helpers emit - javap of {@code StatsTexts.statColour}
-     * shows {@code ldc 16776960} / {@code ldc_w 16766891}, and the
-     * DMZ screen's loop carries the same pair (its {@code diff}
-     * branch at renderStatsInfo offset 1679/1685) - and each screen
-     * composes them exactly as it composes stock's (Sparking:
-     * {@code 0xFF000000 | colour}, DMZ: the raw int), so a purity
-     * row's value is the same colour as STR..ENE's in every state.
-     *
-     * @param points the stat in points
-     * @return {@code 16776960} (0xFFFF00) or {@code 16766891}
-     */
-    public static int colour(int points) {
-        return points > 0 ? 16776960 : 16766891;
-    }
 }
 //?}
