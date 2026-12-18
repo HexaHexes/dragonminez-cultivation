@@ -19,6 +19,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.FormattedCharSequence;
 import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
 import org.bitwisemadness.dragonminezcultivation.client.PurityRows;
+import org.bitwisemadness.dragonminezcultivation.client.PurityValueColour;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationNetwork;
@@ -374,7 +375,7 @@ public final class StatsPurityRowsMixin {
         MutableComponent value = MenuPaint.lit(PurityRows.valueText(points));
         MenuPaint.text(graphics, font, value,
                 box.right() - 26 - font.width(value), y,
-                0xFF000000 | PurityRows.colour(points), false);
+                0xFF000000 | PurityValueColour.statColour(), false);
         float width = Math.max(25, font.width(label));
         if (mouseX >= x0 && mouseX <= x0 + width
                 && mouseY >= y && mouseY <= y + 8.0F) {

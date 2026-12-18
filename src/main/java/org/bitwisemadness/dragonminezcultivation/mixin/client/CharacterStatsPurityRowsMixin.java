@@ -12,6 +12,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.bitwisemadness.dragonminezcultivation.client.PurityRows;
+import org.bitwisemadness.dragonminezcultivation.client.PurityValueColour;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -216,7 +217,7 @@ public final class CharacterStatsPurityRowsMixin {
         int points = PurityRows.points(stat);
         TextUtil.drawStringWithBorder(graphics, font,
                 screen.txt(PurityRows.valueText(points)), 75, y,
-                PurityRows.colour(points), 0);
+                PurityValueColour.statColour(), 0);
         int mouseX = cultivation$mouseX;
         int mouseY = cultivation$mouseY;
         if (mouseX >= 42 && mouseX <= 67 && mouseY >= y && mouseY <= y + 9) {
