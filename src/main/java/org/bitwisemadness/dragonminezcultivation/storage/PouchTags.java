@@ -7,6 +7,7 @@ import net.minecraft.world.item.ItemStack;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.item.PouchCategory;
 import org.bitwisemadness.dragonminezcultivation.item.TabMatrix;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
  * Every stamped NBT key the alchemy items carry - the single server-side
@@ -35,6 +36,34 @@ public final class PouchTags {
     public static final String INFUSION_KI = "KI";
     /** The {@code DEMONIC} infusion currency. */
     public static final String INFUSION_DEMONIC = "DEMONIC";
+
+    /**
+     * A37/A37.1's infusion-to-path map off a live stack: demonic
+     * infusion is the PHYSICAL (body) path, ki - and an unstamped
+     * stack, which tints ki - is the ENERGY path. The spiritual path
+     * is never reached by an infusion (A37.1). This is the tooltip
+     * side's reading of the same rule the client tint applies.
+     *
+     * @param stack the stamped stack (pouch or artifact)
+     * @return the path the stack's infusion maps to
+     */
+    public static Track infusionPath(ItemStack stack) {
+        return pathOf(infusionType(stack));
+    }
+
+    /**
+     * The pure string form of A37's map, kept free of item state so
+     * the unit suite pins the rule headless: {@code DEMONIC} reads
+     * PHYSICAL, everything else (ki, empty, unknown) reads ENERGY -
+     * the same default the pouch tint colours by.
+     *
+     * @param infusionType the stamped currency, may be null
+     * @return the mapped path
+     */
+    public static Track pathOf(String infusionType) {
+        return INFUSION_DEMONIC.equals(infusionType) ? Track.PHYSICAL
+                : Track.ENERGY;
+    }
     /** Accrual ledger toward capacity expansion; canon names it, M5 grows it. */
     public static final String GROWTH_XP = "growth_xp";
     /** Pill realm stage on its path's ladder (canon A11; key name flagged). */

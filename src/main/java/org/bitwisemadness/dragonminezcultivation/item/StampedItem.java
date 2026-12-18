@@ -2,6 +2,7 @@
 package org.bitwisemadness.dragonminezcultivation.item;
 
 import java.util.List;
+import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -150,6 +151,37 @@ public class StampedItem extends Item {
                             RealmTints.getGradeColor(grade))));
         }
         tooltip.add(line);
+    }
+
+    /**
+     * The A82 infusion-path line: which path the stack's infusion
+     * feeds, surfaced in the house tooltip pattern - one translatable
+     * line whose name segment wears the path colour (ki = aqua,
+     * body = red, spirit = light purple; FLAGGED wording and colours
+     * with the owner). Every pouch kind and the spatial backpack
+     * append it; the map is A37's ({@link PouchTags#infusionPath}),
+     * the same rule the item tint colours by, so an unstamped stack
+     * reads ki exactly as it tints.
+     *
+     * @param stack the stamped stack (pouch or artifact)
+     * @param tooltip the tooltip being built
+     */
+    public static void appendInfusionPath(ItemStack stack,
+                                          List<Component> tooltip) {
+        Track path = PouchTags.infusionPath(stack);
+        String nameKey = switch (path) {
+            case PHYSICAL -> "gui.dragonminez_cultivation.tooltip.infusion.body";
+            case SPIRITUAL -> "gui.dragonminez_cultivation.tooltip.infusion.spirit";
+            case ENERGY -> "gui.dragonminez_cultivation.tooltip.infusion.ki";
+        };
+        ChatFormatting color = switch (path) {
+            case PHYSICAL -> ChatFormatting.RED;
+            case SPIRITUAL -> ChatFormatting.LIGHT_PURPLE;
+            case ENERGY -> ChatFormatting.AQUA;
+        };
+        tooltip.add(Component.translatable(
+                "gui.dragonminez_cultivation.tooltip.infusionPath",
+                Component.translatable(nameKey).withStyle(color)));
     }
 
     /**

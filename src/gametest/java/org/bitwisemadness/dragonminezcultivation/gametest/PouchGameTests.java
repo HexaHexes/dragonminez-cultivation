@@ -1182,6 +1182,80 @@ public final class PouchGameTests {
         helper.succeed();
     }
 
+    /**
+     * A82: the infusion-path line rides every pouch and the spatial
+     * backpack - A37's map (demonic = body path, ki/unstamped = ki
+     * path, mirroring the tint default) surfaced as one translatable
+     * line whose name segment wears the path colour (aqua for ki,
+     * red for body; FLAGGED wording with the owner).
+     */
+    @GameTest(template = "empty")
+    public static void infusion_path_tooltip_lines(GameTestHelper helper) {
+        String lineKey = "gui.dragonminez_cultivation.tooltip.infusionPath";
+        String kiKey = "gui.dragonminez_cultivation.tooltip.infusion.ki";
+        String bodyKey = "gui.dragonminez_cultivation.tooltip.infusion.body";
+
+        // A demonic pouch reads the body path, name in red.
+        ItemStack demonic = new ItemStack(Items.POUCH_PILL.get());
+        demonic.getOrCreateTag().putString(PouchTags.INFUSION_TYPE,
+                PouchTags.INFUSION_DEMONIC);
+        assertInfusionLine(helper, demonic, lineKey, bodyKey, 0xFF5555);
+
+        // A ki pouch reads the ki path, name in aqua.
+        ItemStack ki = new ItemStack(Items.POUCH_PILL.get());
+        ki.getOrCreateTag().putString(PouchTags.INFUSION_TYPE,
+                PouchTags.INFUSION_KI);
+        assertInfusionLine(helper, ki, lineKey, kiKey, 0x55FFFF);
+
+        // An unstamped pouch tints ki (AlchemyTintHelper's default),
+        // so the line must read ki too - one rule, one answer.
+        assertInfusionLine(helper, new ItemStack(Items.POUCH_PILL.get()),
+                lineKey, kiKey, 0x55FFFF);
+
+        // The spatial backpack (registered only with SBP loaded) wears
+        // the same line; a blank stack reads ki as it tints.
+        Item backpack = Items.SPATIAL_BACKPACK.orElseThrow(
+                () -> new IllegalStateException(
+                        "the spatial backpack must register with SBP loaded"))
+                .get();
+        assertInfusionLine(helper, new ItemStack(backpack),
+                lineKey, kiKey, 0x55FFFF);
+        helper.succeed();
+    }
+
+    /**
+     * @param helper the test helper (supplies the level)
+     * @param stack the stack whose tooltip must carry the line
+     * @param lineKey the infusion line's translation key
+     * @param nameKey the path name key the line's argument must carry
+     * @param nameColor the path colour the name segment must wear
+     */
+    private static void assertInfusionLine(GameTestHelper helper,
+            ItemStack stack, String lineKey, String nameKey, int nameColor) {
+        List<Component> lines = new ArrayList<>();
+        stack.getItem().appendHoverText(stack, helper.getLevel(), lines,
+                TooltipFlag.NORMAL);
+        Component line = findTranslatable(lines, lineKey);
+        if (line == null) {
+            throw new IllegalStateException(
+                    "the tooltip must carry the infusion line, got " + lines);
+        }
+        if (!(line.getContents() instanceof TranslatableContents contents)
+                || contents.getArgs().length != 1
+                || !(contents.getArgs()[0] instanceof Component name)
+                || !(name.getContents() instanceof TranslatableContents nameContents)
+                || !nameKey.equals(nameContents.getKey())) {
+            throw new IllegalStateException(
+                    "the infusion line must name " + nameKey + ", got " + line);
+        }
+        int color = segmentColor(name);
+        if (color != nameColor) {
+            throw new IllegalStateException("the path name must wear "
+                    + Integer.toHexString(nameColor) + ", got "
+                    + Integer.toHexString(color));
+        }
+    }
+
     private static Slot slotWith(ItemStack stack) {
         return new Slot(new SimpleContainer(stack), 0, 0, 0);
     }
