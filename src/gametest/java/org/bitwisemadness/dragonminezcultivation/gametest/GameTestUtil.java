@@ -198,6 +198,29 @@ final class GameTestUtil {
     }
 
     /**
+     * Grants the holder DMZ's frost-demon divine form (canon A93.1:
+     * Gold Frieza): the {@code frostgodforms} STACK skill at level 1
+     * opens the frostgodforms group's first form ({@code golden},
+     * {@code unlockOnSkillLevel = 1}), which the A93.2 tag lists as
+     * divine - the frost-demon correction to the A93 boundary.
+     *
+     * @param player the holder to bless with Gold Frieza
+     */
+    static void unlockFrostGodForm(Player player) {
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(
+                        () -> new IllegalStateException("StatsData missing"));
+        stats.getCharacter().setRace("frostdemon");
+        stats.getSkills().registerDefaultSkill("frostgodforms", 4);
+        stats.getSkills().setSkillLevel("frostgodforms", 1);
+        if (stats.getSkills().getSkillLevel("frostgodforms") != 1) {
+            throw new IllegalStateException(
+                    "the frostgodforms skill must take level 1");
+        }
+    }
+
+    /**
      * The holder's DMZ stats (every A93/A94 assertion reads the
      * form-unlock state through them).
      *

@@ -1,17 +1,25 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.gametest;
 
-import io.netty.buffer.Unpooled;
 import com.dragonminez.common.stats.StatsData;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import io.netty.buffer.Unpooled;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.divinity.DivineFormTags;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.wish.ResetCultivationWish;
@@ -319,6 +327,116 @@ public final class DivinityGameTests {
     }
 
     /**
+     * Canon A93.1: Gold Frieza and Black Frieza are the frost
+     * demon race's divine forms - they live in the STACK group
+     * {@code frostgodforms} (formType {@code frostgodforms},
+     * members {@code golden}/{@code black}), which the A93.2 tag
+     * lists as divine. A frostdemon standing on the mortal cap is
+     * locked out until Gold Frieza ({@code frostgodforms.golden},
+     * unlockOnSkillLevel 1) unlocks, then the band into realm 10
+     * opens; without it the race stays non-divine even though every
+     * other shipped race carries a god-typed group.
+     */
+    @GameTest(template = "empty")
+    public static void frost_gold_frieza_opens_divine_band(
+            GameTestHelper helper) {
+        FakePlayer player = GameTestUtil.spiritPlayer(helper, "gold-frieza");
+        CultivationData data = cultivation(player);
+        GameTestUtil.dmzStats(player).getCharacter().setRace("frostdemon");
+        climbToMortalCap(data);
+
+        if (data.isDivine()) {
+            throw new IllegalStateException(
+                    "a frost demon without Gold Frieza must not be divine"
+                            + " (A93.1)");
+        }
+        if (data.canBreakthrough(Track.ENERGY)) {
+            throw new IllegalStateException(
+                    "the divine band must stay locked for a frost demon"
+                            + " without Gold Frieza");
+        }
+        GameTestUtil.unlockFrostGodForm(player);
+        if (!data.isDivine()) {
+            throw new IllegalStateException(
+                    "Gold Frieza must read as divinity (A93.1)");
+        }
+        if (!data.canBreakthrough(Track.ENERGY)) {
+            throw new IllegalStateException(
+                    "Gold Frieza must open the band for realm 10");
+        }
+        if (!data.tryBreakthrough(null, Track.ENERGY)
+                || data.tier(Track.ENERGY) != 9) {
+            throw new IllegalStateException(
+                    "the open band must take the breakthrough into realm 10");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A93.2: the divine-form TAG drives {@code isDivine()} -
+     * no code path decides the boundary. Through the reload seam
+     * (the same {@code apply} the datapack listener feeds): a group
+     * row makes an unlocked untagged form divine, a
+     * {@code group.form} row gates exactly that form (third is
+     * tagged but locked at skill level 1, so not divine; second is
+     * tagged and unlocked, so divine), and REMOVING the row revokes
+     * divinity on the next reload. The shipped set is snapshotted
+     * and restored around the windows so concurrent suite members
+     * always see the default rows.
+     */
+    @GameTest(template = "empty")
+    public static void divine_form_tag_rows_drive_divinity(
+            GameTestHelper helper) {
+        FakePlayer player = GameTestUtil.spiritPlayer(helper, "tag-driven");
+        CultivationData data = cultivation(player);
+        StatsData stats = GameTestUtil.dmzStats(player);
+        stats.getCharacter().setRace("frostdemon");
+        // evolutionforms rides the superforms skill (DMZ maps the
+        // superforms type to that skill); level 1 unlocks only
+        // "second" (unlockOnSkillLevel 1, no requisite).
+        stats.getSkills().registerDefaultSkill("superforms", 8);
+        stats.getSkills().setSkillLevel("superforms", 1);
+        if (stats.getSkills().getSkillLevel("superforms") != 1) {
+            throw new IllegalStateException(
+                    "the superforms skill must take level 1");
+        }
+
+        Set<String> shipped = DivineFormTags.INSTANCE.rows();
+        try {
+            if (data.isDivine()) {
+                throw new IllegalStateException(
+                        "an untagged group must not read divine (A93.2)");
+            }
+            applyTagRows(withRow(shipped, "evolutionforms"));
+            if (!data.isDivine()) {
+                throw new IllegalStateException(
+                        "a tagged group's unlocked form must read divine"
+                                + " (A93.2)");
+            }
+            applyTagRows(withRow(shipped, "evolutionforms.third"));
+            if (data.isDivine()) {
+                throw new IllegalStateException(
+                        "a group.form row must gate the exact form - third"
+                                + " stays locked at skill level 1");
+            }
+            applyTagRows(withRow(shipped, "evolutionforms.second"));
+            if (!data.isDivine()) {
+                throw new IllegalStateException(
+                        "the exact tagged unlocked form must read divine");
+            }
+            applyTagRows(shipped);
+            if (data.isDivine()) {
+                throw new IllegalStateException(
+                        "a removed row must revoke divinity on reload"
+                                + " (A93.2)");
+            }
+        } finally {
+            applyTagRows(shipped);
+        }
+        helper.succeed();
+    }
+
+    /**
      * Climbs the energy ladder to the mortal cap (tier 8) with the
      * ladder brimming - the state the divine band gate reads.
      *
@@ -347,6 +465,36 @@ public final class DivinityGameTests {
                 .resolve()
                 .orElseThrow(
                         () -> new IllegalStateException("CultivationData missing"));
+    }
+
+    /**
+     * Feeds rows through the tag's reload seam (the exact
+     * {@code DivineFormTags.apply} the datapack listener calls),
+     * replacing the state the way one datapack reload does.
+     *
+     * @param rows the divine-form rows to apply
+     */
+    private static void applyTagRows(Collection<String> rows) {
+        JsonObject file = new JsonObject();
+        JsonArray values = new JsonArray();
+        for (String row : rows) {
+            values.add(row);
+        }
+        file.add("values", values);
+        DivineFormTags.INSTANCE.apply(Map.of(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID,
+                        "gametest"), file));
+    }
+
+    /**
+     * @param rows the base row set
+     * @param row the row to add
+     * @return a copy of the base set with one row added
+     */
+    private static Set<String> withRow(Set<String> rows, String row) {
+        Set<String> next = new HashSet<>(rows);
+        next.add(row);
+        return next;
     }
 
     /**

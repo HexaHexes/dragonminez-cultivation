@@ -7,48 +7,45 @@ import com.dragonminez.common.stats.StatsCapability;
 import com.dragonminez.common.stats.StatsData;
 import com.dragonminez.common.util.TransformationsHelper;
 import com.dragonminez.server.storage.StorageManager;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.fml.ModList;
 
 /**
- * Canon A93's definition seam: divinity IS having a divine form
- * unlocked (DMZ/Sparking's own form-unlock state), read fresh on
- * every question - the pre-A93 stored flag never decides it.
+ * Canon A93's definition seam, A93.1's frost-demon correction and
+ * A93.2's data ruling in one walk: divinity IS having a divine
+ * form unlocked in DMZ, and WHICH forms are divine comes from the
+ * {@link DivineFormTags} datapack tag - never from code.
  *
- * <p>The read walks the holder's race form groups
- * ({@link ConfigManager#getAllFormsForRace}) and asks DMZ's own
- * unlock oracle, {@link TransformationsHelper#getUnlockedForms},
- * for each group whose {@code formType} names the divine band
- * (contains "god" or "divine" - the shipped set is
- * {@code godforms} across every race, plus Sparking's
- * {@code evildivineforms}; see {@link #isDivineFormType}). A non-
- * empty unlocked list means at least one divine form the player can
- * actually transform into - the same list DMZ's radial and skills
- * menus present as "unlocked".</p>
+ * <p>The read walks the holder's race form groups AND DMZ's stack
+ * form groups; a group counts when the tag lists it whole, a form
+ * counts when the tag lists its {@code group.form} row - and the
+ * unlock itself is DMZ's own oracle,
+ * {@link TransformationsHelper#getUnlockedForms} /
+ * {@link TransformationsHelper#getUnlockedStackForms} (the same
+ * lists DMZ's radial and skills menus present as "unlocked"). The
+ * unlocked list is only computed for TAGGED groups, so an untagged
+ * group costs one set lookup.</p>
  *
- * <p>The walk is a handful of map lookups and integer skill-level
- * compares (the shipped god groups carry three to five forms with
- * {@code unlockOnSkillLevel >= 1} and no mastery requisite), so it
- * is cheap enough to answer live per read; no cache layer is
- * needed. The one asynchronous corner is DMZ's own login load -
+ * <p>The pre-A93.2 formType heuristic ("god"/"divine" in the
+ * group's type) is retired as a code path: its output now ships as
+ * the tag's default rows, so behavior is unchanged out of the box
+ * while every boundary decision - including the A93.1 frost-demon
+ * rows and any future flip - is a data edit. Missing tag file =
+ * empty tag = nobody divine (vanilla missing-tag semantics).</p>
+ *
+ * <p>The read is a handful of map lookups and integer skill-level
+ * compares, cheap enough to answer live per read; no cache layer
+ * is needed. The one asynchronous corner is DMZ's own login load -
  * while {@link StorageManager#isLoadPending} says the stats are
  * still arriving the answer is "not answerable yet", and the
  * caller falls back to the synced carrier instead of reading a
  * half-loaded skill map as "no divine form".</p>
- *
- * <p>Category boundary FLAGGED for the owner (candidates named in
- * the A93 report): race form groups only - DMZ's own god-form
- * detector ({@code TransformationsHelper.hasGodFormActive}) also
- * consults race groups alone, so the stack forms
- * {@code frostgodforms}/{@code godkienhancement}, the scripted
- * {@code godritual} SSG form (excluded by DMZ itself: scripted
- * types never appear in {@code getUnlockedForms}), the lore-divine
- * {@code ultrainstinct}/{@code ultraego} stack forms and Glind's
- * racial divine ki stay OUT of the definition until the owner rules
- * otherwise.</p>
  */
 public final class DivineForms {
 
@@ -71,7 +68,8 @@ public final class DivineForms {
     }
 
     /**
-     * Derives the holder's divinity from DMZ's form-unlock state.
+     * Derives the holder's divinity from DMZ's form-unlock state
+     * against the divine-form tag.
      *
      * @param player the player holding the cultivation state
      * @return the derivation; {@code answerable} is false when the
@@ -94,41 +92,68 @@ public final class DivineForms {
         if (stats == null) {
             return new Derivation(false, false);
         }
+        DivineFormTags tags = DivineFormTags.INSTANCE;
         String race = stats.getCharacter().getRaceName();
-        for (Map.Entry<String, FormConfig> entry
-                : ConfigManager.getAllFormsForRace(race).entrySet()) {
-            FormConfig group = entry.getValue();
-            if (group == null
-                    || !DivineForms.isDivineFormType(group.getFormType())) {
-                continue;
-            }
-            if (!TransformationsHelper.getUnlockedForms(
-                    stats, race, entry.getKey()).isEmpty()) {
-                return new Derivation(true, true);
-            }
+        boolean raceDivine = DivineForms.divineAmong(
+                ConfigManager.getAllFormsForRace(race),
+                group -> TransformationsHelper.getUnlockedForms(
+                        stats, race, group),
+                tags);
+        if (raceDivine) {
+            return new Derivation(true, true);
         }
-        return new Derivation(true, false);
+        boolean stackDivine = DivineForms.divineAmong(
+                ConfigManager.getAllStackForms(),
+                group -> TransformationsHelper.getUnlockedStackForms(
+                        stats, group),
+                tags);
+        return new Derivation(true, stackDivine);
     }
 
     /**
-     * The divine category test (the A93 boundary, flagged): a form
-     * group counts when its type names the divine band - "god"
-     * (the shipped {@code godforms} groups, {@code godritual},
-     * Sparking's {@code frostgodforms}/{@code godkienhancement}
-     * stack types) or "divine" ({@code evildivineforms}; the
-     * namekian group is already {@code godforms}). Matches DMZ's
-     * own god-type probe ({@code formType.contains("god")}),
-     * widened by the owner's word "divine".
+     * One group map's share of the answer: a whole-group row
+     * matches as soon as the tag's list of unlocked forms is
+     * non-empty, a {@code group.form} row matches when that exact
+     * form is unlocked. Untagged groups are skipped before the
+     * unlock list is computed.
      *
-     * @param formType the group's form type
-     * @return true when the group belongs to the divine band
+     * @param groups the form groups to walk (race or stack)
+     * @param unlocked DMZ's unlock oracle for one group
+     * @param tags the divine-form tag
+     * @return true when one tagged form is unlocked
      */
-    static boolean isDivineFormType(String formType) {
-        if (formType == null || formType.isEmpty()) {
+    private static boolean divineAmong(
+            Map<String, FormConfig> groups,
+            Function<String, List<FormConfig.FormData>> unlocked,
+            DivineFormTags tags) {
+        if (groups == null || groups.isEmpty()) {
             return false;
         }
-        String type = formType.toLowerCase(Locale.ROOT);
-        return type.contains("god") || type.contains("divine");
+        for (String group : groups.keySet()) {
+            if (group == null) {
+                continue;
+            }
+            boolean wholeGroup = tags.isDivineGroup(group);
+            Set<String> formRows = tags.formRows(group);
+            if (!wholeGroup && formRows.isEmpty()) {
+                continue;
+            }
+            List<FormConfig.FormData> list = unlocked.apply(group);
+            if (list == null || list.isEmpty()) {
+                continue;
+            }
+            if (wholeGroup) {
+                return true;
+            }
+            for (FormConfig.FormData form : list) {
+                if (form != null && form.getName() != null
+                        && formRows.contains(form.getName()
+                                .toLowerCase(Locale.ROOT))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }
 //?}
