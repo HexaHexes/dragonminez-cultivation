@@ -8823,6 +8823,16 @@ public final class SmokeGameTests {
                 false, "furnace oil as input");
         expectRefines(furnace, new ItemStack(Items.BEAST_CORE.get()),
                 false, "furnace beast core as input");
+        ResourceLocation oreId = new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "spirit_ore");
+        Item spiritOre = ForgeRegistries.ITEMS.containsKey(oreId)
+                ? ForgeRegistries.ITEMS.getValue(oreId) : null;
+        if (spiritOre != null) {
+            // Membership gate: the spirit materials share the prefix,
+            // so the furnace must refuse them even once they exist.
+            expectRefines(furnace, new ItemStack(spiritOre), false,
+                    "furnace spirit ore");
+        }
         helper.succeed();
     }
 
@@ -8893,11 +8903,15 @@ public final class SmokeGameTests {
      * (gametest resources, so this branch needs no production recipe)
      * runs in the alchemy furnace and the output carries the input's
      * realm stage, grade and source species - the burn/canBurn
-     * redirects fire on our block entity only.
+     * redirects fire on our block entity only. Since alpha.94 the
+     * production herb-to-essence recipe (200t) competes for the same
+     * input in the same furnace, so the wait covers BOTH cooking times
+     * and either winner proves the stamp: whichever recipe the manager
+     * picks, the redirect stamps slot 0 onto its result.
      *
      * @param helper the game test helper
      */
-    @GameTest(template = "empty", timeoutTicks = 200)
+    @GameTest(template = "empty", timeoutTicks = 280)
     public static void alchemy_furnace_stamps_output(GameTestHelper helper) {
         BlockPos pos = new BlockPos(0, 0, 0);
         helper.setBlock(pos, alchemyBlock("alchemy_furnace"));
@@ -8906,16 +8920,21 @@ public final class SmokeGameTests {
         furnace.setItem(0, stampedHerb(5, 7));
         furnace.setItem(1,
                 new ItemStack(net.minecraft.world.item.Items.COAL));
-        helper.runAfterDelay(60L, () -> {
+        helper.runAfterDelay(240L, () -> {
             ItemStack output = furnace.getItem(2);
             if (output.isEmpty()) {
                 throw new IllegalStateException(
-                        "the test recipe never produced an output");
+                        "neither competing recipe produced an output");
             }
-            if (output.getItem()
-                    != net.minecraft.world.item.Items.BREAD) {
+            boolean bread = output.getItem()
+                    == net.minecraft.world.item.Items.BREAD;
+            boolean essence = output.getItem()
+                    == org.bitwisemadness.dragonminezcultivation.registry
+                            .Items.LIQUID_ESSENCE.get();
+            if (!bread && !essence) {
                 throw new IllegalStateException(
-                        "expected the test recipe's bread, got " + output);
+                        "expected the test recipe's bread or the"
+                                + " essence refine output, got " + output);
             }
             CompoundTag tag = output.getTag();
             if (tag == null || !tag.contains(SpiritStamps.REALM_STAGE)

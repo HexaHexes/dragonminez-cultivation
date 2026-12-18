@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:smoking",
+  "cookingtime": 100,
+  "experience": 0.1,
+  "ingredient": {
+    "item": "dragonminez_cultivation:spirit_kaioshin_fruit"
+  },
+  "result": "dragonminez_cultivation:liquid_essence"
+}

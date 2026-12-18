@@ -29,23 +29,42 @@ public final class AlchemyPaths {
     /** The refined essence result (A62, string-id constant). */
     public static final String LIQUID_ESSENCE_ID = "dragonminez_cultivation:liquid_essence";
 
+    /**
+     * The eight species that refine (A62/A62.1), as plain strings -
+     * see {@link #refinesHerb} for why this cannot read
+     * {@link SpiritSpecies} at runtime.
+     */
+    private static final java.util.Set<String> REFINABLE_HERBS =
+            java.util.Set.of("zenkai_lotus", "aura_lily", "hermit_fern",
+                    "kaioshin_fruit", "katchin_sprout", "meteor_flower",
+                    "namek_moss", "oozaru_root");
+
     private AlchemyPaths() {
     }
 
     /**
      * The spirit-herb gate shared by the alchemy furnace and the alchemy
-     * smoker (canon A67, A62/A62.1): one of OUR {@code spirit_*} items,
-     * excluding every {@code spirit_senzu*} path - the three senzu crop
-     * items and their three seed mirrors never refine.
+     * smoker (canon A67, A62/A62.1): one of OUR {@code spirit_*} items
+     * whose species is one of the eight refining crops. Membership, not
+     * bare prefix: once the spirit materials shipped, {@code spirit_ore}
+     * /{@code spirit_ingot} shared the prefix and slipped through. The
+     * set is duplicated as plain strings on purpose - the unit suite has
+     * no Minecraft on its runtime classpath, so {@link SpiritSpecies}
+     * cannot load here (its entries carry {@code ResourceLocation});
+     * drift is pinned from both sides: the unit test asserts these eight
+     * refine, and the furnace gametest walks {@code SpiritSpecies.ALL}
+     * expecting every non-senzu entry to refine, so a species added to
+     * the registry without this set fails the gametest.
      *
      * @param namespace the item's registry namespace
      * @param path the item's registry path
-     * @return true when the stack is a non-senzu spirit herb
+     * @return true when the stack is one of the eight refining herbs
      */
     public static boolean refinesHerb(String namespace, String path) {
         return DragonMineZCultivation.MOD_ID.equals(namespace)
                 && path.startsWith(SpiritSpecies.SPIRIT_PREFIX)
-                && !path.startsWith(SpiritSpecies.SPIRIT_PREFIX + "senzu");
+                && REFINABLE_HERBS.contains(
+                        path.substring(SpiritSpecies.SPIRIT_PREFIX.length()));
     }
 
     /**

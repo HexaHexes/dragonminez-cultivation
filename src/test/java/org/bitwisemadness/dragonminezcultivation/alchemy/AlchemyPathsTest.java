@@ -55,6 +55,14 @@ class AlchemyPathsTest {
                 "vanilla stacks never enter");
         assertFalse(AlchemyPaths.refinesHerb("", ""),
                 "unregistered stacks never enter");
+        // The spirit materials share the spirit_ prefix (A62/A63): the
+        // gate is species membership, so neither can slip in as a herb.
+        assertFalse(AlchemyPaths.refinesHerb(MOD, "spirit_ore"),
+                "spirit ore refines in the blast furnace only");
+        assertFalse(AlchemyPaths.refinesHerb(MOD, "spirit_ingot"),
+                "ingots are outputs, never inputs");
+        assertFalse(AlchemyPaths.refinesHerb(MOD, "spirit_not_a_species"),
+                "prefix alone must not open the gate");
     }
 
     @Test
