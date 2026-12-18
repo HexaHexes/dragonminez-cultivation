@@ -65,6 +65,23 @@ final class GameTestUtil {
     }
 
     /**
+     * One private config knob by its field name.
+     *
+     * @param name the CultivationConfig field to read
+     * @return the live spec value
+     */
+    static ForgeConfigSpec.IntValue spawnIntKnob(String name) {
+        try {
+            Field field = CultivationConfig.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return (ForgeConfigSpec.IntValue) field.get(null);
+        } catch (ReflectiveOperationException broken) {
+            throw new IllegalStateException(
+                    "the " + name + " knob must stay reachable", broken);
+        }
+    }
+
+    /**
      * One private list config knob by its field name.
      *
      * @param name the CultivationConfig field to read
@@ -214,6 +231,47 @@ final class GameTestUtil {
             boolean landed = knob.get() == value;
             sleepQuietly(landed ? 10L : 5L);
             if (landed && knob.get() == value) {
+                return;
+            }
+        }
+        throw new IllegalStateException("config knob would not stick at "
+                + value + " (config watcher race)");
+    }
+
+    /**
+     * Sets one int knob and verifies it STICKS (the same FileWatcher
+     * race as the double overload; added for A77's
+     * {@code meridianTpRatio} writes). The extra drain phase watches
+     * past the landing: a queued watcher load that read the OLD file
+     * can still apply after the write returns (observed once at
+     * rebase - a stale ratio=25 landed after the restore to 10 and
+     * priced five later tests wrong), so the value must hold through
+     * the watcher's window before this returns.
+     *
+     * @param knob the live spec value
+     * @param value the value that must stick
+     */
+    static void setKnobSticky(ForgeConfigSpec.IntValue knob, int value) {
+        for (int attempt = 0; attempt < 25; attempt++) {
+            try {
+                knob.set(value);
+            } catch (RuntimeException locked) {
+                sleepQuietly(5L);
+                continue;
+            }
+            if (knob.get() != value) {
+                sleepQuietly(5L);
+                continue;
+            }
+            boolean stable = true;
+            for (int watch = 0; watch < 15; watch++) {
+                sleepQuietly(10L);
+                if (knob.get() != value) {
+                    stable = false;
+                    break;
+                }
+            }
+            if (stable) {
                 return;
             }
         }

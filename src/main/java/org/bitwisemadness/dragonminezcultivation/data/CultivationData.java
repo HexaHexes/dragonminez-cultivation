@@ -35,8 +35,9 @@ import org.bitwisemadness.dragonminezcultivation.realm.Tier;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
- * Per-player cultivation state: realm tier and fractional layer progress
- * per track, plus the focus stub the meditation system (M2) directs.
+ * Per-player cultivation state: realm tier and meridian progress
+ * (raw XP inside the current realm, canon A77.4) per track, plus the
+ * focus stub the meditation system (M2) directs.
  *
  * <p>Attached as a capability (the DMZ StatsCapability pattern, our own
  * namespace). Progress math is config-driven (tunability rule): gains are
@@ -816,6 +817,81 @@ public final class CultivationData {
             progress[track.ordinal()] -= applied;
             dirty = true;
         }
+        return applied;
+    }
+
+    /**
+     * The whole spendable cultivation of a track in meridians (canon
+     * A77.4's absolute unit): every realm below the holder's tier at
+     * its curve total ({@code realmXpTotal}) plus the live progress.
+     * Progress is raw meridians (XP) inside the current realm - a
+     * grade costs {@link CultivationXpCurve#xpForGrade} meridians,
+     * not a fixed 100.
+     *
+     * @param track the track
+     * @return the track's total in meridians (0 without a ladder)
+     */
+    public double totalMeridians(Track track) {
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track)
+                .orElse(null);
+        if (ladder == null) {
+            return 0.0D;
+        }
+        int tier = Math.min(Math.max(tiers[track.ordinal()], 0),
+                ladder.lastIndex());
+        double meridians = progress[track.ordinal()];
+        for (int i = 0; i < tier; i++) {
+            meridians += realmXpTotal(ladder, i);
+        }
+        return Math.max(0.0D, meridians);
+    }
+
+    /**
+     * Spends meridians across grade AND realm (canon A77.1 + A77.4:
+     * a technique's price may drop grade and realm - no realm floor,
+     * only the ladder's absolute bottom). The unit is absolute: the
+     * remainder is re-derived against the curve's realm totals
+     * ({@code realmXpTotal}) piecewise - draining the current
+     * realm's meridians steps down into the realm below, and so on,
+     * each step valued at its own {@code xpForGrade} thresholds (the
+     * same boundaries A79's fill and breakthrough gate use). The
+     * write marks the state dirty, so the tick flush syncs it and
+     * the capability NBT carries the lowered tier/progress through
+     * death and relog - nothing rebuilds the spent progress (the
+     * purity restore only re-applies the aspect ledger).
+     *
+     * @param track the track to draw from
+     * @param meridians the price in meridians
+     * @return the meridians actually spent (0 when disabled, without
+     *     a ladder, or when the track holds nothing)
+     */
+    public double spendMeridians(Track track, double meridians) {
+        if (!CultivationConfig.enabled() || meridians <= 0.0D) {
+            return 0.0D;
+        }
+        RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track).orElse(null);
+        if (ladder == null || tiers[track.ordinal()] > ladder.lastIndex()) {
+            return 0.0D;
+        }
+        double total = totalMeridians(track);
+        double applied = Math.min(meridians, total);
+        if (applied <= 0.0D) {
+            return 0.0D;
+        }
+        double remaining = total - applied;
+        int tier = 0;
+        double below = 0.0D;
+        while (tier < ladder.lastIndex()) {
+            double realm = realmXpTotal(ladder, tier);
+            if (below + realm > remaining) {
+                break;
+            }
+            below += realm;
+            tier++;
+        }
+        tiers[track.ordinal()] = tier;
+        progress[track.ordinal()] = Math.max(0.0D, remaining - below);
+        dirty = true;
         return applied;
     }
 

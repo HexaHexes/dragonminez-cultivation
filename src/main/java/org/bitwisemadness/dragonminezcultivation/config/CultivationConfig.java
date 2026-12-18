@@ -63,6 +63,7 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue XP_REALM_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue XP_GRADE_STEP;
     private static final ForgeConfigSpec.DoubleValue XP_DIVINE_JUMP;
+    private static final ForgeConfigSpec.IntValue TECHNIQUE_MERIDIAN_TP_RATIO;
     private static final ForgeConfigSpec.DoubleValue CURVE_EXPONENT;
     private static final ForgeConfigSpec.DoubleValue CURVE_KNEE;
     private static final ForgeConfigSpec.DoubleValue STAT_TRICKLE_RATIO;
@@ -346,6 +347,18 @@ public final class CultivationConfig {
                         "A79.1: realm 10 grade 1 = 100 x 4 x 2.2^9 = 482,908;",
                         "1.0 removes the premium).")
                 .defineInRange("divineJump", 4.0D, 0.1D, 100.0D);
+        builder.pop();
+
+        builder.comment("Canon A77.2 (techniques cost path cultivation)")
+                .push("techniques");
+        TECHNIQUE_MERIDIAN_TP_RATIO = builder
+                .comment("Meridians per TP the entry point's stock TP price",
+                        "converts through: price = tp / ratio (rounded",
+                        "half-up, minimum 1 meridian). 10 = the owner's 1:10",
+                        "pick (canon A77.2); 0 turns the technique",
+                        "cultivation price off (free techniques). Range",
+                        "0-1000 FLAGGED for the owner.")
+                .defineInRange("meridianTpRatio", 10, 0, 1000);
         builder.pop();
 
         builder.comment("Growth formula foundation: the diminishing / no-cap",
@@ -1175,6 +1188,7 @@ public final class CultivationConfig {
     }
 
     /**
+    /**
      * Canon A79/A79.1: the points the first mortal grade costs (the
      * curve's {@code baseXp}); 100, the owner's default.
      *
@@ -1244,6 +1258,20 @@ public final class CultivationConfig {
             return 0.0000429D;
         }
         return PURITY_DISCOUNT_SCALE.get();
+    }
+
+    /**
+     * Canon A77.2: the TP-to-meridian ratio a technique's price
+     * converts through (price = stock TP / ratio, half-up, minimum
+     * 1 meridian; 0 = techniques are free).
+     *
+     * @return the ratio (0-1000, default 10 = 1:10)
+     */
+    public static int techniqueMeridianTpRatio() {
+        if (!SPEC.isLoaded()) {
+            return 10;
+        }
+        return TECHNIQUE_MERIDIAN_TP_RATIO.get();
     }
 
     /**

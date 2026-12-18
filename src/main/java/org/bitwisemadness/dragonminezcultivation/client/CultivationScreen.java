@@ -285,7 +285,7 @@ public final class CultivationScreen extends MenuFrame {
             }
             int tierIndex = data.tier(track);
             TierView view = new TierView(track, ladder, tierIndex,
-                    data.layerProgress(track));
+                    data.layerProgress(track), data);
             // The stats screen's row shape: label left, value right.
             Component trackName = MenuPaint.tr(track.labelKey());
             FormattedCharSequence nameFitted = MenuPaint.fit(minecraft.font,
@@ -405,17 +405,22 @@ public final class CultivationScreen extends MenuFrame {
     }
 
     /**
-     * One realm ladder row's view: the tier, the grade inside it (0 to
-     * 100) and the hover lines that report progress and the path's
-     * improvements.
+     * One realm ladder row's view: the tier, the grade inside it and
+     * the hover lines that report progress and the path's
+     * improvements. Progress is raw meridians (canon A77.4): a grade
+     * costs {@code xpForGrade} meridians, so the grade line reports
+     * "X of Y" through A79's live display accessors
+     * ({@code xpIntoGrade}/{@code gradeXpTarget} - evaluated from
+     * live state, never cached).
      *
      * @param track the cultivation type
      * @param ladder the loaded ladder
      * @param tierIndex the current tier index
-     * @param progress the fractional layer progress
+     * @param progress the raw meridian progress inside the realm
+     * @param data the cultivation state the accessors read
      */
     private record TierView(Track track, RealmLadder ladder, int tierIndex,
-                           double progress) {
+                           double progress, CultivationData data) {
 
         /** @return the current tier */
         Tier tier() {
@@ -424,28 +429,36 @@ public final class CultivationScreen extends MenuFrame {
 
         /**
          * The grade the player stands in: grades run 1 through the
-         * realm's grade count (the last grade while it brims).
+         * realm's grade count (the last grade while it brims),
+         * resolved from A79's curve-derived grade index (canon
+         * A77.4).
          *
          * @return the current grade (1..layers)
          */
         int grade() {
-            if (progress >= tier().layers()) {
-                return tier().layers();
-            }
-            return (int) Math.floor(progress) + 1;
+            return data.gradeIndex(track) + 1;
         }
 
         /**
-         * How far the current grade has opened, 0 to 100 - the number
-         * the grade tooltip reports (two decimals).
+         * The meridians this grade has opened - A79's display X,
+         * evaluated from live state (canon A77.4, no fixed 100).
          *
-         * @return the grade progress (0..100)
+         * @return the meridians opened in the current grade
          */
-        double gradeProgress() {
-            if (progress >= tier().layers()) {
-                return 100.0D;
-            }
-            return (progress - Math.floor(progress)) * 100.0D;
+        double gradeOpened() {
+            return data.xpIntoGrade(track);
+        }
+
+        /**
+         * The current grade's actual requirement - A79's display Y,
+         * re-priced from the curve on every read (the no-cache
+         * constraint: a spend that drops grade or realm re-prices
+         * immediately).
+         *
+         * @return the meridians the current grade needs
+         */
+        double gradeRequirement() {
+            return data.gradeXpTarget(track);
         }
 
         /**
@@ -457,7 +470,7 @@ public final class CultivationScreen extends MenuFrame {
          */
         List<Component> realmLines() {
             List<Component> lines = new ArrayList<>();
-            if (progress >= tier().layers()) {
+            if (progress >= data.realmXpTotal(track)) {
                 lines.add(MenuPaint.tr(
                         "gui.dragonminez_cultivation.tooltip.ready"));
             }
@@ -496,7 +509,7 @@ public final class CultivationScreen extends MenuFrame {
             lines.add(MenuPaint.tr(
                     "gui.dragonminez_cultivation.tooltip.gradeLadder",
                     String.valueOf(tier().layers())));
-            if (gradeProgress() >= 100.0D) {
+            if (gradeOpened() >= gradeRequirement()) {
                 lines.add(MenuPaint.tr(tierIndex < ladder.lastIndex()
                         ? "gui.dragonminez_cultivation.tooltip.gradeFull"
                         : "gui.dragonminez_cultivation.tooltip.ready"));
@@ -505,13 +518,15 @@ public final class CultivationScreen extends MenuFrame {
         }
 
         /**
-         * @return the hover's value line (the meridians opened),
-         *     AQUA like the stock stats tooltips' value lines
+         * @return the hover's value line: meridians opened X of the
+         *     grade's live requirement Y (canon A77.4), AQUA like the
+         *     stock stats tooltips' value lines
          */
         Component gradeProgressLine() {
             return MenuPaint.tr(
                     "gui.dragonminez_cultivation.tooltip.gradeProgress",
-                    String.format(Locale.ROOT, "%.2f", gradeProgress()))
+                    String.format(Locale.ROOT, "%.2f", gradeOpened()),
+                    String.format(Locale.ROOT, "%.2f", gradeRequirement()))
                     .withStyle(ChatFormatting.AQUA);
         }
     }
