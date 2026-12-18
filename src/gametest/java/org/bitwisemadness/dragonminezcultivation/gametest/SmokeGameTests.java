@@ -158,10 +158,14 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.PositionalRandomFactory;
 import net.minecraft.world.level.storage.loot.LootParams;
@@ -196,6 +200,10 @@ import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
+import org.bitwisemadness.dragonminezcultivation.block.AlchemyBlastFurnaceBlockEntity;
+import org.bitwisemadness.dragonminezcultivation.block.AlchemyFurnaceBlockEntity;
+import org.bitwisemadness.dragonminezcultivation.block.AlchemyMachine;
+import org.bitwisemadness.dragonminezcultivation.block.AlchemySmokerBlockEntity;
 import org.bitwisemadness.dragonminezcultivation.block.SpiritHerbBlockEntity;
 import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 import net.minecraftforge.fml.ModList;
@@ -3753,11 +3761,16 @@ public final class SmokeGameTests {
         for (ItemStack shown : herbsTab.getDisplayItems()) {
             String path = BuiltInRegistries.ITEM.getKey(shown.getItem()).getPath();
             boolean seed = seedPaths.contains(path);
-            // A61: only the SpiritSpecies set appears - any foreign crop
-            // path fails here.
-            if (!(seed || path.startsWith("spirit_"))) {
+            // A61: SpiritSpecies set only; A67 machines ride as PLAIN
+            // rows (tab-home FLAGGED; id tiebreak puts them before the
+            // seeds), so the stamp pin below skips them.
+            boolean machine = path.startsWith("alchemy_");
+            if (!(seed || machine || path.startsWith("spirit_"))) {
                 throw new IllegalStateException("the Spirit Herbs tab must show only"
-                        + " DMZ spirit items, found " + path);
+                        + " DMZ spirit items and A67 machines, found " + path);
+            }
+            if (machine) {
+                continue;
             }
             if (seed ? shown.hasTag()
                     : (shown.getTag() == null
@@ -4061,16 +4074,25 @@ public final class SmokeGameTests {
                     + " top cell, got " + oilLastTag);
         }
 
-        ItemStack firstHerb = null;
-        for (ItemStack row : herbsTab.getDisplayItems()) {
-            firstHerb = row;
-            break;
-        }
-        if (firstHerb == null || firstHerb.hasTag()
-                || !"spirit_senzu_bean_seeds_blue".equals(
-                        BuiltInRegistries.ITEM.getKey(firstHerb.getItem()).getPath())) {
-            throw new IllegalStateException("the Spirit Herbs tab must open with the"
-                    + " plain blue senzu seed row, got " + firstHerb);
+        // A67: machines are plain rows and the id tiebreak sorts
+        // alchemy_* before spirit_* - the tab opens with the machines,
+        // then the blue seed; the pin walks that prefix untagged.
+        List<ItemStack> herbDisplay =
+                new ArrayList<>(herbsTab.getDisplayItems());
+        String[] herbOpenWith = {"alchemy_blast_furnace", "alchemy_furnace",
+                "alchemy_smoker", "spirit_senzu_bean_seeds_blue"};
+        for (int i = 0; i < herbOpenWith.length; i++) {
+            if (i >= herbDisplay.size()) {
+                throw new IllegalStateException("the Spirit Herbs tab must"
+                        + " open with " + herbOpenWith.length + " plain rows,"
+                        + " got " + herbDisplay.size());
+            }
+            ItemStack row = herbDisplay.get(i);
+            String rowPath = BuiltInRegistries.ITEM.getKey(row.getItem()).getPath();
+            if (!herbOpenWith[i].equals(rowPath) || row.hasTag()) {
+                throw new IllegalStateException("the Spirit Herbs tab must open with the"
+                        + " plain " + herbOpenWith[i] + " row, got " + row);
+            }
         }
         ItemStack lastHerb = lastStamped(herbsTab.getDisplayItems());
         CompoundTag herbLastTag = lastHerb == null ? null : lastHerb.getTag();
@@ -8726,6 +8748,308 @@ public final class SmokeGameTests {
         return player.getCapability(StatsCapability.INSTANCE)
                 .resolve()
                 .orElseThrow(() -> new IllegalStateException("StatsData missing"));
+    }
+
+    // ===== Canon A67: the three alchemy refining machines =====
+
+    /**
+     * All three machines register, keep the furnace facing/lit state
+     * (so the inherited placement, particles and lit blockstate work),
+     * host their own block entity type behind the AlchemyMachine seam,
+     * expose the GUI overlay id and wire a server ticker - the ticker is
+     * the seam vanilla's type check would otherwise close.
+     *
+     * @param helper the game test helper
+     */
+    @GameTest(template = "empty")
+    public static void alchemy_machines_registered(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(0, 0, 0);
+        String[] paths = {"alchemy_furnace", "alchemy_blast_furnace",
+                "alchemy_smoker"};
+        for (String path : paths) {
+            Block block = alchemyBlock(path);
+            helper.setBlock(pos, block);
+            BlockState state = helper.getBlockState(pos);
+            if (!state.hasProperty(AbstractFurnaceBlock.FACING)
+                    || !state.hasProperty(AbstractFurnaceBlock.LIT)) {
+                throw new IllegalStateException(path
+                        + " lost the furnace facing/lit state properties");
+            }
+            BlockEntity entity = helper.getBlockEntity(pos);
+            if (!(entity instanceof AlchemyMachine machine)) {
+                throw new IllegalStateException(path
+                        + " does not host an AlchemyMachine block entity");
+            }
+            if (entity.getType() != alchemyType(path)) {
+                throw new IllegalStateException(path + " hosts block entity "
+                        + entity.getType() + " instead of its own type");
+            }
+            if (!machine.guiTexture().getPath().contains(path)) {
+                throw new IllegalStateException(path + " GUI overlay is "
+                        + machine.guiTexture());
+            }
+            if (((EntityBlock) block).getTicker(helper.getLevel(), state,
+                    alchemyType(path)) == null) {
+                throw new IllegalStateException(path + " has no server ticker");
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The furnace input gate (A67/A62/A62.1): every non-senzu spirit
+     * herb passes and everything else - the three senzu crops, their
+     * seed mirrors, fuel, oils and our own non-herb items - is refused,
+     * both through the machine seam and through the canPlaceItem path
+     * the GUI slot and hoppers read.
+     *
+     * @param helper the game test helper
+     */
+    @GameTest(template = "empty")
+    public static void alchemy_furnace_gates_input(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(0, 0, 0);
+        helper.setBlock(pos, alchemyBlock("alchemy_furnace"));
+        AlchemyFurnaceBlockEntity furnace =
+                (AlchemyFurnaceBlockEntity) helper.getBlockEntity(pos);
+        for (SpiritSpecies.Entry entry : SpiritSpecies.ALL) {
+            boolean herb = !entry.id().startsWith("senzu");
+            expectRefines(furnace, spiritStack(entry.id()), herb,
+                    "furnace input " + entry.id());
+        }
+        expectRefines(furnace,
+                new ItemStack(net.minecraft.world.item.Items.COAL),
+                false, "furnace fuel as input");
+        expectRefines(furnace, new ItemStack(Items.OIL_KI.get()),
+                false, "furnace oil as input");
+        expectRefines(furnace, new ItemStack(Items.BEAST_CORE.get()),
+                false, "furnace beast core as input");
+        helper.succeed();
+    }
+
+    /**
+     * The blast furnace input gate (A67): herbs and fuel are refused;
+     * the spirit ore is accepted exactly when the parallel branch's item
+     * exists (FLAG dependency on feature/liquid-essence - absent here,
+     * the meaningful assertion is that nothing else slips in).
+     *
+     * @param helper the game test helper
+     */
+    @GameTest(template = "empty")
+    public static void alchemy_blast_furnace_gates_input(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(0, 0, 0);
+        helper.setBlock(pos, alchemyBlock("alchemy_blast_furnace"));
+        AlchemyBlastFurnaceBlockEntity blast =
+                (AlchemyBlastFurnaceBlockEntity) helper.getBlockEntity(pos);
+        expectRefines(blast, spiritStack("zenkai_lotus"), false, "blast herb");
+        expectRefines(blast, spiritStack("senzu_blue"), false, "blast senzu");
+        expectRefines(blast,
+                new ItemStack(net.minecraft.world.item.Items.COAL),
+                false, "blast fuel as input");
+        ResourceLocation oreId = new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "spirit_ore");
+        Item spiritOre = ForgeRegistries.ITEMS.containsKey(oreId)
+                ? ForgeRegistries.ITEMS.getValue(oreId) : null;
+        if (spiritOre != null) {
+            expectRefines(blast, new ItemStack(spiritOre), true,
+                    "blast spirit ore");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The smoker input gate (A67 FLAG: herb refining is the proposal -
+     * the canon leaves the smoker's purpose open): herbs pass, senzu
+     * crops and their seeds stay excluded, and the spirit ore never
+     * enters (it belongs to the blast furnace even when the parallel
+     * branch's item exists).
+     *
+     * @param helper the game test helper
+     */
+    @GameTest(template = "empty")
+    public static void alchemy_smoker_gates_input(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(0, 0, 0);
+        helper.setBlock(pos, alchemyBlock("alchemy_smoker"));
+        AlchemySmokerBlockEntity smoker =
+                (AlchemySmokerBlockEntity) helper.getBlockEntity(pos);
+        expectRefines(smoker, spiritStack("zenkai_lotus"), true,
+                "smoker herb (proposal)");
+        expectRefines(smoker, spiritStack("senzu_blue"), false,
+                "smoker senzu crop");
+        expectRefines(smoker, spiritStack("senzu_bean_seeds_blue"), false,
+                "smoker senzu seed");
+        ResourceLocation oreId = new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "spirit_ore");
+        Item spiritOre = ForgeRegistries.ITEMS.containsKey(oreId)
+                ? ForgeRegistries.ITEMS.getValue(oreId) : null;
+        if (spiritOre != null) {
+            expectRefines(smoker, new ItemStack(spiritOre), false,
+                    "smoker spirit ore");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The A62/A67 stamping proof: the test-only smelting recipe
+     * (gametest resources, so this branch needs no production recipe)
+     * runs in the alchemy furnace and the output carries the input's
+     * realm stage, grade and source species - the burn/canBurn
+     * redirects fire on our block entity only.
+     *
+     * @param helper the game test helper
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void alchemy_furnace_stamps_output(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(0, 0, 0);
+        helper.setBlock(pos, alchemyBlock("alchemy_furnace"));
+        AlchemyFurnaceBlockEntity furnace =
+                (AlchemyFurnaceBlockEntity) helper.getBlockEntity(pos);
+        furnace.setItem(0, stampedHerb(5, 7));
+        furnace.setItem(1,
+                new ItemStack(net.minecraft.world.item.Items.COAL));
+        helper.runAfterDelay(60L, () -> {
+            ItemStack output = furnace.getItem(2);
+            if (output.isEmpty()) {
+                throw new IllegalStateException(
+                        "the test recipe never produced an output");
+            }
+            if (output.getItem()
+                    != net.minecraft.world.item.Items.BREAD) {
+                throw new IllegalStateException(
+                        "expected the test recipe's bread, got " + output);
+            }
+            CompoundTag tag = output.getTag();
+            if (tag == null || !tag.contains(SpiritStamps.REALM_STAGE)
+                    || !tag.contains(SpiritStamps.GRADE)
+                    || !tag.contains(SpiritStamps.SOURCE_SPECIES)) {
+                throw new IllegalStateException(
+                        "refined output lost its stamps: " + tag);
+            }
+            if (tag.getInt(SpiritStamps.REALM_STAGE) != 5
+                    || tag.getInt(SpiritStamps.GRADE) != 7
+                    || !"zenkai_lotus".equals(
+                            tag.getString(SpiritStamps.SOURCE_SPECIES))) {
+                throw new IllegalStateException(
+                        "refined output carries the wrong stamps: " + tag);
+            }
+            helper.succeed();
+        });
+    }
+
+    /**
+     * The A62/A67 merge guard: an already-stamped output in slot 2 with
+     * a DIFFERENT realm than the incoming burn must block the burn
+     * outright (the tag-strict canBurn comparison), so the input is
+     * never consumed and the stacks never merge - vanilla's item-only
+     * comparison would grow the output to two mixed-stamp items, which
+     * is exactly what this fails on.
+     *
+     * @param helper the game test helper
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void alchemy_furnace_never_merges_stamps(
+            GameTestHelper helper) {
+        BlockPos pos = new BlockPos(0, 0, 0);
+        helper.setBlock(pos, alchemyBlock("alchemy_furnace"));
+        AlchemyFurnaceBlockEntity furnace =
+                (AlchemyFurnaceBlockEntity) helper.getBlockEntity(pos);
+        ItemStack seeded = new ItemStack(
+                net.minecraft.world.item.Items.BREAD);
+        CompoundTag seedTag = new CompoundTag();
+        seedTag.putInt(SpiritStamps.REALM_STAGE, 2);
+        seeded.setTag(seedTag);
+        furnace.setItem(2, seeded);
+        furnace.setItem(0, stampedHerb(5, 7));
+        furnace.setItem(1,
+                new ItemStack(net.minecraft.world.item.Items.COAL));
+        helper.runAfterDelay(60L, () -> {
+            ItemStack input = furnace.getItem(0);
+            ItemStack output = furnace.getItem(2);
+            if (input.isEmpty()) {
+                throw new IllegalStateException(
+                        "the mismatched output must block the burn");
+            }
+            if (output.getCount() != 1) {
+                throw new IllegalStateException(
+                        "different-stamped results merged: " + output);
+            }
+            CompoundTag tag = output.getTag();
+            if (tag == null
+                    || tag.getInt(SpiritStamps.REALM_STAGE) != 2) {
+                throw new IllegalStateException(
+                        "the seeded output changed: " + tag);
+            }
+            helper.succeed();
+        });
+    }
+
+    /**
+     * @param path the block registry path
+     * @return the registered alchemy block, never null (fails the test)
+     */
+    private static Block alchemyBlock(String path) {
+        Block block = ForgeRegistries.BLOCKS.getValue(
+                new ResourceLocation(DragonMineZCultivation.MOD_ID, path));
+        if (block == null) {
+            throw new IllegalStateException("missing alchemy block " + path);
+        }
+        return block;
+    }
+
+    /**
+     * @param path the block registry path
+     * @return that machine's registered block entity type
+     */
+    private static BlockEntityType<? extends BlockEntity> alchemyType(
+            String path) {
+        return switch (path) {
+            case "alchemy_furnace" -> BlockEntities.ALCHEMY_FURNACE.get();
+            case "alchemy_blast_furnace" ->
+                    BlockEntities.ALCHEMY_BLAST_FURNACE.get();
+            default -> BlockEntities.ALCHEMY_SMOKER.get();
+        };
+    }
+
+    /**
+     * @param speciesId the spirit species id
+     * @return that species' spirit item stack (fails the test if the
+     *     species has no registered item)
+     */
+    private static ItemStack spiritStack(String speciesId) {
+        return new ItemStack(Items.spiritItem(speciesId)
+                .orElseThrow(() -> new IllegalStateException(
+                        "missing spirit item " + speciesId)));
+    }
+
+    /**
+     * @param realmStage the realm stage stamp to carry
+     * @param grade the grade stamp to carry
+     * @return a zenkai lotus stack carrying exactly those stamps
+     */
+    private static ItemStack stampedHerb(int realmStage, int grade) {
+        ItemStack stack = spiritStack("zenkai_lotus");
+        CompoundTag tag = new CompoundTag();
+        tag.putInt(SpiritStamps.REALM_STAGE, realmStage);
+        tag.putInt(SpiritStamps.GRADE, grade);
+        tag.putString(SpiritStamps.SOURCE_SPECIES, "zenkai_lotus");
+        stack.setTag(tag);
+        return stack;
+    }
+
+    /**
+     * @param machine the alchemy machine block entity
+     * @param stack the candidate input
+     * @param expected the verdict both gates must return
+     * @param what the assertion label for failures
+     */
+    private static void expectRefines(BlockEntity machine, ItemStack stack,
+            boolean expected, String what) {
+        boolean refines = ((AlchemyMachine) machine).refines(stack);
+        boolean placeable =
+                ((AbstractFurnaceBlockEntity) machine).canPlaceItem(0, stack);
+        if (refines != expected || placeable != expected) {
+            throw new IllegalStateException(what + ": refines=" + refines
+                    + " canPlaceItem=" + placeable + " expected " + expected);
+        }
     }
 }
 //?}

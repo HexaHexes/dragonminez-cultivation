@@ -16,6 +16,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -184,6 +185,27 @@ public final class Items {
                     () -> new SpiritMaterialItem(new Item.Properties()
                             .stacksTo(STACK_SIZE)));
 
+    /**
+     * The three A67 refining machines, as block items (canon A67). Their
+     * tab home is the Spirit Herbs tab as PLAIN rows - the id tiebreak
+     * sorts them ahead of the seed rows (FLAG: the canon rules no tab
+     * for them and A63's tab chain belongs to the parallel branch -
+     * revisit on merge).
+     */
+    public static final RegistryObject<Item> ALCHEMY_FURNACE =
+            ITEMS.register("alchemy_furnace", () -> new BlockItem(
+                    Blocks.ALCHEMY_FURNACE.get(), new Item.Properties()));
+
+    /** The blast furnace machine item (canon A67), refining spirit ore. */
+    public static final RegistryObject<Item> ALCHEMY_BLAST_FURNACE =
+            ITEMS.register("alchemy_blast_furnace", () -> new BlockItem(
+                    Blocks.ALCHEMY_BLAST_FURNACE.get(), new Item.Properties()));
+
+    /** The smoker machine item (canon A67 - FLAG: purpose proposal). */
+    public static final RegistryObject<Item> ALCHEMY_SMOKER =
+            ITEMS.register("alchemy_smoker", () -> new BlockItem(
+                    Blocks.ALCHEMY_SMOKER.get(), new Item.Properties()));
+
     /** One spirit herb item per species (issue #2), by species id. */
     private static final Map<String, RegistryObject<Item>> SPIRIT =
             new LinkedHashMap<>();
@@ -243,8 +265,10 @@ public final class Items {
             TABS.register("spirit_herbs", () -> buildTab(
                     "itemGroup.dragonminez_cultivation.spirit_herbs",
                     Items::spiritHerbIcon,
-                    Items::isHerbPath, Items::herbMatrix, null,
-                    TabMatrix.HERBS_ORDER, BEAST_CORES_KEY));
+                    Items::isHerbPath, Items::herbMatrix,
+                    Items::appendAlchemyMachines,
+                    TabMatrix.HERBS_ORDER,
+                    BEAST_CORES_KEY));
 
     /** The Pills tab (A55): the single pill item's rows, blank row kept (A24). */
     public static final RegistryObject<CreativeModeTab> PILLS_TAB =
@@ -550,6 +574,22 @@ public final class Items {
      */
     public static void appendSpatialBackpack(CreativeModeTab.Output output) {
         TabMatrix.spatialBackpackRows().forEach(output::accept);
+    }
+
+    /**
+     * The Spirit Herbs tab's A67 rows: the three refining machines as
+     * plain stacks, sorted by the herbs comparator's id tiebreak ahead
+     * of the seed rows (FLAG: the canon rules no tab for them, and
+     * A63's tab chain belongs to the parallel branch - revisit on
+     * merge). They carry no stamps, so the herbs comparator reads 0/0
+     * for them ({@link TabMatrix#HERBS_ORDER}: absent tags read 0).
+     *
+     * @param output the tab sink
+     */
+    public static void appendAlchemyMachines(CreativeModeTab.Output output) {
+        output.accept(new ItemStack(ALCHEMY_FURNACE.get()));
+        output.accept(new ItemStack(ALCHEMY_BLAST_FURNACE.get()));
+        output.accept(new ItemStack(ALCHEMY_SMOKER.get()));
     }
 
     /**

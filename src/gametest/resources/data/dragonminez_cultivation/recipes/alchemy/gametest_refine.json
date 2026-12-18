@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:smelting",
+  "ingredient": {
+    "item": "dragonminez_cultivation:spirit_zenkai_lotus"
+  },
+  "result": "minecraft:bread",
+  "experience": 0.0,
+  "cookingtime": 20
+}

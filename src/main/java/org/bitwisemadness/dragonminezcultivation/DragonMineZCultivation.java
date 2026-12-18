@@ -16,6 +16,7 @@ import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes
 import org.bitwisemadness.dragonminezcultivation.command.CultivationCommands;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.datagen.AlchemyMachineRecipeProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.AlchemyProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.FengShuiProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.ProgressionProvider;
@@ -37,6 +38,7 @@ import org.bitwisemadness.dragonminezcultivation.network.CultivationNetwork;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.registry.BlockEntities;
+import org.bitwisemadness.dragonminezcultivation.registry.Blocks;
 import org.bitwisemadness.dragonminezcultivation.registry.Effects;
 import org.bitwisemadness.dragonminezcultivation.registry.Features;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
@@ -96,6 +98,7 @@ public final class DragonMineZCultivation {
         Items.register(FMLJavaModLoadingContext.get().getModEventBus());
         // Canon A62: the NBT-transferring refine recipe's serializer.
         Recipes.register(FMLJavaModLoadingContext.get().getModEventBus());
+        Blocks.REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
         Effects.register(FMLJavaModLoadingContext.get().getModEventBus());
         BlockEntities.REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
         Features.REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
@@ -120,6 +123,8 @@ public final class DragonMineZCultivation {
                 .addListener(SpiritEligibleSpeciesProvider::onGatherData);
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(AlchemyProvider::onGatherData);
+        FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(AlchemyMachineRecipeProvider::onGatherData);
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(ProgressionProvider::onGatherData);
         FMLJavaModLoadingContext.get().getModEventBus()
