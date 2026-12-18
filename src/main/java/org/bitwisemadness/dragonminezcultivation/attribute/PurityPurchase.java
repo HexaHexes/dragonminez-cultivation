@@ -116,8 +116,11 @@ public final class PurityPurchase {
                 CultivationData.INSTANCE).resolve().orElse(null);
         if (data != null) {
             data.addFocusGain(aspect, gain);
-            // Canon A88.2: purchases never trickle - only dynamic
-            // growth (focus yields, breakthrough grants, herb gains).
+            // A88.2: purchases never trickle; A80: the AP-funded
+            // share is what a relocate refunds, so cultivation
+            // payouts can never convert to AP through a reset.
+            data.setPurityApSpent(aspect,
+                    data.purityApSpent(aspect) + amount);
             data.markDirty();
         }
         stats.getResources().removePendingAttributePoints(amount);

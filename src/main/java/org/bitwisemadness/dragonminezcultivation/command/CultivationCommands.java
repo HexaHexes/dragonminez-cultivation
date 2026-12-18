@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.Stream;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -64,8 +65,8 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
  * The {@code /cultivation} command tree: the spirit-variant slice of issue
  * #2 - beast promotion, spirit herb conversion and the stamped materials
  * every later consumer reads - plus the path state setters (canon A29) and
- * a suggestion on every argument. Cheat surface, so the root requires
- * permission level 2.
+ * the path reset (canon A80) with a suggestion on every argument. Cheat
+ * surface, so the root requires permission level 2.
  */
 public final class CultivationCommands {
 
@@ -106,6 +107,13 @@ public final class CultivationCommands {
             .map(Track::id)
             .toList();
 
+    /** The reset branch's {@code all} keyword (canon A80 part 2). */
+    private static final String RESET_ALL = "all";
+
+    private static final List<String> RESET_PATH_IDS =
+            Stream.concat(PATH_IDS.stream(), Stream.of(RESET_ALL))
+                    .toList();
+
     private static final SuggestionProvider<CommandSourceStack> SPECIES =
             (ctx, builder) -> SharedSuggestionProvider.suggest(SpiritSpecies.IDS, builder);
     private static final SuggestionProvider<CommandSourceStack> BLOODLINES =
@@ -122,6 +130,9 @@ public final class CultivationCommands {
                     numberRange(1, MAX_COUNT), builder);
     private static final SuggestionProvider<CommandSourceStack> PATHS =
             (ctx, builder) -> SharedSuggestionProvider.suggest(PATH_IDS, builder);
+    private static final SuggestionProvider<CommandSourceStack> RESET_PATHS =
+            (ctx, builder) -> SharedSuggestionProvider.suggest(
+                    RESET_PATH_IDS, builder);
     private static final SuggestionProvider<CommandSourceStack> REALM_VALUES =
             (ctx, builder) -> {
                 RealmLadder ladder = ladderFor(ctx);
@@ -156,7 +167,8 @@ public final class CultivationCommands {
                 .then(beastNode())
                 .then(herbNode())
                 .then(coreNode())
-                .then(setNode()));
+                .then(setNode())
+                .then(resetNode()));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> beastNode() {
@@ -272,6 +284,23 @@ public final class CultivationCommands {
                                         .executes(ctx -> setProgress(ctx))
                                         .then(targetArgument()
                                                 .executes(ctx -> setProgress(ctx))))));
+    }
+
+    /**
+     * The cultivation reset (canon A80 part 2): one path, or {@code
+     * all} three, with the same optional trailing player selector
+     * the setters take - the flagged scope is paths only, so stats,
+     * AP, purity and the focus ledger stay.
+     *
+     * @return the {@code reset} subtree
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> resetNode() {
+        return Commands.literal("reset")
+                .then(Commands.argument("path", StringArgumentType.word())
+                        .suggests(RESET_PATHS)
+                        .executes(ctx -> resetCultivation(ctx))
+                        .then(targetArgument()
+                                .executes(ctx -> resetCultivation(ctx))));
     }
 
     private static RequiredArgumentBuilder<CommandSourceStack, Integer> gradeArgument() {
@@ -580,6 +609,43 @@ public final class CultivationCommands {
             source.sendSuccess(() -> Component.translatable(MESSAGE + "set_progress_ok",
                     player.getDisplayName(), value, tier.name(),
                     Component.translatable(track.labelKey())), true);
+            written++;
+        }
+        return written;
+    }
+
+    /**
+     * Resets the chosen path (or all three) back to the first realm
+     * with nothing banked - the A80 command half, written through
+     * {@link CultivationData#resetTrack} /
+     * {@link CultivationData#resetAllTracks}, which owe the client
+     * sync.
+     *
+     * @param ctx the parsed command
+     * @return how many players were reset
+     * @throws CommandSyntaxException when the path is not a path or
+     *     {@code all}, or a non-player source named no targets
+     */
+    private static int resetCultivation(CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        String path = StringArgumentType.getString(ctx, "path");
+        boolean all = RESET_ALL.equals(path);
+        Track track = all ? null
+                : Track.byId(path).orElseThrow(() -> UNKNOWN_PATH.create(path));
+        int written = 0;
+        for (ServerPlayer player : targets(ctx)) {
+            CultivationData data = cultivation(player);
+            if (all) {
+                data.resetAllTracks();
+                source.sendSuccess(() -> Component.translatable(
+                        MESSAGE + "reset_all_ok", player.getDisplayName()), true);
+            } else {
+                data.resetTrack(track);
+                source.sendSuccess(() -> Component.translatable(
+                        MESSAGE + "reset_ok", player.getDisplayName(),
+                        Component.translatable(track.labelKey())), true);
+            }
             written++;
         }
         return written;

@@ -12,7 +12,7 @@ import org.bitwisemadness.dragonminezcultivation.wish.DragonWishInjector;
 /**
  * Canon A31.3 seam, config half: after WishManager merges the datapack
  * wishes with the world's per-dragon config files (which replace each
- * list wholesale), our material wishes are appended - the idempotent
+ * list wholesale), our own wishes are appended - the idempotent
  * injector keeps them present exactly once on every load path.
  */
 @Mixin(value = WishManager.class, remap = false)
@@ -22,7 +22,7 @@ public final class WishLoadMixin {
     }
 
     @Inject(method = "loadWishes", at = @At("TAIL"), remap = false)
-    private static void cultivation$appendMaterialWishes(MinecraftServer server,
+    private static void cultivation$appendOwnWishes(MinecraftServer server,
             CallbackInfo ci) {
         DragonWishInjector.inject();
     }
