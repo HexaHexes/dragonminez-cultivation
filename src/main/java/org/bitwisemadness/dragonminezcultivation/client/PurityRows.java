@@ -11,6 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmGradeMultiplier;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.util.DisplayPrecision;
@@ -131,26 +132,68 @@ public final class PurityRows {
      * op value")} entry at 283; the DMZ screen's loop mirrors it at
      * 641/645): AQUA header line, GREEN two-space-indented
      * {@code KPR: x1.450}-shaped entry (stock always names the entry
-     * after its stat and prefixes the op), then the row's
-     * cultivation line. Used by both stat screens' rows; the octagon
-     * corners keep {@link #cornerExtras(int)} (their stock shape
-     * differs).
+     * after its stat and prefixes the op), the row's
+     * {@code Cultivation: +X.XX} gain entry (canon A95 - the same
+     * line DMZ's own bonus loop draws for the six main stats, which
+     * these rows never reach), then the row's cultivation line. Used
+     * by both stat screens' rows; the octagon corners keep
+     * {@link #cornerExtras(int)} (their stock shape differs, and
+     * stock's {@code hexCorner} renders no bonus entries for any
+     * stat - javap: {@code StatsTexts} has exactly two
+     * {@code getBonuses} calls, both inside {@code stat}).
      *
      * @param stat the attribute slot (6 = KPR, 7 = BPR)
      * @return the row extras list, never null
      */
     public static List<Component> rowExtras(int stat) {
-        List<Component> extras = new ArrayList<>(3);
+        List<Component> extras = new ArrayList<>(4);
         extras.add(MenuPaint.tr(BONUS_KEY)
                 .withStyle(ChatFormatting.AQUA));
         extras.add(MenuPaint.lit("  " + label(stat).getString() + ": x"
                 + bonusText(divisor(stat)))
                 .withStyle(ChatFormatting.GREEN));
+        Component gain = gainLine(stat);
+        if (gain != null) {
+            extras.add(gain);
+        }
         Component line = cultivationLineFor(stat);
         if (line != null) {
             extras.add(line);
         }
         return List.copyOf(extras);
+    }
+
+    /**
+     * The row's meditation gain line (canon A95): the same
+     * {@code Cultivation: +X.XX} entry DMZ's bonus loop draws for
+     * the six main stats, built here from the focus ledger because
+     * the purity rows hand-build their extras (stock's helpers
+     * AIOOBE at slot 6). The text comes from
+     * {@link AspectCatalog#gainLineText(double)}; no line shows while the row
+     * has earned nothing, exactly like an absent bonus entry.
+     *
+     * @param stat the attribute slot (6 = KPR, 7 = BPR)
+     * @return the gain line, or null when this row has earned none
+     */
+    public static Component gainLine(int stat) {
+        if (stat < 0 || stat >= ATTR_ADDS.length) {
+            return null;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null) {
+            return null;
+        }
+        CultivationData data = minecraft.player.getCapability(
+                CultivationData.INSTANCE).resolve().orElse(null);
+        if (data == null) {
+            return null;
+        }
+        double total = data.focusGain(ATTR_ADDS[stat][0]);
+        if (total <= 0.0D) {
+            return null;
+        }
+        return MenuPaint.lit(AspectCatalog.gainLineText(total))
+                .withStyle(ChatFormatting.GREEN);
     }
 
     /**

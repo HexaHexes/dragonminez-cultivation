@@ -30,6 +30,8 @@ import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes
 import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 import org.bitwisemadness.dragonminezcultivation.util.NoCapCurve;
 import org.bitwisemadness.dragonminezcultivation.client.PurityOctagonGeometry;
+import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
+import org.bitwisemadness.dragonminezcultivation.util.DisplayPrecision;
 import static org.bitwisemadness.dragonminezcultivation.gametest.GameTestUtil.expectNear;
 import static org.bitwisemadness.dragonminezcultivation.gametest.GameTestUtil.purityAttribute;
 
@@ -1036,6 +1038,120 @@ public final class PurityGameTests {
                 > RealmGradeMultiplier.factorForStat("VIT", dmz))) {
             throw new IllegalStateException(
                     "the spirit factor must reach the injected total");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A95: a meditation payout landing on ki/blood Purity must
+     * state itself the way the other stats' meditation gains do -
+     * {@code Cultivation: +X.XX}. The shape is DMZ's own bonus-loop
+     * recipe (javap {@code StatsTexts.stat}: concat bootstrap #10 is
+     * {@code "  <name>: <op><value>"}, GREEN, name through
+     * {@code BonusNameFormatter.display} which answers our constant
+     * unchanged, op our {@code "+"} since only {@code "*"} is rewritten
+     * to {@code x}, figure the stock {@code %.0f} flat branch our
+     * {@code StatsTextsDecimalsMixin} redirects into
+     * {@code BonusValueFormat.flat}) - so this pins the name, the sign
+     * and the precision against that emitter, and audits the sit popup
+     * and end-of-sit summary for purity pays (they ride the same keys
+     * and the same {@code %.2f} as every other focus, so the A33
+     * format needs no change there).
+     *
+     * @param helper the test harness
+     */
+    @GameTest(template = "empty")
+    public static void purity_gain_line_reads_cultivation(
+            GameTestHelper helper) {
+        // (a) The text: the same name constant, the same "+", the
+        // stock whole-number look for an integral figure.
+        String whole = AspectCatalog.gainLineText(2.0D);
+        if (!("  " + AspectCatalog.BONUS_NAME + ": +2").equals(whole)) {
+            throw new IllegalStateException("the gain line must read"
+                    + " '  Cultivation: +2' for a whole figure, got '"
+                    + whole + "'");
+        }
+        String fraction = AspectCatalog.gainLineText(0.345D);
+        if (!("  " + AspectCatalog.BONUS_NAME + ": +0.345")
+                .equals(fraction)) {
+            throw new IllegalStateException("the gain line must read"
+                    + " '  Cultivation: +0.345' at the default precision,"
+                    + " got '" + fraction + "'");
+        }
+
+        // (b) The synced display-precision knob drives the fraction -
+        // the other stats' line answers it the same way, so the two
+        // never disagree on how many places a purity pay states.
+        int wasDecimals = DisplayPrecision.decimals();
+        DisplayPrecision.setDecimals(2);
+        try {
+            String two = AspectCatalog.gainLineText(0.25D);
+            if (!("  " + AspectCatalog.BONUS_NAME + ": +0.25")
+                    .equals(two)) {
+                throw new IllegalStateException("at two decimals the"
+                        + " gain line must read '  Cultivation: +0.25',"
+                        + " got '" + two + "'");
+            }
+            DisplayPrecision.setDecimals(3);
+            String three = AspectCatalog.gainLineText(0.25D);
+            if (!("  " + AspectCatalog.BONUS_NAME + ": +0.250")
+                    .equals(three)) {
+                throw new IllegalStateException("at three decimals the"
+                        + " gain line must read '  Cultivation: +0.250',"
+                        + " got '" + three + "'");
+            }
+        } finally {
+            DisplayPrecision.setDecimals(wasDecimals);
+        }
+
+        // (c) A meditation aspect pay on ki_purity feeds the line from
+        // the focus ledger - the channel the ruling names.
+        Player player = helper.makeMockPlayer();
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "CultivationData missing"));
+        if (!FocusWriters.pay(player, data,
+                MeditationYield.parseFocus(
+                        "aspect:" + AspectCatalog.KI_PURITY), 10.0D)) {
+            throw new IllegalStateException("the ki Purity aspect must"
+                    + " take the payout");
+        }
+        double ledger = data.focusGain(AspectCatalog.KI_PURITY);
+        if (ledger <= 0.0D) {
+            throw new IllegalStateException("the pay must ledger for the"
+                    + " gain line to state, got " + ledger);
+        }
+        String line = AspectCatalog.gainLineText(ledger);
+        if (!line.startsWith("  " + AspectCatalog.BONUS_NAME + ": +")) {
+            throw new IllegalStateException("a ki Purity meditation pay"
+                    + " must read '  Cultivation: +...', got '" + line + "'");
+        }
+
+        // (d) The popup and summary audit: both ride the A33 shape and
+        // a shipped focus label for each purity, so they already match
+        // every other focus and need no change.
+        String summary = MeditationGameTests.shippedLang(
+                "message.dragonminez_cultivation.meditation.summary");
+        if (!summary.contains("Reward: +%4$s %5$s")) {
+            throw new IllegalStateException("the summary must keep the"
+                    + " A33 reward format, got " + summary);
+        }
+        String popupGain = MeditationGameTests.shippedLang(
+                "message.dragonminez_cultivation.meditation.gain");
+        if (!popupGain.contains("Progress +%1$s")) {
+            throw new IllegalStateException("the popup gain line must"
+                    + " keep its shape, got " + popupGain);
+        }
+        for (String aspect : new String[]{AspectCatalog.KI_PURITY,
+                AspectCatalog.BLOOD_PURITY}) {
+            String label = MeditationGameTests.shippedLang(
+                    FocusOptions.aspectLabelKey(aspect));
+            if (label == null || label.isEmpty()) {
+                throw new IllegalStateException("the popup/summary focus"
+                        + " label must ship for " + aspect + " (key "
+                        + FocusOptions.aspectLabelKey(aspect) + ")");
+            }
         }
         helper.succeed();
     }
