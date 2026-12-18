@@ -217,9 +217,10 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // test = 92, + the six canon A80 reset tests = 98, + the eight
     // A77 technique-cost tests = 106, + the A95 gain-line test = 107,
     // + the six canon A93/A94 divinity tests = 113, + the A93.1 frost
-    // pin and the A93.2 tag-drive test = 115, matching the forge
-    // @GameTest count.
-    def expectedTests = 115
+    // pin and the A93.2 tag-drive test = 115, + the A93.3/A93.3.1
+    // divine-ki sources test and the A93.4 UI/UE test = 117, matching
+    // the forge @GameTest count.
+    def expectedTests = 117
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and

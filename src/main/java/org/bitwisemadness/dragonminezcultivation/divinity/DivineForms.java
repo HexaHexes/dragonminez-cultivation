@@ -3,10 +3,12 @@ package org.bitwisemadness.dragonminezcultivation.divinity;
 
 import com.dragonminez.common.config.ConfigManager;
 import com.dragonminez.common.config.FormConfig;
+import com.dragonminez.common.racial.impl.GlindDivinity;
 import com.dragonminez.common.stats.StatsCapability;
 import com.dragonminez.common.stats.StatsData;
 import com.dragonminez.common.util.TransformationsHelper;
 import com.dragonminez.server.storage.StorageManager;
+import com.yami.dmzsparking.form.GodKiRules;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -15,6 +17,7 @@ import java.util.function.Function;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.fml.ModList;
+import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
 
 /**
  * Canon A93's definition seam, A93.1's frost-demon correction and
@@ -32,12 +35,22 @@ import net.minecraftforge.fml.ModList;
  * unlocked list is only computed for TAGGED groups, so an untagged
  * group costs one set lookup.</p>
  *
+ * <p>Canons A93.3 + A93.3.1 add a second, non-form source: divine
+ * KI counts as divinity - the Glind RACIAL divine ki (DMZ core's
+ * {@link GlindDivinity#hasDivineKi}, which flips with the holder's
+ * race and DMZ's racial-skill configs) and the generic
+ * {@code divineki} skill (read by DMZ Sparking's
+ * {@code GodKiRules.learned}, behind {@link LoaderAccess} because
+ * Sparking is a foreign class). The form walk stays fully
+ * tag-driven.</p>
+ *
  * <p>The pre-A93.2 formType heuristic ("god"/"divine" in the
  * group's type) is retired as a code path: its output now ships as
  * the tag's default rows, so behavior is unchanged out of the box
  * while every boundary decision - including the A93.1 frost-demon
  * rows and any future flip - is a data edit. Missing tag file =
- * empty tag = nobody divine (vanilla missing-tag semantics).</p>
+ * empty tag = no FORM divine (the divine-ki half still answers);
+ * vanilla missing-tag semantics.</p>
  *
  * <p>The read is a handful of map lookups and integer skill-level
  * compares, cheap enough to answer live per read; no cache layer
@@ -69,7 +82,9 @@ public final class DivineForms {
 
     /**
      * Derives the holder's divinity from DMZ's form-unlock state
-     * against the divine-form tag.
+     * against the divine-form tag, plus the divine-ki sources of
+     * canons A93.3 (Glind racial divine ki) and A93.3.1 (the
+     * generic {@code divineki} skill).
      *
      * @param player the player holding the cultivation state
      * @return the derivation; {@code answerable} is false when the
@@ -107,7 +122,29 @@ public final class DivineForms {
                 group -> TransformationsHelper.getUnlockedStackForms(
                         stats, group),
                 tags);
-        return new Derivation(true, stackDivine);
+        return new Derivation(true,
+                stackDivine || DivineForms.holdsDivineKi(stats));
+    }
+
+    /**
+     * Canons A93.3 + A93.3.1: divine KI counts as divinity from
+     * both sources. The Glind RACIAL divine ki is DMZ core
+     * ({@link GlindDivinity#hasDivineKi}: racial skills enabled,
+     * the glind racial skill enabled, divineKi config on, holder's
+     * race carrying the "glind" racial skill) and answers even
+     * without Sparking; the generic {@code divineki} skill is read
+     * by DMZ Sparking's own detector {@code GodKiRules.learned}
+     * (skill level {@code > 0} OR the same racial half), so that
+     * half sits behind the {@link LoaderAccess} guard the house
+     * pattern mandates for foreign classes.
+     *
+     * @param stats the holder's DMZ stats
+     * @return true when either divine-ki source is held
+     */
+    private static boolean holdsDivineKi(StatsData stats) {
+        return GlindDivinity.hasDivineKi(stats)
+                || (LoaderAccess.isLoaded("dmzsparking")
+                        && GodKiRules.learned(stats));
     }
 
     /**

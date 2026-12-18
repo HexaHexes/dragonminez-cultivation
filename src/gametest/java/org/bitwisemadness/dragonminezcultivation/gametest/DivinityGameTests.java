@@ -373,6 +373,111 @@ public final class DivinityGameTests {
     }
 
     /**
+     * Canons A93.3 + A93.3.1: divine KI counts as divinity from
+     * both sources - DMZ's Glind RACIAL divine ki (the glind race
+     * with the shipped racial-skill configs on: enableRacialSkills,
+     * glind.enabled and glind.divineKi all default true) and the
+     * generic {@code divineki} skill for any holder (read through
+     * DMZ Sparking's {@code GodKiRules.learned}, which is
+     * {@code divineki > 0 || the same racial half}). A capped
+     * player flips divine when the race turns Glind, back off when
+     * it leaves, divine again when the skill lands and off when it
+     * leaves - every flip opening and re-locking the band with no
+     * form involved, proving the derivation reads live state.
+     */
+    @GameTest(template = "empty")
+    public static void divine_ki_sources_open_divine_band(
+            GameTestHelper helper) {
+        FakePlayer player = GameTestUtil.spiritPlayer(helper, "divine-ki");
+        CultivationData data = cultivation(player);
+        StatsData stats = GameTestUtil.dmzStats(player);
+        climbToMortalCap(data);
+
+        if (data.isDivine() || data.canBreakthrough(Track.ENERGY)) {
+            throw new IllegalStateException(
+                    "a mortal with no form and no divine ki must stay"
+                            + " locked");
+        }
+        // A93.3: the Glind racial divine ki - race in, band open.
+        stats.getCharacter().setRace("glind");
+        if (!data.isDivine() || !data.canBreakthrough(Track.ENERGY)) {
+            throw new IllegalStateException(
+                    "Glind racial divine ki must count as divinity"
+                            + " (A93.3)");
+        }
+        // Race out: the racial source flips off - live state, no latch.
+        stats.getCharacter().setRace("human");
+        if (data.isDivine() || data.canBreakthrough(Track.ENERGY)) {
+            throw new IllegalStateException(
+                    "leaving the glind race must revoke the racial"
+                            + " divine ki");
+        }
+        // A93.3.1: the generic divineki skill, any holder.
+        stats.getSkills().registerDefaultSkill("divineki", 3);
+        stats.getSkills().setSkillLevel("divineki", 1);
+        if (!data.isDivine() || !data.canBreakthrough(Track.ENERGY)) {
+            throw new IllegalStateException(
+                    "the generic divineki skill must count as divinity"
+                            + " (A93.3.1)");
+        }
+        // Skill out: locked again before the band is used.
+        stats.getSkills().removeSkill("divineki");
+        if (data.isDivine() || data.canBreakthrough(Track.ENERGY)) {
+            throw new IllegalStateException(
+                    "removing the divineki skill must revoke the divine ki");
+        }
+        // Skill back in: the band takes the breakthrough into realm 10.
+        stats.getSkills().setSkillLevel("divineki", 1);
+        if (!data.tryBreakthrough(null, Track.ENERGY)
+                || data.tier(Track.ENERGY) != 9) {
+            throw new IllegalStateException(
+                    "divine ki must open the band into realm 10");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A93.4: the Ultra Instinct and Ultra Ego STACK forms
+     * are divine forms - their rows ship in {@code default.json},
+     * so unlocking either stack flips the derived divinity and
+     * removing it flips back, purely data-side (A93.2).
+     */
+    @GameTest(template = "empty")
+    public static void ultra_instinct_and_ego_read_divine(
+            GameTestHelper helper) {
+        FakePlayer player = GameTestUtil.spiritPlayer(helper, "ui-ue");
+        CultivationData data = cultivation(player);
+        StatsData stats = GameTestUtil.dmzStats(player);
+
+        if (data.isDivine()) {
+            throw new IllegalStateException(
+                    "a fresh player must not read divine (A93.4)");
+        }
+        // Ultra Instinct: the stack group's first form (sign) at
+        // unlockOnSkillLevel 1, no requisite.
+        stats.getSkills().registerDefaultSkill("ultrainstinct", 2);
+        stats.getSkills().setSkillLevel("ultrainstinct", 1);
+        if (!data.isDivine()) {
+            throw new IllegalStateException(
+                    "an unlocked Ultra Instinct must read as divinity"
+                            + " (A93.4)");
+        }
+        stats.getSkills().removeSkill("ultrainstinct");
+        if (data.isDivine()) {
+            throw new IllegalStateException(
+                    "removing Ultra Instinct must revoke it (A93.4)");
+        }
+        // Ultra Ego: same shape, its own row.
+        stats.getSkills().registerDefaultSkill("ultraego", 2);
+        stats.getSkills().setSkillLevel("ultraego", 1);
+        if (!data.isDivine()) {
+            throw new IllegalStateException(
+                    "an unlocked Ultra Ego must read as divinity (A93.4)");
+        }
+        helper.succeed();
+    }
+
+    /**
      * Canon A93.2: the divine-form TAG drives {@code isDivine()} -
      * no code path decides the boundary. Through the reload seam
      * (the same {@code apply} the datapack listener feeds): a group
@@ -402,6 +507,18 @@ public final class DivinityGameTests {
         }
 
         Set<String> shipped = DivineFormTags.INSTANCE.rows();
+        // Canon-critical rows stay pinned (A93/A93.1/A93.4);
+        // contains-pins, not an exact set, so future data adds
+        // never need a test edit (A93.2).
+        for (String canonRow : new String[]{"godforms", "frostgodforms",
+                "ultrainstinct", "ultraego"}) {
+            if (!shipped.contains(canonRow)) {
+                throw new IllegalStateException(
+                        "the shipped divine-form tag must keep the canon row "
+                                + canonRow + " (A93/A93.1/A93.4), got "
+                                + shipped);
+            }
+        }
         try {
             if (data.isDivine()) {
                 throw new IllegalStateException(
