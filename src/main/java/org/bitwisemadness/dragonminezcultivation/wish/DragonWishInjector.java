@@ -9,10 +9,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The A31 wish seam: appends our two material wishes (spirit herbs,
- * beast cores) to every dragon's list, idempotently - both injection
- * points (the datapack reload listener and the config merge) funnel
- * through here, so a reload can never duplicate or lose a wish.
+ * The A31/A80 wish seam: appends our material wishes (spirit herbs,
+ * beast cores) and the cultivation-reset wish to every dragon's
+ * list, idempotently - both injection points (the datapack reload
+ * listener and the config merge) funnel through here, so a reload
+ * can never duplicate or lose a wish.
  */
 public final class DragonWishInjector {
 
@@ -36,6 +37,14 @@ public final class DragonWishInjector {
     public static final String CORE_DESC_KEY =
             "wish.dragonminez_cultivation.beast_cores.desc";
 
+    /** Translation key of the cultivation-reset wish's name. */
+    public static final String RESET_NAME_KEY =
+            "wish.dragonminez_cultivation.reset_cultivation.name";
+
+    /** Translation key of the cultivation-reset wish's description. */
+    public static final String RESET_DESC_KEY =
+            "wish.dragonminez_cultivation.reset_cultivation.desc";
+
     private DragonWishInjector() {
     }
 
@@ -54,6 +63,10 @@ public final class DragonWishInjector {
                     dragon, RealmMaterialWish.Kind.HERB));
             list.add(new RealmMaterialWish(CORE_NAME_KEY, CORE_DESC_KEY,
                     dragon, RealmMaterialWish.Kind.CORE));
+            // Canon A80 part 2: the stat-reset wish's cultivation
+            // counterpart rides every dragon like our other wishes
+            // (flagged: DMZ ships its stat reset on Porunga only).
+            list.add(new ResetCultivationWish(RESET_NAME_KEY, RESET_DESC_KEY));
             merged.put(dragon, list);
         }
         DragonWishRegistry.setServerWishes(merged);
@@ -68,7 +81,8 @@ public final class DragonWishInjector {
             return false;
         }
         String name = wish.getName();
-        return HERB_NAME_KEY.equals(name) || CORE_NAME_KEY.equals(name);
+        return HERB_NAME_KEY.equals(name) || CORE_NAME_KEY.equals(name)
+                || RESET_NAME_KEY.equals(name);
     }
 }
 //?}

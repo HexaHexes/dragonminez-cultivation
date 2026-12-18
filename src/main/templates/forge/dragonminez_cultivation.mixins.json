@@ -49,6 +49,7 @@
     "stats.LeyRecoveryMixin",
     "stats.RealmGradeMultiplierMixin",
     "stats.StatsDataMultiplierReflowMixin",
+    "stats.StatsResetPurityMixin",
     "stats.StaminaCostScaleMixin",
     "stats.TechniqueHealthCostMixin",
     "creation.CreateTechniqueCreationMixin",
@@ -70,7 +71,8 @@
     "wish.WishApplyMixin",
     "wish.WishLoadMixin",
     "wish.WishTextApMixin",
-    "wish.WishTextAccessors"
+    "wish.WishTextAccessors",
+    "wish.WishTypeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

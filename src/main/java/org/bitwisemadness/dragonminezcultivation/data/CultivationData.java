@@ -71,6 +71,7 @@ public final class CultivationData {
     private static final String KEY_PILL_EXPIRY = "pillExpiry";
     private static final String KEY_HERB_GRANTS = "herbGrants";
     private static final String KEY_HERB_GRANT_TOTAL = "herbGrantTotal";
+    private static final String KEY_PURITY_AP = "purityAp";
 
     private static final int TRACKS = Track.values().length;
 
@@ -83,6 +84,7 @@ public final class CultivationData {
     private final Map<String, Integer> research = new HashMap<>();
     private final Map<String, Double> researchProgress = new HashMap<>();
     private final Map<String, Double> focusGains = new HashMap<>();
+    private final Map<String, Integer> purityAp = new HashMap<>();
     private int meditationStage = -1;
     private Track pillPath;
     private double pillMultiplier = 1.0D;
@@ -227,6 +229,90 @@ public final class CultivationData {
     /** @return an immutable copy of the focus gains (sync + display) */
     public Map<String, Double> focusGains() {
         return Map.copyOf(focusGains);
+    }
+
+    /**
+     * Overwrites one aspect's ledger entry (the reset seam): a kept
+     * fraction replaces the total, a wiped aspect drops its entry, so
+     * the ledger always mirrors the single SOURCE modifier the death
+     * clone rebuilds from.
+     *
+     * @param aspectId the aspect id ({@code str} ... {@code ki_purity})
+     * @param amount the total this aspect now holds (0 or less clears)
+     */
+    public void setFocusGain(String aspectId, double amount) {
+        if (aspectId == null) {
+            return;
+        }
+        if (amount <= 0.0D) {
+            focusGains.remove(aspectId);
+        } else {
+            focusGains.put(aspectId, amount);
+        }
+        dirty = true;
+    }
+
+    /**
+     * The pending attribute points a purity stat was actually bought
+     * with (canon A80's relocate refund): only this AP-funded share
+     * converts back to AP, so a relocate can never mint points from
+     * the cultivation payouts the same stat also carries.
+     *
+     * @param aspectId the purity aspect ({@code ki_purity} /
+     *     {@code blood_purity})
+     * @return the AP spent on it (0 when nothing was bought here)
+     */
+    public int purityApSpent(String aspectId) {
+        return aspectId == null ? 0
+                : purityAp.getOrDefault(aspectId, 0);
+    }
+
+    /**
+     * Records (or clears) the AP a purity stat was bought with.
+     *
+     * @param aspectId the purity aspect
+     * @param amount the whole AP spent (0 or less clears the entry)
+     */
+    public void setPurityApSpent(String aspectId, int amount) {
+        if (aspectId == null) {
+            return;
+        }
+        if (amount <= 0) {
+            purityAp.remove(aspectId);
+        } else {
+            purityAp.put(aspectId, amount);
+        }
+        dirty = true;
+    }
+
+    /**
+     * Wipes one path back to the first realm with nothing banked -
+     * the A80 cultivation reset's write (tiers and the raw-XP
+     * progress the A77.4/A79 curve meters both go to zero), owed a
+     * sync exactly like a breakthrough's write.
+     *
+     * @param track the path to reset
+     */
+    public void resetTrack(Track track) {
+        if (track == null) {
+            return;
+        }
+        tiers[track.ordinal()] = 0;
+        progress[track.ordinal()] = 0.0D;
+        dirty = true;
+    }
+
+    /**
+     * Wipes every path - the {@code all} form of the A80 reset.
+     * Purity attributes, AP purchases, the focus ledger, research
+     * and the skill banks stay (flagged scope: paths only).
+     */
+    public void resetAllTracks() {
+        for (int i = 0; i < TRACKS; i++) {
+            tiers[i] = 0;
+            progress[i] = 0.0D;
+        }
+        dirty = true;
     }
 
     /** @return how many permanent spirit-herb grants landed (diminishing) */
@@ -898,6 +984,11 @@ public final class CultivationData {
             gainsTag.putDouble(entry.getKey(), entry.getValue());
         }
         tag.put(KEY_FOCUS_GAINS, gainsTag);
+        CompoundTag apTag = new CompoundTag();
+        for (Map.Entry<String, Integer> entry : purityAp.entrySet()) {
+            apTag.putInt(entry.getKey(), entry.getValue());
+        }
+        tag.put(KEY_PURITY_AP, apTag);
         tag.putString(KEY_PILL_PATH, pillPathId());
         tag.putDouble(KEY_PILL_MULTIPLIER, pillMultiplier);
         tag.putLong(KEY_PILL_EXPIRY, pillExpiry);
@@ -954,6 +1045,13 @@ public final class CultivationData {
                 focusGains.put(key, gainsTag.getDouble(key));
             }
         }
+        purityAp.clear();
+        if (tag.contains(KEY_PURITY_AP, CompoundTag.TAG_COMPOUND)) {
+            CompoundTag apTag = tag.getCompound(KEY_PURITY_AP);
+            for (String key : apTag.getAllKeys()) {
+                purityAp.put(key, apTag.getInt(key));
+            }
+        }
         String savedPill = tag.contains(KEY_PILL_PATH)
                 ? tag.getString(KEY_PILL_PATH) : "";
         pillPath = savedPill.isEmpty() ? null : Track.byId(savedPill).orElse(null);
@@ -986,6 +1084,8 @@ public final class CultivationData {
         researchProgress.putAll(other.researchProgress);
         focusGains.clear();
         focusGains.putAll(other.focusGains);
+        purityAp.clear();
+        purityAp.putAll(other.purityAp);
         pillPath = other.pillPath;
         pillMultiplier = other.pillMultiplier;
         pillExpiry = other.pillExpiry;

@@ -14,7 +14,7 @@ import org.bitwisemadness.dragonminezcultivation.wish.DragonWishInjector;
 
 /**
  * Canon A31.3 seam, datapack half: whenever DMZ rebuilds its wish map
- * from the dragonballs definitions, our material wishes are appended
+ * from the dragonballs definitions, our own wishes are appended
  * right after - so a plain {@code /reload} can never drop them.
  */
 @Mixin(value = DragonWishRegistry.class, remap = false)
@@ -26,7 +26,7 @@ public final class WishApplyMixin {
     @Inject(method = "apply(Ljava/util/Map;Lnet/minecraft/server/packs/resources/"
             + "ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;)V",
             at = @At("TAIL"), remap = false)
-    private void cultivation$appendMaterialWishes(Map<ResourceLocation, ?> datapackWishes,
+    private void cultivation$appendOwnWishes(Map<ResourceLocation, ?> datapackWishes,
             ResourceManager resources, ProfilerFiller profiler, CallbackInfo ci) {
         DragonWishInjector.inject();
     }
