@@ -42,13 +42,11 @@ import net.minecraft.world.item.ItemStack;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import java.util.List;
 import net.minecraft.util.RandomSource;
-import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import net.minecraft.server.level.ServerLevel;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritOreDrops;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 import org.bitwisemadness.dragonminezcultivation.registry.SpiritSources;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
-import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
 /**
  * Ley lines and feng-shui sites: neutral reads, mock-site spawn
@@ -448,14 +446,14 @@ public final class LeyFengShuiGameTests {
                                     "gete_debris_ore")));
         }
 
-        // The SAME rule as spirit herbs: ladderFor must equal the herb
-        // wild-start at every reading (canon A66 "same rule").
+        // The SAME rule as spirit herbs (canon A66): ladderFor equals
+        // the wild start at every reading - A103.1 caps both at the
+        // mortal band, so every pin below reads SpiritRoll.MAX_REALM.
+        int realmCap = SpiritRoll.MAX_REALM;
         HerbAccrualMath.Curves curves = new HerbAccrualMath.Curves(
                 CultivationConfig.herbAccrualBaseRate(),
                 CultivationConfig.herbAccrualQuantityExponent(),
                 CultivationConfig.herbAccrualPurityScale());
-        int realmCap = RealmLadderManager.INSTANCE.requireLadder(Track.ENERGY)
-                .tiers().size();
         double[][] readings = {{1.0D, 1.0D}, {0.5D, 0.25D}, {0.1D, 0.9D},
                 {0.0D, 1.0D}};
         for (double[] reading : readings) {

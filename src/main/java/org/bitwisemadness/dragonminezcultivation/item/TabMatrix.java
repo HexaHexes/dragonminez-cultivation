@@ -42,7 +42,9 @@ import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
  * and essence their species cells) with NO grade stamp, absent rather
  * than 0, and their energy amount reads 100 x realm clamped at the
  * ladder's top (A97.3). Pills, oils and pouches keep the full grade
- * band: their rows and comparators are untouched.</p>
+ * band: their rows and comparators are untouched. A103.1: the five
+ * families' realm axis stops at the mortal band - the tab emits
+ * realms 1..9, never the divine tail.</p>
  *
  * <p>The realm axis reads the loaded realm ladder first (server truth)
  * and falls back to the shipped ladder tables - the datagen source of
@@ -309,7 +311,9 @@ public final class TabMatrix {
 
     /**
      * One source's ladder as refined rows: realm only (A97 - the grade
-     * dimension is retired from essence, ores and ingots).
+     * dimension is retired from essence, ores and ingots) and mortal
+     * band only (A103.1 - realms 1..9, the divine tail never
+     * stamped).
      *
      * @param item the family item
      * @param sourceKey the art-selecting stamp key
@@ -319,7 +323,7 @@ public final class TabMatrix {
     private static List<ItemStack> refinedRows(Item item, String sourceKey,
                                                String source) {
         List<ItemStack> rows = new ArrayList<>();
-        int realms = realmCount(Track.ENERGY);
+        int realms = Math.min(realmCount(Track.ENERGY), SpiritRoll.MAX_REALM);
         for (int realm = 1; realm <= realms; realm++) {
             rows.add(refinedRow(item, realm, sourceKey, source));
         }
@@ -440,7 +444,9 @@ public final class TabMatrix {
 
     private static List<ItemStack> materialRows(Item item, String species) {
         List<ItemStack> rows = new ArrayList<>();
-        int realms = realmCount(Track.ENERGY);
+        // A103.1: the five families live in the mortal band only -
+        // realms 1..9, the divine tail never stamped.
+        int realms = Math.min(realmCount(Track.ENERGY), SpiritRoll.MAX_REALM);
         for (int realm = 1; realm <= realms; realm++) {
             if (species == null) {
                 // The beast core carries the bloodline axis: five class

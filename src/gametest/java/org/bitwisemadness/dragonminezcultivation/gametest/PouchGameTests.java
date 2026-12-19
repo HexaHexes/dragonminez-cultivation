@@ -375,6 +375,9 @@ public final class PouchGameTests {
                 .tiers().size();
         int spiritual = RealmLadderManager.INSTANCE.requireLadder(Track.SPIRITUAL)
                 .tiers().size();
+        // A103.1: the five families live in the mortal band - their
+        // matrices emit realms 1..9, never the divine tail.
+        int mortal = Math.min(energy, SpiritRoll.MAX_REALM);
         // A55: one ladder everywhere (12 realms) and, for the pill/oil/
         // pouch families, the FULL grade band - the five A97 families
         // (cores, herbs, essence, ores, ingots) are realm-only now.
@@ -392,29 +395,29 @@ public final class PouchGameTests {
         // core keeps the bloodline axis - five classes per REALM cell
         // (the grade dimension is gone: absent, never 0).
         List<ItemStack> cores = TabMatrix.cores();
-        int expectedCores = SpiritRoll.BLOODLINE_CLASSES.size() * energy;
-        // A54.4: the seed species leave the x12 product - one plain
+        int expectedCores = SpiritRoll.BLOODLINE_CLASSES.size() * mortal;
+        // A54.4: the seed species leave the product - one plain
         // row each, carrying neither realm nor grade.
         int seedCount = (int) SpiritSpecies.ALL.stream()
                 .filter(SpiritSpecies.Entry::seed).count();
         List<ItemStack> herbs = TabMatrix.herbs();
-        int expectedHerbs = (SpiritSpecies.ALL.size() - seedCount) * energy
+        int expectedHerbs = (SpiritSpecies.ALL.size() - seedCount) * mortal
                 + seedCount;
         int pouchCount = ourItemCount("pouch_");
         List<ItemStack> pouches = TabMatrix.pouches();
         // A89: pouch rows span the ki/body ladders' shared range.
         int expectedPouches = pouchCount * Math.min(physical, energy)
                 * grades * 2;
-        // A62 + A97.3: eight textured crops x realm (grade dropped);
-        // A63: the spirit materials run the SAME realm ladder over the
-        // sources this environment carries (IE rows only when IE loads).
+        // A62 + A97.3 + A103.1: eight textured crops x mortal realm
+        // (grade dropped, divine tail out); A63: the spirit materials
+        // run the same ladder over this environment's sources.
         List<ItemStack> essence = TabMatrix.essence();
-        int expectedEssence = SpiritSpecies.ESSENCE_CROPS.size() * energy;
+        int expectedEssence = SpiritSpecies.ESSENCE_CROPS.size() * mortal;
         int sourceCount = SpiritSources.available().size();
         List<ItemStack> ores = TabMatrix.spiritOres();
-        int expectedOres = sourceCount * energy;
+        int expectedOres = sourceCount * mortal;
         List<ItemStack> ingots = TabMatrix.spiritIngots();
-        int expectedIngots = sourceCount * energy;
+        int expectedIngots = sourceCount * mortal;
 
         if (pills.size() != expectedPills || oils.size() != expectedOils
                 || cores.size() != expectedCores || herbs.size() != expectedHerbs
@@ -507,7 +510,7 @@ public final class PouchGameTests {
         int materialRealm = materialTag == null ? -1
                 : materialTag.getInt(SpiritStamps.REALM_STAGE);
         if (materialTag == null || materialRealm < 1
-                || materialRealm > energy
+                || materialRealm > mortal
                 || materialTag.contains(SpiritStamps.GRADE)
                 || !TabMatrix.TOP_BLOODLINE_CLASS.equals(
                         materialTag.getString(SpiritStamps.BLOODLINE_CLASS))
@@ -526,7 +529,7 @@ public final class PouchGameTests {
         if (coreTag == null || !SpiritRoll.BLOODLINE_CLASSES.contains(bloodline)
                 || coreTag.contains(SpiritStamps.GRADE)
                 || coreTag.getInt(SpiritStamps.REALM_STAGE) < 1
-                || coreTag.getInt(SpiritStamps.REALM_STAGE) > energy) {
+                || coreTag.getInt(SpiritStamps.REALM_STAGE) > mortal) {
             throw new IllegalStateException("beast core rows must carry a"
                     + " bloodline x realm stamp and no grade (A97), got "
                     + coreTag);
@@ -911,20 +914,20 @@ public final class PouchGameTests {
         ItemStack lastEssence = lastStamped(essenceTab.getDisplayItems());
         CompoundTag essenceLastTag = lastEssence == null ? null : lastEssence.getTag();
         if (essenceLastTag == null
-                || essenceLastTag.getInt(SpiritStamps.REALM_STAGE) != energy
+                || essenceLastTag.getInt(SpiritStamps.REALM_STAGE) != mortal
                 || essenceLastTag.contains(SpiritStamps.GRADE)
                 || !"zenkai_lotus".equals(
                         essenceLastTag.getString(SpiritStamps.SOURCE_SPECIES))) {
             throw new IllegalStateException("the Liquid Essence tab must close with"
-                    + " the zenkai_lotus realm" + energy
+                    + " the zenkai_lotus realm" + mortal
                     + " cell (no grade, A97), got " + essenceLastTag);
         }
         requireTabOpenClose(oresTab.getDisplayItems(),
                 sortedSources.get(0), sortedSources.get(sortedSources.size() - 1),
-                energy, "Spirit Ores");
+                mortal, "Spirit Ores");
         requireTabOpenClose(ingotsTab.getDisplayItems(),
                 sortedSources.get(0), sortedSources.get(sortedSources.size() - 1),
-                energy, "Spirit Ingots");
+                mortal, "Spirit Ingots");
 
         ItemStack firstCore = firstStamped(coresTab.getDisplayItems());
         CompoundTag coreFirstTag = firstCore == null ? null : firstCore.getTag();
@@ -941,10 +944,10 @@ public final class PouchGameTests {
         if (coreLastTag == null
                 || !"divine".equals(
                         coreLastTag.getString(SpiritStamps.BLOODLINE_CLASS))
-                || coreLastTag.getInt(SpiritStamps.REALM_STAGE) != energy
+                || coreLastTag.getInt(SpiritStamps.REALM_STAGE) != mortal
                 || coreLastTag.contains(SpiritStamps.GRADE)) {
             throw new IllegalStateException("the Beast Cores tab must close with"
-                    + " divine/realm" + energy + " and no grade (A97), got "
+                    + " divine/realm" + mortal + " and no grade (A97), got "
                     + coreLastTag);
         }
 
@@ -1008,10 +1011,10 @@ public final class PouchGameTests {
         ItemStack lastHerb = lastStamped(herbsTab.getDisplayItems());
         CompoundTag herbLastTag = lastHerb == null ? null : lastHerb.getTag();
         if (herbLastTag == null
-                || herbLastTag.getInt(SpiritStamps.REALM_STAGE) != energy
+                || herbLastTag.getInt(SpiritStamps.REALM_STAGE) != mortal
                 || herbLastTag.contains(SpiritStamps.GRADE)) {
             throw new IllegalStateException("the Spirit Herbs tab must close with the"
-                    + " realm" + energy + " cell and no grade (A97), got "
+                    + " realm" + mortal + " cell and no grade (A97), got "
                     + herbLastTag);
         }
         if (lastHerb == null || !DragonMineZCultivation.MOD_ID.equals(
@@ -1181,6 +1184,10 @@ public final class PouchGameTests {
     public static void tint_realm_drives_layer0(GameTestHelper helper) {
         int realms = RealmLadderManager.INSTANCE.requireLadder(Track.SPIRITUAL)
                 .tiers().size();
+        // A103.1: the five families' rows stop at the mortal band, so
+        // their probes read realm 9 as the top - the divine tail has
+        // no rows to tint.
+        int mortal = Math.min(realms, SpiritRoll.MAX_REALM);
         List<ItemStack> pills = TabMatrix.pills();
         List<ItemStack> oils = TabMatrix.oils();
         List<ItemStack> cores = TabMatrix.cores();
@@ -1210,10 +1217,10 @@ public final class PouchGameTests {
         // layer0 with the grade pinned at 9 (A97.2).
         requireRealmDrivesTint(materialColor(cores, Items.BEAST_CORE.get(), 0,
                 1), materialColor(cores, Items.BEAST_CORE.get(), 0,
-                realms), "beast core");
+                mortal), "beast core");
         Item herb = Items.spiritItem(SpiritSpecies.ALL.get(0).id()).orElseThrow();
         requireRealmDrivesTint(materialColor(herbs, herb, 0, 1),
-                materialColor(herbs, herb, 0, realms), "spirit herb");
+                materialColor(herbs, herb, 0, mortal), "spirit herb");
 
         // Pouches colour by infusion (A37: ki = energy, demonic = physical).
         requireRealmDrivesTint(pouchColor(pouches, Items.POUCH_PILL.get(), 0, 1, 1),
@@ -1227,7 +1234,7 @@ public final class PouchGameTests {
         // shared RealmTints bucket) with the grade pinned at 9 (A97.3);
         // ore/ingot register no colour handler at all (A76).
         requireRealmDrivesTint(spiritColor(essence, Items.LIQUID_ESSENCE.get(), 0,
-                1), spiritColor(essence, Items.LIQUID_ESSENCE.get(), 0, realms),
+                1), spiritColor(essence, Items.LIQUID_ESSENCE.get(), 0, mortal),
                 "liquid essence");
 
         // The three paths never share a colour at the same realm (A36).
@@ -1256,7 +1263,7 @@ public final class PouchGameTests {
         // herb and essence render exactly the grade-9 look (layer0 the
         // realm colour under the grade-9 treatment, layer1 the swatch).
         int gradeNine = RealmTints.GRADE_MAX;
-        for (int realm : new int[] {1, 5, realms}) {
+        for (int realm : new int[] {1, 5, mortal}) {
             if (materialColor(cores, Items.BEAST_CORE.get(), 0, realm)
                     != RealmTints.getRealmColor(Track.ENERGY, realm, gradeNine)) {
                 throw new IllegalStateException("core layer0 at realm " + realm

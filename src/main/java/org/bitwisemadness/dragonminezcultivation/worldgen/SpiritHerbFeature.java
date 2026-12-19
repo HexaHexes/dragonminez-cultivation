@@ -203,7 +203,9 @@ public class SpiritHerbFeature extends Feature<NoneFeatureConfiguration> {
      * The realm ceiling a wild start may reach: the loaded energy
      * ladder's tier count, the same source the block entity's accrual
      * cap reads, falling back to the pure math's constant while no
-     * ladder has loaded.
+     * ladder has loaded. A103.1: {@link HerbAccrualMath} clamps it
+     * into the mortal band, so a wild start never carries a divine
+     * realm.
      *
      * @return the highest realm a wild start may carry
      */

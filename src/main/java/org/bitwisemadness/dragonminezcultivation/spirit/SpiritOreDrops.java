@@ -176,7 +176,9 @@ public final class SpiritOreDrops {
 
     /**
      * @return the energy ladder's tier count - the same cap the wild
-     *     herb start reads ({@code SpiritHerbFeature.realmCap})
+     *     herb start reads ({@code SpiritHerbFeature.realmCap});
+     *     A103.1: {@link HerbAccrualMath} clamps it into the mortal
+     *     band, so the drop's realm tops out at 9 either way
      */
     private static int realmCap() {
         return RealmLadderManager.INSTANCE.ladder(Track.ENERGY)
