@@ -79,10 +79,10 @@ public final class SkillsMenuMeridianCostMixin {
     }
 
     // A102.3 + A109.1: the forms-tree cost row ("%s TPs.") converts
-    // too - the method's only translatable-with-args call; forms are
-    // the spirit family, so the line carries "Spirit Path".
-    @Redirect(method = "renderFormsTree", at = @At(
-            value = "INVOKE",
+    // too; forms are the spirit family, so the line carries "Spirit
+    // Path". VANILLA target: remap = true on redirect AND At.
+    @Redirect(method = "renderFormsTree", remap = true, at = @At(
+            value = "INVOKE", remap = true,
             target = "Lnet/minecraft/network/chat/Component;translatable(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"))
     private MutableComponent cultivation$meridianFormCost(String key,
                                                           Object[] args) {
