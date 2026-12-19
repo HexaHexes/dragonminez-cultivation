@@ -4,6 +4,7 @@ package org.bitwisemadness.dragonminezcultivation.block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
@@ -79,6 +80,19 @@ public class AlchemyBlastFurnaceBlockEntity extends AbstractFurnaceBlockEntity
     @Override
     protected int getBurnDuration(ItemStack stack) {
         return super.getBurnDuration(stack) / 2;
+    }
+
+    /**
+     * Canon A99: the extraction payout (vanilla's seam, called from
+     * {@code FurnaceResultSlot}) lands as SPIRITUAL cultivation XP
+     * through {@link AlchemyMachineXp} instead of experience orbs -
+     * accumulation, trigger and hopper behaviour stay vanilla.
+     *
+     * @param player the player extracting the result
+     */
+    @Override
+    public void awardUsedRecipesAndPopExperience(ServerPlayer player) {
+        AlchemyMachineXp.awardSpiritual(this, player);
     }
 }
 //?}

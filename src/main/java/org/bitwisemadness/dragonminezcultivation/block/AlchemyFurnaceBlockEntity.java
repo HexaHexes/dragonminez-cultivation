@@ -4,6 +4,7 @@ package org.bitwisemadness.dragonminezcultivation.block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
@@ -22,7 +23,8 @@ import org.bitwisemadness.dragonminezcultivation.registry.BlockEntities;
  * liquid essence (A62), stamps the output from the input through the
  * stamping mixin's {@link AlchemyMachine} verdict (A67: realm, grade and
  * source_species transfer), and keeps every stock furnace behaviour -
- * fuel, XP, recipe book and hopper faces. The type must be ours, and
+ * fuel, recipe book and hopper faces - with the XP payout re-cast as
+ * SPIRITUAL cultivation (A99). The type must be ours, and
  * vanilla's concrete furnace entities hardcode their own type in the
  * constructor (javap-verified), so this extends the shared abstract base;
  * the inherited menu, name and fuel behaviour are re-declared here to
@@ -75,6 +77,19 @@ public class AlchemyFurnaceBlockEntity extends AbstractFurnaceBlockEntity
             return false;
         }
         return super.canPlaceItem(slot, stack);
+    }
+
+    /**
+     * Canon A99: the extraction payout (vanilla's seam, called from
+     * {@code FurnaceResultSlot}) lands as SPIRITUAL cultivation XP
+     * through {@link AlchemyMachineXp} instead of experience orbs -
+     * accumulation, trigger and hopper behaviour stay vanilla.
+     *
+     * @param player the player extracting the result
+     */
+    @Override
+    public void awardUsedRecipesAndPopExperience(ServerPlayer player) {
+        AlchemyMachineXp.awardSpiritual(this, player);
     }
 }
 //?}

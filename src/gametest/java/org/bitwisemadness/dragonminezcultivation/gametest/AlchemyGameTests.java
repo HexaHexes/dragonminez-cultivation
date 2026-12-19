@@ -2,11 +2,16 @@
 package org.bitwisemadness.dragonminezcultivation.gametest;
 
 import java.util.ArrayList;
+import com.mojang.authlib.GameProfile;
+import java.util.UUID;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.BundleItem;
+import net.minecraftforge.common.util.FakePlayer;
+import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraftforge.gametest.GameTestHolder;
@@ -701,15 +706,16 @@ public final class AlchemyGameTests {
     }
 
     /**
-     * The A62/A67 stamping proof: the test-only smelting recipe
+     * The A62/A67 stamping proof: the test-only refining recipe
      * (gametest resources, so this branch needs no production recipe)
      * runs in the alchemy furnace and the output carries the input's
-     * realm stage, grade and source species - the burn/canBurn
-     * redirects fire on our block entity only. Since alpha.94 the
-     * production herb-to-essence recipe (200t) competes for the same
-     * input in the same furnace, so the wait covers BOTH cooking times
-     * and either winner proves the stamp: whichever recipe the manager
-     * picks, the redirect stamps slot 0 onto its result.
+     * realm stage, grade and source species - RefiningRecipe.assemble
+     * copies slot 0's stamps recipe-side (canon A98), so the burn path
+     * needs no mixin at all. Since alpha.94 the production
+     * herb-to-essence recipe (200t) competes for the same input in the
+     * same furnace, so the wait covers BOTH cooking times and either
+     * winner proves the stamp: whichever recipe the manager picks, its
+     * own assemble stamps slot 0 onto its result.
      *
      * @param helper the game test helper
      */
@@ -759,10 +765,11 @@ public final class AlchemyGameTests {
     /**
      * The A62/A67 merge guard: an already-stamped output in slot 2 with
      * a DIFFERENT realm than the incoming burn must block the burn
-     * outright (the tag-strict canBurn comparison), so the input is
-     * never consumed and the stacks never merge - vanilla's item-only
-     * comparison would grow the output to two mixed-stamp items, which
-     * is exactly what this fails on.
+     * outright (the tag-strict canBurn comparison - the one redirect
+     * canon A98 kept in the mixin), so the input is never consumed and
+     * the stacks never merge - vanilla's item-only comparison would
+     * grow the output to two mixed-stamp items, which is exactly what
+     * this fails on.
      *
      * @param helper the game test helper
      */
@@ -798,6 +805,82 @@ public final class AlchemyGameTests {
                     || tag.getInt(SpiritStamps.REALM_STAGE) != 2) {
                 throw new IllegalStateException(
                         "the seeded output changed: " + tag);
+            }
+            helper.succeed();
+        });
+    }
+
+    /**
+     * Canon A99: our furnaces keep vanilla's accumulation (the
+     * javap-cited recipesUsed counts) but pay extraction as SPIRITUAL
+     * cultivation XP, never player XP. Two smelts of the production
+     * herb row (furnace_aura_lily, experience 0.1) accrue; a
+     * hopper-style container extraction pays nothing (vanilla's
+     * trigger is FurnaceResultSlot, javap-cited); the player-take
+     * seam pays 2 x 0.1 x progressRateMultiplier once, leaves the
+     * player's XP untouched, and a second award is a no-op (popped).
+     *
+     * @param helper the game test helper
+     */
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void alchemy_furnace_pays_spiritual_not_player_xp(
+            GameTestHelper helper) {
+        BlockPos pos = new BlockPos(0, 0, 0);
+        helper.setBlock(pos, alchemyBlock("alchemy_furnace"));
+        AlchemyFurnaceBlockEntity furnace =
+                (AlchemyFurnaceBlockEntity) helper.getBlockEntity(pos);
+        ServerPlayer player = new FakePlayer(helper.getLevel(),
+                new GameProfile(UUID.randomUUID(), "a99-xp-test"));
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve().orElseThrow(() ->
+                        new IllegalStateException("CultivationData missing"));
+        Item lily = ForgeRegistries.ITEMS.getValue(new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "spirit_aura_lily"));
+        if (lily == null) {
+            throw new IllegalStateException("missing spirit_aura_lily");
+        }
+        furnace.setItem(0, new ItemStack(lily, 2));
+        furnace.setItem(1,
+                new ItemStack(net.minecraft.world.item.Items.COAL));
+        double before = data.layerProgress(Track.SPIRITUAL);
+        int levelBefore = player.experienceLevel;
+        float xpBefore = player.experienceProgress;
+
+        helper.runAfterDelay(440L, () -> {
+            ItemStack out = furnace.getItem(2);
+            if (out.getCount() != 2) {
+                throw new IllegalStateException(
+                        "expected exactly two smelts, got " + out.getCount());
+            }
+            // Hopper path: container-level extraction pays nothing.
+            furnace.removeItem(2, out.getCount());
+            if (data.layerProgress(Track.SPIRITUAL) != before) {
+                throw new IllegalStateException(
+                        "hopper-style extraction must not pay spiritual XP");
+            }
+            // Player take: vanilla's own award seam, re-cast by A99.
+            furnace.awardUsedRecipesAndPopExperience(player);
+            // The recipe row stores experience as float (0.1f), so the
+            // production sum is float-promoted math - mirror it here.
+            double expected = 2 * 0.1F
+                    * CultivationConfig.progressRateMultiplier();
+            double paid = data.layerProgress(Track.SPIRITUAL) - before;
+            if (Math.abs(paid - expected) > 1.0e-6) {
+                throw new IllegalStateException(
+                        "expected spiritual XP " + expected + ", got "
+                                + paid);
+            }
+            if (player.experienceLevel != levelBefore
+                    || player.experienceProgress != xpBefore) {
+                throw new IllegalStateException(
+                        "our furnaces must never award player XP");
+            }
+            // One award per accumulation: the counts were popped.
+            furnace.awardUsedRecipesAndPopExperience(player);
+            if (Math.abs(data.layerProgress(Track.SPIRITUAL) - before
+                    - expected) > 1.0e-6) {
+                throw new IllegalStateException(
+                        "second award must be a no-op");
             }
             helper.succeed();
         });

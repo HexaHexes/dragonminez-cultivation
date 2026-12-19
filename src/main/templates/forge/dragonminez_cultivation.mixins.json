@@ -33,6 +33,7 @@
     "client.TechniqueDraftAffordMixin"
   ],
   "mixins": [
+    "block.AbstractFurnaceBlockEntityAccessor",
     "block.AlchemyFurnaceStampMixin",
     "block.CropBlockEntityBlockMixin",
     "block.SpiritHarvestDropsMixin",
