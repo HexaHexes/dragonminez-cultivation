@@ -55,6 +55,18 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * <p>The entry button replaces Sparking's appearance button in the
  * character page row (owner styling ruling: all caps, centred); see
  * {@link #placeNavEntry}.</p>
+ *
+ * <p>The Breakthrough button (canon A102.2 + A106, style canon
+ * A110) is a real Sparking {@link SlantButton} - the same widget
+ * Sparking's navigation bar (page/area looks) and the character
+ * screen's stat purchase UI are built from (the buy {@code +} chips
+ * are {@code Look.ACTION} at slant 2.5, scale 0.9, constructed in
+ * {@code StatsPage.initPage}; javap-cited). So the button carries
+ * their frame (the {@code MenuPaint.panel} slanted trapezoid), their
+ * hover treatment (brighter gradient, deeper edge factor) and their
+ * press treatment (the stock AbstractButton down sound the + chips
+ * play) instead of a bare label; its position (left of the grade
+ * line) and its action ({@link BreakthroughC2S}) are unchanged.</p>
  */
 public final class CultivationScreen extends MenuFrame {
 
@@ -63,6 +75,21 @@ public final class CultivationScreen extends MenuFrame {
             "gui.dmzsparking.menu.page.appearance";
     /** Page-row buttons are drawn at this scale (their frame rows). */
     private static final float PAGE_SCALE = 4.0F;
+
+    /**
+     * The Breakthrough chip's label scale (style canon A110): the
+     * character screen's buy-amount {@code +} chips draw their caption
+     * at 0.9 ({@code StatsPage.initPage}, javap-cited) - shipped text
+     * was 0.7, the reference chip's own caption wins inside the frame.
+     */
+    private static final float LABEL_SCALE = 0.9F;
+
+    /**
+     * The chip's corner slant - 2.5 is what both references cut into
+     * their frames ({@code SlantButton} constructions in the nav bar
+     * and the stats purchase UI, javap-cited).
+     */
+    private static final float SLANT = 2.5F;
 
     // The stats menu's own colours (owner ruling: same colours).
     private static final int NAME_COLOUR = -669616;
@@ -87,51 +114,99 @@ public final class CultivationScreen extends MenuFrame {
     }
 
     /**
-     * The Breakthrough buttons of the frame being drawn, in screen
-     * space (canon A102.2 + A106): each track whose ladder brims AND
-     * whose gate opens records its button's rect here, so the click
-     * seam knows exactly what the player saw. Rebuilt every render,
-     * never cached across layout changes.
+     * The Breakthrough buttons (canon A102.2 + A106): one per track
+     * whose ladder brims AND whose gate opens at init, each carrying
+     * the track its press advances. Style canon A110 turned the old
+     * painted rect into real {@link SlantButton} widgets, so the
+     * widget pass owns the click and this list only refreshes each
+     * button's visibility as the synced state moves (every client
+     * tick, {@link #tickPage}).
      */
-    private final List<ReadyRow> readyRows = new ArrayList<>();
+    private final List<ReadyButton> readyButtons = new ArrayList<>();
 
     /**
-     * One clickable Breakthrough button: the track its click advances
-     * and the screen-space rect the render just painted for it.
+     * One Breakthrough button: the track its press advances.
      *
-     * @param track the track to advance on click
-     * @param x the rect's screen x
-     * @param y the rect's screen y
-     * @param w the rect width
-     * @param h the rect height
+     * @param button the Sparking chip (the nav/buy-button widget,
+     *     style canon A110)
+     * @param track the track to advance on press
      */
-    private record ReadyRow(Track track, float x, float y, float w, float h) {
+    private record ReadyButton(SlantButton button, Track track) {
+    }
+
+    /** No in-page layout: the Breakthrough buttons add themselves. */
+    @Override
+    protected void initPage() {
+        readyButtons.clear();
+        Minecraft minecraft = Minecraft.getInstance();
+        CultivationData data = data(minecraft);
+        if (data == null) {
+            return;
+        }
+        // The realm plate's own row walk: the same tracks, the same
+        // anchor and pitch, so each chip sits exactly on the grade
+        // line the plate paints for its track.
+        FrameRules.Box box = plates().left();
+        float k = box.h() / 200.0F;
+        float pitch = Math.max(24.0F, FrameRules.pitch(24, box));
+        float y = box.y() + 22 * k;
+        for (Track track : Track.values()) {
+            RealmLadder ladder =
+                    RealmLadderManager.INSTANCE.ladder(track).orElse(null);
+            if (ladder == null || data.tier(track) >= ladder.tiers().size()) {
+                continue;
+            }
+            if (data.canBreakthrough(track)) {
+                breakthroughButton(track, box, y, minecraft);
+            }
+            y += pitch;
+        }
     }
 
     /**
-     * The ready-row click (canon A102.2 + A106): clicking a painted
-     * Breakthrough button sends the action to the server, which
-     * re-validates the threshold and the divinity gate authoritatively
-     * ({@link BreakthroughC2S}); every other click stays the nav's.
+     * One Breakthrough chip (style canon A110): Sparking's own
+     * {@link SlantButton} in the character screen's buy-amount look -
+     * the {@code +} chips' geometry family ({@code Look.ACTION},
+     * slant 2.5, label at 0.9, the stock press sound), sized to this
+     * screen's shipped slot (left of the grade line, 10 tall like the
+     * shipped rect) and left-aligned at the plate's text column.
+     * {@code left()} hands it to the frame's widget pass, so it slides
+     * with the plate and owns its own hover and press exactly like the
+     * stock purchase chips.
      *
-     * @param mouseX the mouse x
-     * @param mouseY the mouse y
-     * @param button the mouse button
-     * @return true when the click was consumed
+     * @param track the track the chip advances
+     * @param box the realm plate
+     * @param rowY the row's plate-local y
+     * @param minecraft the client
+     */
+    private void breakthroughButton(Track track, FrameRules.Box box,
+                                    float rowY, Minecraft minecraft) {
+        Component label = MenuPaint.tr(
+                "gui.dragonminez_cultivation.menu.breakthrough");
+        int width = Math.round(minecraft.font.width(label) * LABEL_SCALE) + 8;
+        SlantButton button = new SlantButton(box.x() + 8,
+                Math.round(rowY + 8), width, 10, SLANT, label,
+                SlantButton.Look.ACTION, null,
+                () -> CultivationNetwork.CHANNEL.sendToServer(
+                        new BreakthroughC2S(track.id())))
+                .scale(LABEL_SCALE);
+        left(button);
+        readyButtons.add(new ReadyButton(button, track));
+    }
+
+    /**
+     * The live refresh: each chip shows only while its track's gate
+     * opens (the shipped per-frame rule, A106), now evaluated per
+     * client tick - the frame's own state seam ({@link #signature()}
+     * only tracks Sparking's menu state, not our sync).
      */
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0) {
-            for (ReadyRow row : readyRows) {
-                if (over((int) mouseX, (int) mouseY, row.x(), row.y(),
-                        row.w(), row.h())) {
-                    CultivationNetwork.CHANNEL.sendToServer(
-                            new BreakthroughC2S(row.track().id()));
-                    return true;
-                }
-            }
+    protected void tickPage() {
+        CultivationData data = data(Minecraft.getInstance());
+        for (ReadyButton ready : readyButtons) {
+            ready.button().visible =
+                    data != null && data.canBreakthrough(ready.track());
         }
-        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     /**
@@ -222,11 +297,6 @@ public final class CultivationScreen extends MenuFrame {
         return MenuPaint.lit(title.toUpperCase(Locale.ROOT));
     }
 
-    /** No in-page buttons: the navigation bar carries navigation. */
-    @Override
-    protected void initPage() {
-    }
-
     /** The player model stands in the middle, as on the stats menu. */
     @Override
     protected boolean hasCenterModel() {
@@ -239,7 +309,6 @@ public final class CultivationScreen extends MenuFrame {
                                  int mouseY, float partialTick) {
         Minecraft minecraft = Minecraft.getInstance();
         FrameRules.Plates plates = plates();
-        readyRows.clear();
         int floor = getUiHeight() - 50 - 6;
         int modelScale = Math.round(75.0F * Math.min(1.0F,
                 (floor - plates.top().bottom() - 6) / 135.0F));
@@ -258,7 +327,7 @@ public final class CultivationScreen extends MenuFrame {
         graphics.pose().pushPose();
         graphics.pose().translate(left, 0.0F, 0.0F);
         realmPlate(graphics, plates.left(), minecraft,
-                mouseX - left, mouseY, mouseX, mouseY, left);
+                mouseX - left, mouseY, mouseX, mouseY);
         graphics.pose().popPose();
 
         graphics.pose().pushPose();
@@ -309,12 +378,10 @@ public final class CultivationScreen extends MenuFrame {
      * @param mouseY the mouse, plate-local
      * @param tipX the tooltip anchor x (screen ui space)
      * @param tipY the tooltip anchor y (screen ui space)
-     * @param screenLeft the plate's x translate this frame - the ready
-     *     rows record their screen-space rects against it (A102.2)
      */
     private void realmPlate(GuiGraphics graphics, FrameRules.Box box,
                             Minecraft minecraft, int mouseX, int mouseY,
-                            int tipX, int tipY, float screenLeft) {
+                            int tipX, int tipY) {
         MenuPaint.plate(graphics, box.x(), box.y(), box.w(), box.h(),
                 200, true);
         float k = box.h() / 200.0F;
@@ -358,18 +425,8 @@ public final class CultivationScreen extends MenuFrame {
             float gradeWidth = minecraft.font.width(grade) * 0.7F;
             MenuPaint.text(graphics, minecraft.font, grade,
                     x1 - gradeWidth, y + 9, SMALL_COLOUR, false, 0.7F);
-            // A102.2 + A106: the "Breakthrough" button sits on the
-            // grade line, LEFT of the right-aligned grade text, and
-            // draws (and clicks) only while the gate opens.
-            if (data.canBreakthrough(track)) {
-                Component buttonLabel = MenuPaint.tr(
-                        "gui.dragonminez_cultivation.menu.breakthrough");
-                float buttonWidth = minecraft.font.width(buttonLabel) * 0.7F;
-                MenuPaint.text(graphics, minecraft.font, buttonLabel, x0,
-                        y + 9, VALUE_COLOUR, false, 0.7F);
-                readyRows.add(new ReadyRow(track, screenLeft + x0, y + 8.0F,
-                        buttonWidth + 2.0F, 10.0F));
-            }
+            // A102.2 + A106: the Breakthrough chip sits LEFT of the
+            // grade text - a widget now (A110), built in initPage.
             Component realmTitle = MenuPaint.tr(
                     "gui.dragonminez_cultivation.menu.realm_line",
                     MenuPaint.tr(track.labelKey()), view.tier().name())
