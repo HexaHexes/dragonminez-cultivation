@@ -27,7 +27,10 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * 1057 become {@code Multiplier}, while the fourteen {@code
  * tp_multiplier.tooltip.*} rows and every other line keep DMZ's text
  * byte for byte. Sibling surfaces are untouched on purpose and flagged
- * in the A40 report.</p>
+ * in the A40 report - except the fourth one A40 could not see: the
+ * menu's STATS frame draws the same line through Sparking's
+ * {@code StatsTexts.tr}, renamed by
+ * {@link StatsTextsMultiplierLabelMixin} (canon A107).</p>
  */
 @Mixin(value = CharacterStatsScreen.class, remap = false)
 public final class CharacterStatsMultiplierLabelMixin {

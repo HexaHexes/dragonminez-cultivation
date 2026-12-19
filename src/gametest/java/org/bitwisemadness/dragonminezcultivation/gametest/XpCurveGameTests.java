@@ -24,6 +24,7 @@ import org.bitwisemadness.dragonminezcultivation.network.BreakthroughC2S;
 import org.bitwisemadness.dragonminezcultivation.realm.CultivationXpCurve;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.tribulation.Tribulation;
+import org.bitwisemadness.dragonminezcultivation.util.MultiplierStat;
 
 /**
  * Canon A79 (+ A79.1/A79.2 + A77.4 + A88/A88.1): the per-grade
@@ -423,8 +424,10 @@ public final class XpCurveGameTests {
         if (!(strGrowth > 0.0D)) {
             throw new IllegalStateException("the str payout must ledger growth");
         }
-        GameTestUtil.expectNear(data.layerProgress(Track.PHYSICAL), strGrowth,
-                "one str point must pay one meridian into PHYSICAL");
+        GameTestUtil.expectNear(data.layerProgress(Track.PHYSICAL),
+                GameTestUtil.accrual(player, strGrowth),
+                "one str point must pay one meridian into PHYSICAL, times"
+                        + " the A107 figure");
         GameTestUtil.expectNear(data.layerProgress(Track.ENERGY), 0.0D,
                 "an energy realm must not move on a physical stat");
         GameTestUtil.expectNear(data.layerProgress(Track.SPIRITUAL), 0.0D,
@@ -440,10 +443,14 @@ public final class XpCurveGameTests {
         }
         double kiPoints = StatGrowthTrickle.growthPoints(
                 AspectCatalog.KI_PURITY, data.focusGain(AspectCatalog.KI_PURITY));
-        GameTestUtil.expectNear(data.layerProgress(Track.ENERGY), kiPoints,
-                "ki Purity points must trickle 1:1 into ENERGY");
-        GameTestUtil.expectNear(data.layerProgress(Track.PHYSICAL), strGrowth,
-                "physical progress must not move on energy growth");
+        GameTestUtil.expectNear(data.layerProgress(Track.ENERGY),
+                GameTestUtil.accrual(player, kiPoints),
+                "ki Purity points must trickle 1:1 into ENERGY, times the"
+                        + " A107 figure");
+        GameTestUtil.expectNear(data.layerProgress(Track.PHYSICAL),
+                GameTestUtil.accrual(player, strGrowth),
+                "physical progress must not move on energy growth, times"
+                        + " the A107 figure");
 
         // Canon A88.2: AP purchases are EXCLUDED from the trickle -
         // the stat grows, the meridians do not.
@@ -461,8 +468,10 @@ public final class XpCurveGameTests {
                 AspectCatalog.KI_PURITY) <= divisorBefore) {
             throw new IllegalStateException("the purchase must grow the stat");
         }
-        GameTestUtil.expectNear(data.layerProgress(Track.ENERGY), kiPoints,
-                "an AP purchase must trickle 0 meridians (A88.2)");
+        GameTestUtil.expectNear(data.layerProgress(Track.ENERGY),
+                GameTestUtil.accrual(player, kiPoints),
+                "an AP purchase must trickle 0 meridians (A88.2), so the"
+                        + " energy path stays at its A107 figure");
 
         // The grant fires through the same pay seam: the ladder
         // resets first, so the fresh realm opens with exactly the
@@ -473,10 +482,11 @@ public final class XpCurveGameTests {
                     + " break through");
         }
         GameTestUtil.expectNear(data.layerProgress(Track.PHYSICAL),
-                StatGrowthTrickle.growthPoints(AspectCatalog.BLOOD_PURITY,
-                        data.focusGain(AspectCatalog.BLOOD_PURITY)),
+                GameTestUtil.accrual(player, StatGrowthTrickle.growthPoints(
+                        AspectCatalog.BLOOD_PURITY,
+                        data.focusGain(AspectCatalog.BLOOD_PURITY))),
                 "the breakthrough grant must open the new realm with its"
-                        + " growth points");
+                        + " growth points, times the A107 figure");
     }
 
     /**
@@ -792,8 +802,12 @@ public final class XpCurveGameTests {
     private static void pay(Player player, CultivationData data, Track track,
                             double points) {
         double before = data.layerProgress(track);
+        // Canon A107: the seam composes the figure, and these pins
+        // price the CURVE (exact grade boundaries) - hand it the raw
+        // that banks exactly `points`, so every literal stays literal.
         boolean paid = FocusWriters.pay(player, data,
-                MeditationYield.parseFocus("realm:" + track.id()), points);
+                MeditationYield.parseFocus("realm:" + track.id()),
+                points / MultiplierStat.of(player));
         double moved = data.layerProgress(track) - before;
         if (paid != (moved > 0.0D)) {
             throw new IllegalStateException("the realm focus paid flag (" + paid

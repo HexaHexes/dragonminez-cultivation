@@ -229,8 +229,11 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // recipe-type pin alchemy_recipes_answer_our_types = 118, + the A99
     // spiritual-xp-not-player-xp pin = 119, + the A102.2
     // breakthrough-action test = 120, + the A106 tribulation lifecycle
-    // test = 121, matching the forge @GameTest count.
-    def expectedTests = 121
+    // test = 121, + the canon A107 accrual-seam test (the TP multiplier
+    // scaling both halves at CultivationData.speedFactor) = 122,
+    // matching the forge @GameTest count (the neoforge SmokeGameTests
+    // variant is stonecutter-commented and never registers here).
+    def expectedTests = 122
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and

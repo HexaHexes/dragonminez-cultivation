@@ -34,6 +34,7 @@ import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Tier;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.util.MultiplierStat;
 
 /**
  * Per-player cultivation state: realm tier and meridian progress
@@ -607,7 +608,9 @@ public final class CultivationData {
      * by config and clamped at the current realm's curve total - the
      * raw-XP progress field the whole ladder reads: grade boundaries
      * and the breakthrough gate both derive from the curve, never
-     * from a fixed layer bound.
+     * from a fixed layer bound. Canon A107 composes the player's TP
+     * multiplier here, through {@link #speedFactor}, so the rate this
+     * half accrues at follows the character screen's Multiplier.
      *
      * @param track the track
      * @param baseAmount the unscaled XP gain
@@ -622,7 +625,8 @@ public final class CultivationData {
             return 0.0D;
         }
         int tierIndex = tierIndexOf(track, ladder);
-        double amount = baseAmount * CultivationConfig.progressRateMultiplier();
+        double amount = baseAmount * CultivationConfig.progressRateMultiplier()
+                * speedFactor(null);
         double room = realmXpTotal(ladder, tierIndex) - progress[track.ordinal()];
         double applied = Math.min(amount, room);
         if (applied > 0.0D) {
@@ -641,7 +645,9 @@ public final class CultivationData {
      * counts {@code 1 + purity x xpCurve.purityScale} toward the
      * grade; at the shipped 0 scale this is a plain XP add. This is
      * the single points seam - the realm focus and the world trickle
-     * both land here.
+     * both land here. Canon A107 composes the player's TP multiplier
+     * here too, through {@link #speedFactor}: one figure, one seam,
+     * so the meridian rate follows the character screen's Multiplier.
      *
      * @param holder the cultivator carrying the purity stat (null
      *     reads as no purity, so no discount)
@@ -664,7 +670,7 @@ public final class CultivationData {
                 * CultivationConfig.purityDiscountScale();
         int tierIndex = tierIndexOf(track, ladder);
         double amount = basePoints * CultivationConfig.progressRateMultiplier()
-                * factor;
+                * factor * speedFactor(holder);
         double room = realmXpTotal(ladder, tierIndex) - progress[track.ordinal()];
         double applied = Math.min(amount, room);
         if (applied > 0.0D) {
@@ -672,6 +678,35 @@ public final class CultivationData {
             dirty = true;
         }
         return applied;
+    }
+
+    /**
+     * Canon A107's ONE composition point: the figure the character
+     * screen labels {@code Multiplier} scales cultivation speed - the
+     * rate every gain accrues at. {@link MultiplierStat} is the
+     * single reader (A40's): it answers DMZ's
+     * {@code StatsData.getTpSourceMultiplier(TpSource.KILL)}, the
+     * accessor the classic character screen's own line renders, so
+     * the AP grant, the meditation sit and this speed share one
+     * definition of "the multiplier" - never a second one.
+     *
+     * <p>Both accrual halves call it in front of their single
+     * {@code progress[]} add - the raw-XP write
+     * ({@link #addProgress}) and the meridian-points write
+     * ({@link #addProgressPoints}) - so the scope is ALL accrual
+     * through this seam: the meditation focus payout, the world
+     * trickle, the stat-growth trickle and any grant riding either
+     * half (flagged for owner in the A107 report). A40.1's earlier
+     * multiply at the meditation grant moved here, so a gain is
+     * figure-scaled exactly once, never twice.</p>
+     *
+     * @param holder the accrual's holder, read only when this state
+     *     was built detached (the capability's own owner answers
+     *     otherwise; null reads as the neutral figure)
+     * @return the figure, {@code 1.0} while our config is off
+     */
+    private double speedFactor(Player holder) {
+        return MultiplierStat.of(owner != null ? owner : holder);
     }
 
     /**

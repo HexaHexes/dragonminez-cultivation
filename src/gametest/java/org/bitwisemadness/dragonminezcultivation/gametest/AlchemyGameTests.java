@@ -861,9 +861,10 @@ public final class AlchemyGameTests {
             // Player take: vanilla's own award seam, re-cast by A99.
             furnace.awardUsedRecipesAndPopExperience(player);
             // The recipe row stores experience as float (0.1f), so the
-            // production sum is float-promoted math - mirror it here.
-            double expected = 2 * 0.1F
-                    * CultivationConfig.progressRateMultiplier();
+            // production sum is float-promoted math; A107's speedFactor
+            // seam scales it once, through the single reader.
+            double expected = GameTestUtil.accrual(player,
+                    2 * 0.1F * CultivationConfig.progressRateMultiplier());
             double paid = data.layerProgress(Track.SPIRITUAL) - before;
             if (Math.abs(paid - expected) > 1.0e-6) {
                 throw new IllegalStateException(

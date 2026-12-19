@@ -43,8 +43,11 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * bonus keep running untouched; with our config off every handler calls the
  * original through, so Sparking pays its stock rewards again (the
  * supported rollback). A40.1 adds the character screen's Multiplier as
- * one more factor of that yield product, composed after the pill boost;
- * A75/A75.1 add the training-zone gate redirect (the "already training"
+ * one factor of that yield product, composed after the pill boost;
+ * canon A107 moves that composition to the accrual seam
+ * ({@code CultivationData.speedFactor}), so this site pays the raw
+ * yield and reads the figure only for the popup's sit total; A75/A75.1
+ * add the training-zone gate redirect (the "already training"
  * block that used to zero meditation in the time chamber) and compose
  * the chamber's HTC rate bonus on top of the unblocked yield.</p>
  */
@@ -254,10 +257,10 @@ public final class MeditationPayoutRedirectMixin {
         // the boosted path scales, and only here - never in the writers.
         yield = PillBoosts.boosted(yield, data, focus,
                 player.level().getGameTime());
-        // Canon A40.1: the character screen's Multiplier scales the sit
-        // yield - one multiply, composed after the pill's at this single
-        // seam (never a second redirect on the same call).
-        yield = yield * MultiplierStat.of(player);
+        // Canon A40.1/A107: the Multiplier composes ONCE, at the accrual
+        // seam (CultivationData.speedFactor) - the pay path therefore
+        // carries the raw yield; this read only feeds the sit total below.
+        double figure = MultiplierStat.of(player);
         // Canon A75.1: the chamber's HTC TP-rate bonus (default
         // 1.75) composes on top of the unblocked progress; it reads
         // 1.0 in every other dimension, so this is a no-op outside.
@@ -272,7 +275,7 @@ public final class MeditationPayoutRedirectMixin {
                 && FocusWriters.pay(player, data, focus, yield);
         LeyInterop.settleDraw(paid);
         if (paid) {
-            SitGain.record(player.getUUID(), yield);
+            SitGain.record(player.getUUID(), yield * figure);
             return yield;
         }
         return 0.0D;
