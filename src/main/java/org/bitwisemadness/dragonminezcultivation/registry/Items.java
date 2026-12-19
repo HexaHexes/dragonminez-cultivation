@@ -602,13 +602,14 @@ public final class Items {
      * @return false for the families that never show an unstamped row
      *     (canon A24's four - oils, cores, herbs, pouches - plus the
      *     A62/A63 refined trio: an unstamped essence/ore/ingot is
-     *     unobtainable - pills keep theirs, A24's asymmetry stands)
+     *     unobtainable - and pills since A101.3 revoked A24's
+     *     asymmetry: no blank pill cells either)
      */
     private static boolean showsBlankRow(String path) {
         return !isOilPath(path) && !isPouchPath(path)
                 && !isCorePath(path) && !isHerbPath(path)
                 && !isEssencePath(path) && !isOrePath(path)
-                && !isIngotPath(path);
+                && !isIngotPath(path) && !isPillPath(path);
     }
 
     /**
