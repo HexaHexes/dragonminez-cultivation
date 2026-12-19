@@ -7,6 +7,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
+import org.bitwisemadness.dragonminezcultivation.storage.PouchTags;
 
 /**
  * The spatial backpack's item (canon A21; A82 tooltip): a plain
@@ -30,6 +31,11 @@ public class SpatialBackpackItem extends Item {
     public void appendHoverText(ItemStack stack, Level level,
                                 List<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, level, tooltip, flag);
+        // A101.4: the stamps ride a plain Item (A21), so the realm/
+        // grade line is appended explicitly on the infusion ladder
+        // (A89) - the helper pouches use; blanks skip it silently.
+        StampedItem.appendRealmGrade(stack, PouchTags.infusionPath(stack),
+                tooltip);
         StampedItem.appendInfusionPath(stack, tooltip);
     }
 }

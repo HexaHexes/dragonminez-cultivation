@@ -221,10 +221,10 @@ public final class PouchGameTests {
         // its own infusion stamp points at (ki = energy, demonic = body).
         int realms = RealmLadderManager.INSTANCE
                 .requireLadder(PouchTags.infusionPath(tabLow)).tiers().size();
+        // A101.1: the tooltip reports the ONE pool - the single
+        // derived value, not the per-category sum.
         int floorCap = PouchKind.derivedCapacity(
-                CultivationConfig.maxCapacity(PouchCategory.BEAN), 1, 1, realms)
-                + PouchKind.derivedCapacity(
-                CultivationConfig.maxCapacity(PouchCategory.PILL), 1, 1, realms);
+                CultivationConfig.maxCapacity(PouchCategory.BEAN), 1, 1, realms);
         List<Component> display = new ArrayList<>();
         tabLow.getItem().appendHoverText(tabLow, helper.getLevel(), display,
                 TooltipFlag.NORMAL);
@@ -241,8 +241,8 @@ public final class PouchGameTests {
         display.clear();
         plain.getItem().appendHoverText(plain, helper.getLevel(), display,
                 TooltipFlag.NORMAL);
-        int configCap = CultivationConfig.maxCapacity(PouchCategory.BEAN)
-                + CultivationConfig.maxCapacity(PouchCategory.PILL);
+        // A101.1: an unstamped pouch's pool is the ONE config ceiling.
+        int configCap = CultivationConfig.maxCapacity(PouchCategory.PILL);
         if (hasTranslatable(display, "item.minecraft.bundle.fullness")
                 || !hasTranslatableArg(display,
                         "gui.dragonminez_cultivation.tooltip.pouchCapacity",
@@ -301,13 +301,15 @@ public final class PouchGameTests {
                     (ForgeConfigSpec.IntValue) knobField.get(null);
             int wasKnob = knob.get();
             try {
-                knob.set(512);
+                // A79.5: knob writes go through the sticky helper - the
+                // FileWatcher race can silently drop a plain set().
+                GameTestUtil.setKnobSticky(knob, 512);
                 if (knob.get() != 512) {
                     throw new IllegalStateException("the shared knob must store past-64"
                             + " values (A71 range), got " + knob.get());
                 }
             } finally {
-                knob.set(wasKnob);
+                GameTestUtil.setKnobSticky(knob, wasKnob);
             }
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("the shared pouch knob must be reflectable",
@@ -623,9 +625,10 @@ public final class PouchGameTests {
                 blankSenzu |= "pill_senzu".equals(path);
             }
         }
-        if (!blankPill || !blankSenzu) {
-            throw new IllegalStateException("pills keep their blank rows (A24"
-                    + " asymmetry), blankPill=" + blankPill + " senzu=" + blankSenzu);
+        if (blankPill || blankSenzu) {
+            throw new IllegalStateException("blank pill rows must not appear (A101.3"
+                    + " revokes A24's asymmetry), blankPill=" + blankPill
+                    + " blankSenzu=" + blankSenzu);
         }
 
         CreativeModeTab oilsTab = Items.OILS_TAB.get();
@@ -813,6 +816,49 @@ public final class PouchGameTests {
                 "Spirit Ingots");
         requireTabOrder(pouchesTab.getDisplayItems(), TabMatrix.POUCHES_ORDER,
                 "Pouches");
+
+        // A101: the pill matrix groups TYPE first - every meditation
+        // cell precedes every senzu cell (then path, realm, grade).
+        boolean seenSenzu = false;
+        for (ItemStack row : pillsTab.getDisplayItems()) {
+            CompoundTag tag = row.getTag();
+            if (tag == null || !tag.contains(PillItem.TAG_PILL_TYPE)) {
+                continue;
+            }
+            boolean senzu = PillItem.TYPE_SENZU.equals(
+                    tag.getString(PillItem.TAG_PILL_TYPE));
+            if (senzu) {
+                seenSenzu = true;
+            } else if (seenSenzu) {
+                throw new IllegalStateException("A101: a meditation cell must not"
+                        + " follow a senzu cell, got " + describe(row));
+            }
+        }
+
+        // A101.1: same realm + grade => ONE identical pool for every
+        // pouch kind (pill vs materials here; the gem pouch registers
+        // only with Apotheosis, absent in this environment).
+        ItemStack parityPill = rowAt(pouches, Items.POUCH_PILL.get(),
+                PouchTags.POUCH_REALM, 5, PouchTags.POUCH_GRADE, 3);
+        ItemStack parityMaterials = rowAt(pouches, Items.POUCH_MATERIALS.get(),
+                PouchTags.POUCH_REALM, 5, PouchTags.POUCH_GRADE, 3);
+        int parityRealms = RealmLadderManager.INSTANCE
+                .requireLadder(PouchTags.infusionPath(parityPill)).tiers().size();
+        String expectedPool = String.valueOf(PouchKind.derivedCapacity(
+                CultivationConfig.maxCapacity(PouchCategory.PILL), 5, 3,
+                parityRealms));
+        for (ItemStack parityRow : new ItemStack[] {parityPill, parityMaterials}) {
+            List<Component> parityLines = new ArrayList<>();
+            parityRow.getItem().appendHoverText(parityRow, helper.getLevel(),
+                    parityLines, TooltipFlag.NORMAL);
+            if (!hasTranslatableArg(parityLines,
+                    "gui.dragonminez_cultivation.tooltip.pouchCapacity",
+                    expectedPool)) {
+                throw new IllegalStateException("A101.1: a matched realm+grade"
+                        + " pouch must report the one pool " + expectedPool
+                        + ", got " + parityLines);
+            }
+        }
 
         // A63 + A97.3: the new tabs open on realm1 (species/source
         // tiebreak) and close on the ladder's top REALM cell - no grade
@@ -1287,6 +1333,29 @@ public final class PouchGameTests {
                 lineKey, bodyKey, 0xFF5555);
         assertInfusionLine(helper, new ItemStack(Items.OIL_KI.get()),
                 lineKey, kiKey, 0x55FFFF);
+
+        // A101.4: a STAMPED backpack wears the realm (grade) line on
+        // its infusion ladder (A23.1's stamps) - the line A82 skipped
+        // because the backpack is a plain Item, not a StampedItem.
+        ItemStack stampedBackpack = rowAt(TabMatrix.spatialBackpackRows(),
+                backpack, PouchTags.POUCH_REALM, 4, PouchTags.POUCH_GRADE, 5);
+        List<Component> backpackLines = new ArrayList<>();
+        stampedBackpack.getItem().appendHoverText(stampedBackpack,
+                helper.getLevel(), backpackLines, TooltipFlag.NORMAL);
+        Component backpackRealm = findTranslatable(backpackLines,
+                "gui.dragonminez_cultivation.tooltip.stampedRealm");
+        Component backpackGrade = findTranslatable(backpackLines,
+                "gui.dragonminez_cultivation.tooltip.stampedGrade");
+        if (backpackRealm == null || backpackGrade == null) {
+            throw new IllegalStateException("A101.4: a stamped backpack must show"
+                    + " its realm (grade) line, got " + backpackLines);
+        }
+        if (segmentColor(backpackRealm) != RealmTints.getRealmColor(
+                PouchTags.infusionPath(stampedBackpack), 4)) {
+            throw new IllegalStateException("A101.4: the backpack's realm segment"
+                    + " must wear its infusion ladder's realm-4 colour, got "
+                    + backpackRealm);
+        }
 
         // A82.1: pills and beast cores never show it - even fully
         // stamped, their realm/grade lines carry no infusion line.

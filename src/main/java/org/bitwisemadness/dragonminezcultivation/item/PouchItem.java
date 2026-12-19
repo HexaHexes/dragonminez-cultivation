@@ -107,9 +107,12 @@ public class PouchItem extends BundleItem {
     }
 
     /**
-     * How many of the incoming stack fit under this pouch's stamped
-     * {@code current_*_capacity} - the config ceiling when unstamped, and
-     * never above it, because a lowered ceiling may sit below stock that
+     * How many of the incoming stack fit under this pouch's A101.1
+     * capacity POOL - one number for the whole pouch (the lowest
+     * per-category effective cap; every stamped category carries the
+     * same realm+grade derivation, so the pool reads that single
+     * derived value), the config ceiling when unstamped, and never
+     * above it, because a lowered ceiling may sit below stock that
      * stays (canon: nothing is ever truncated or lost).
      *
      * @param pouch the pouch stack
@@ -121,15 +124,40 @@ public class PouchItem extends BundleItem {
         if (kind.isEmpty()) {
             return 0;
         }
-        Optional<PouchCategory> category = insertCategory(kind.get(), incoming);
-        if (category.isEmpty()) {
+        if (insertCategory(kind.get(), incoming).isEmpty()) {
             return 0;
         }
-        int stored = storedCount(pouch, kind.get(), category.get());
-        int stamped = PouchTags.currentCapacity(pouch, category.get());
-        int cap = PouchKind.effectiveCap(stamped,
-                CultivationConfig.maxCapacity(category.get()));
+        int cap = poolCap(pouch, kind.get());
+        int stored = 0;
+        for (PouchCategory category : kind.get().categories()) {
+            stored += storedCount(pouch, kind.get(), category);
+        }
         return PouchKind.remaining(cap, stored);
+    }
+
+    /**
+     * A101.1's ONE capacity pool: the LOWEST per-category effective
+     * cap the kind's stamps answer. Stamped rows derive the SAME
+     * value for every category at a matched realm+grade, so the pool
+     * reads that one derived number regardless of how many categories
+     * the kind holds - same realm + grade means identical capacity
+     * across every pouch (the per-category sum A101 retires). The
+     * floor binds the WHOLE pouch: a partial stamp (one category
+     * stamped low) caps every insert, exactly as pouch_caps_and_extract
+     * pins it.
+     *
+     * @param pouch the pouch stack
+     * @param kind the resolved kind (the caller already knows it)
+     * @return the pouch-wide capacity pool
+     */
+    public static int poolCap(ItemStack pouch, PouchKind kind) {
+        int pool = Integer.MAX_VALUE;
+        for (PouchCategory category : kind.categories()) {
+            pool = Math.min(pool, PouchKind.effectiveCap(
+                    PouchTags.currentCapacity(pouch, category),
+                    CultivationConfig.maxCapacity(category)));
+        }
+        return pool;
     }
 
     /**
@@ -328,13 +356,12 @@ public class PouchItem extends BundleItem {
             return;
         }
         int held = 0;
-        int cap = 0;
         for (PouchCategory category : kind.get().categories()) {
             held += storedCount(pouch, kind.get(), category);
-            cap += PouchKind.effectiveCap(
-                    PouchTags.currentCapacity(pouch, category),
-                    CultivationConfig.maxCapacity(category));
         }
+        // A101.1: ONE pool number, not the per-category sum - the
+        // same value every pouch kind reports at this realm+grade.
+        int cap = poolCap(pouch, kind.get());
         Component capacity = Component.translatable(PACK_CAPACITY_KEY, held, cap)
                 .withStyle(ChatFormatting.GRAY);
         for (int i = 0; i < tooltip.size(); i++) {

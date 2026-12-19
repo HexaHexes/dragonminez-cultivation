@@ -8,6 +8,7 @@ import net.minecraft.world.item.Item;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import java.util.UUID;
@@ -24,6 +25,7 @@ import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.IBackpackWrapper;
 import net.p3pp3rf1y.sophisticatedcore.inventory.InventoryHandler;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeHandler;
 import org.bitwisemadness.dragonminezcultivation.storage.BackpackTags;
+import org.bitwisemadness.dragonminezcultivation.storage.SbpGate;
 import org.bitwisemadness.dragonminezcultivation.client.color.SpatialBackpackColorSync;
 import org.bitwisemadness.dragonminezcultivation.storage.SbpLootStrip;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -60,6 +62,18 @@ public final class BackpackGameTests {
      */
     @GameTest(template = "empty")
     public static void spatial_backpack_carries_wrapper(GameTestHelper helper) {
+        // A101.2's seam-health pin: under a LIVE ModList the SBP gate
+        // must answer true and the item must exist - the head of the
+        // registration chain every other seam hangs off.
+        if (!LoaderAccess.isLoaded(SbpGate.SBP_NAMESPACE)
+                || !SbpGate.sbpPresent(LoaderAccess::isLoaded)
+                || !Items.SPATIAL_BACKPACK.isPresent()) {
+            throw new IllegalStateException("the SBP gate must open with"
+                    + " Sophisticated Backpacks loaded, probe="
+                    + LoaderAccess.isLoaded(SbpGate.SBP_NAMESPACE)
+                    + " gate=" + SbpGate.sbpPresent(LoaderAccess::isLoaded)
+                    + " item=" + Items.SPATIAL_BACKPACK.isPresent());
+        }
         ItemStack stack = new ItemStack(spatialBackpackItem());
         IBackpackWrapper wrapper = backpackWrapper(stack);
         if (wrapper.getWrappedStorageStack() != stack) {

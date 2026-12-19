@@ -540,14 +540,17 @@ public final class TabMatrix {
                     .thenComparingInt(row -> intTag(row, PouchTags.REALM_STAGE));
 
     /**
-     * A60.1: pills sort by path - the meditation pill's
-     * {@code pill_path}, the senzu pill's type-mirrored path (the same
-     * axis ClientColorEvents tints on) - then realm, grade, with the
-     * registry id as the deterministic tiebreak (the meditation cell
-     * and the senzu cell share keys; id order keeps "pill" first).
+     * A101 (supersedes A60.1's shape): pills sort by TYPE first -
+     * meditation before senzu ({@code pill_type}) - then the path
+     * axis (the meditation pill's {@code pill_path}, the senzu pill's
+     * type-mirrored path - the same axis ClientColorEvents tints on),
+     * then realm, grade, with the registry id as the deterministic
+     * tiebreak (the meditation cell and the senzu cell share keys;
+     * id order keeps "pill" first).
      */
     public static final Comparator<ItemStack> PILL_ORDER =
-            Comparator.comparingInt((ItemStack row) -> pillPathOrdinal(row))
+            Comparator.comparingInt((ItemStack row) -> pillTypeOrdinal(row))
+                    .thenComparingInt(row -> pillPathOrdinal(row))
                     .thenComparingInt(row -> intTag(row, PouchTags.PILL_REALM))
                     .thenComparingInt(row -> intTag(row, PouchTags.SPIRIT_RANK))
                     .thenComparing(row -> itemId(row));
@@ -559,48 +562,53 @@ public final class TabMatrix {
                     .thenComparingInt(row -> intTag(row, PouchTags.SPIRIT_RANK));
 
     /**
-     * A60.1: herbs sort by realm, then registry id as the tiebreak
-     * (deterministic across locales, unlike display names) - the plain
-     * seed rows (no keys) land first. A97 dropped the grade stage.
+     * A101 (supersedes A60.1): herbs sort by SPECIES first (the
+     * primary category), then realm, then the registry id as the
+     * deterministic tiebreak (deterministic across locales, unlike
+     * display names) - the plain seed rows (no keys) land first.
+     * A97 dropped the grade stage.
      */
     public static final Comparator<ItemStack> HERBS_ORDER =
-            Comparator.comparingInt(
-                            (ItemStack row) -> intTag(row, PouchTags.REALM_STAGE))
+            Comparator.comparing((ItemStack row) ->
+                            stringTag(row, PouchTags.SOURCE_SPECIES))
+                    .thenComparingInt(
+                            row -> intTag(row, PouchTags.REALM_STAGE))
                     .thenComparing(row -> itemId(row));
 
     /**
-     * A60.1/A63: Liquid Essence sorts realm, then the source species
-     * as the deterministic tiebreak (every row is one item, so the
-     * species IS the cell's identity). A97/A97.3 collapsed the grade
-     * stage with the rest of the grade dimension.
+     * A101 (supersedes A60.1/A63): essence sorts by SPECIES first
+     * (the primary category), then realm - every row is one item, so
+     * species+realm is the cell's identity. A97/A97.3 collapsed the
+     * grade stage with the rest of the grade dimension.
      */
     public static final Comparator<ItemStack> ESSENCE_ORDER =
-            Comparator.comparingInt(
-                            (ItemStack row) -> intTag(row, PouchTags.REALM_STAGE))
-                    .thenComparing(row -> stringTag(row,
-                            SpiritStamps.SOURCE_SPECIES));
+            Comparator.comparing((ItemStack row) ->
+                            stringTag(row, SpiritStamps.SOURCE_SPECIES))
+                    .thenComparingInt(
+                            row -> intTag(row, PouchTags.REALM_STAGE));
 
-    /** A60.1/A63: spirit ores sort realm, then the source id (A97: no grade). */
+    /** A101 (was A60.1/A63 realm-first): spirit ores sort the source id first, then realm (A97: no grade). */
     public static final Comparator<ItemStack> ORES_ORDER =
             refinedOrder(SpiritSources.STAMP);
 
-    /** A60.1/A63: spirit ingots sort realm, then the source id (A97: no grade). */
+    /** A101 (was A60.1/A63 realm-first): spirit ingots sort the source id first, then realm (A97: no grade). */
     public static final Comparator<ItemStack> INGOTS_ORDER =
             refinedOrder(SpiritSources.STAMP);
 
     /**
-     * The refined-family sort: realm first (the ladder), the
-     * art-selecting source string as the deterministic tiebreak -
-     * string order, not display names, so it holds across locales.
+     * A101 (supersedes A60.1/A63): the refined families sort by the
+     * art-selecting SOURCE first (the primary category - string order,
+     * not display names, so it holds across locales), then realm.
      * A97 dropped the grade stage between them.
      *
      * @param sourceKey the art-selecting stamp key
      * @return the comparator
      */
     private static Comparator<ItemStack> refinedOrder(String sourceKey) {
-        return Comparator.comparingInt(
-                        (ItemStack row) -> intTag(row, PouchTags.REALM_STAGE))
-                .thenComparing(row -> stringTag(row, sourceKey));
+        return Comparator.comparing(
+                        (ItemStack row) -> stringTag(row, sourceKey))
+                .thenComparingInt(
+                        row -> intTag(row, PouchTags.REALM_STAGE));
     }
 
     private static String stringTag(ItemStack row, String key) {
@@ -638,6 +646,13 @@ public final class TabMatrix {
             return PillItem.pathOrdinal(row);
         }
         return SenzuPillItem.typeOrdinal(row);
+    }
+
+    /** A101's type axis: meditation (0) before senzu (1); plain rows read 0. */
+    private static int pillTypeOrdinal(ItemStack row) {
+        CompoundTag tag = row.getTag();
+        return tag != null && PillItem.TYPE_SENZU.equals(
+                tag.getString(PillItem.TAG_PILL_TYPE)) ? 1 : 0;
     }
 
     private static int oilPathOrdinal(ItemStack row) {
