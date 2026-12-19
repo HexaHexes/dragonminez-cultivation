@@ -7,13 +7,14 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Unit suite for canon A54.2's pure accrual arithmetic, A97.1's
- * realm-only rework and A97's pacing parity: the ley rate the site's
- * quantity and purity buy, the nine-rungs-per-realm walk those steps
- * climb to its cap, and the exactness proofs that the realm-only walk
- * IS the old joint realm/grade walk (the old step inlined here as the
- * parity oracle) - plus the kept 107-rung decode for wild starts and
- * drops. No Minecraft and no Sky's Ley Lines types - these grade the
- * exact functions the spirit block entity's ticker calls.
+ * realm-only rework and A103.1's mortal-band ladder: the ley rate the
+ * site's quantity and purity buy, the nine-rungs-per-realm walk those
+ * steps climb to its 81-rung ceiling, and the exactness proofs that
+ * the realm-only walk IS the old joint realm/grade walk (the old step
+ * inlined here as the parity oracle) over the mortal band - plus the
+ * kept decode for wild starts and drops. No Minecraft and no Sky's Ley
+ * Lines types - these grade the exact functions the spirit block
+ * entity's ticker calls.
  */
 class HerbAccrualMathTest {
 
@@ -48,6 +49,11 @@ class HerbAccrualMathTest {
         assertEquals(9, HerbAccrualMath.RUNGS_PER_REALM,
                 "A97.1's parity key: nine rungs per realm, the retired"
                         + " grade band's width");
+        assertEquals(9, HerbAccrualMath.FALLBACK_REALM_CAP,
+                "A103.1: the fallback cap IS the mortal band");
+        assertEquals(80, HerbAccrualMath.rungCeiling(12),
+                "A103.1: any caller's cap clamps to the 81-rung mortal"
+                        + " ladder (9 realms x 9 rungs, ceiling rung 80)");
         assertEquals(1, HerbAccrualMath.step(0, 12),
                 "the floor rung steps one rung up");
         assertEquals(1, HerbAccrualMath.realmAt(0, 12),
@@ -58,14 +64,16 @@ class HerbAccrualMathTest {
                 "nine rungs fill one realm");
         assertEquals(2, HerbAccrualMath.realmAt(17, 12),
                 "realm 2 spans rungs 9..17");
-        assertEquals(107, HerbAccrualMath.step(107, 12),
-                "a capped rung answers itself so banking stops");
-        assertEquals(12, HerbAccrualMath.realmAt(107, 12),
-                "the ceiling rung decodes to the top realm");
+        assertEquals(80, HerbAccrualMath.step(107, 12),
+                "a capped rung answers the mortal ceiling so banking stops");
+        assertEquals(9, HerbAccrualMath.realmAt(80, 12),
+                "the ceiling rung decodes to the top mortal realm");
+        assertEquals(9, HerbAccrualMath.realmAt(81, 12),
+                "rung 81 (the 82nd) clamps back to realm 9");
         assertEquals(1, HerbAccrualMath.realmAt(-3, 12),
                 "a corrupt negative rung clamps to the floor");
-        assertEquals(12, HerbAccrualMath.realmAt(9999, 12),
-                "a corrupt over-ceiling rung clamps to the cap");
+        assertEquals(9, HerbAccrualMath.realmAt(9999, 12),
+                "a corrupt over-ceiling rung clamps to the mortal cap");
         assertEquals(1, HerbAccrualMath.step(-4, 12),
                 "a corrupt sub-floor rung floors and steps up from it");
         assertEquals(17, HerbAccrualMath.step(999, 2),
@@ -85,12 +93,13 @@ class HerbAccrualMathTest {
             steps++;
             assertTrue(steps < 500, "the walk must terminate at the cap");
         }
-        assertEquals(107, HerbAccrualMath.rungCeiling(12),
-                "11 realm crossings x 9 rungs + 8 rungs = 107 rungs");
-        assertEquals(107, steps,
-                "the floor must reach the ceiling in exactly 107 steps");
-        assertEquals(12, HerbAccrualMath.realmAt(rung, 12),
-                "the walk ends at the ladder's top realm");
+        assertEquals(80, HerbAccrualMath.rungCeiling(12),
+                "8 mortal realm crossings x 9 rungs + 8 rungs = 80 rungs"
+                        + " past the floor (81 rungs total, A103.1)");
+        assertEquals(80, steps,
+                "the floor must reach the ceiling in exactly 80 steps");
+        assertEquals(9, HerbAccrualMath.realmAt(rung, 12),
+                "the walk ends at the mortal band's top realm");
     }
 
     @Test
@@ -101,28 +110,28 @@ class HerbAccrualMathTest {
         assertEquals(new HerbAccrualMath.Ladder(2, 1),
                 HerbAccrualMath.ladderAt(9, 12, 9),
                 "nine rungs fill one realm's grades");
-        assertEquals(new HerbAccrualMath.Ladder(12, 9),
-                HerbAccrualMath.ladderAt(107, 12, 9),
-                "the ceiling rung decodes to the cap pair");
+        assertEquals(new HerbAccrualMath.Ladder(9, 9),
+                HerbAccrualMath.ladderAt(80, 12, 9),
+                "the 81st rung decodes to the mortal cap pair");
         assertEquals(new HerbAccrualMath.Ladder(1, 1),
                 HerbAccrualMath.ladderAt(-3, 12, 9),
                 "a corrupt negative rung clamps to the floor");
-        assertEquals(new HerbAccrualMath.Ladder(12, 9),
+        assertEquals(new HerbAccrualMath.Ladder(9, 9),
                 HerbAccrualMath.ladderAt(9999, 12, 9),
-                "a corrupt over-ceiling rung clamps to the cap");
+                "a corrupt over-ceiling rung clamps to the mortal cap");
         // Every rung the step walk visits decodes back to itself, and
         // the realm-only read agrees with the kept decode (A97).
         int rung = 0;
-        for (int i = 0; i < 107; i++) {
+        for (int i = 0; i < 80; i++) {
             HerbAccrualMath.Ladder decoded = HerbAccrualMath.ladderAt(i, 12, 9);
             assertEquals(i, (decoded.realm() - 1) * 9 + decoded.grade() - 1,
                     "rung " + i + " must decode to the walk's position");
             assertEquals(decoded.realm(), HerbAccrualMath.realmAt(i, 12),
-                    "realmAt must agree with the kept 107-rung decode at "
+                    "realmAt must agree with the kept 81-rung decode at "
                             + i);
             rung = HerbAccrualMath.step(rung, 12);
         }
-        assertEquals(107, rung, "the walk must land on the ceiling rung");
+        assertEquals(80, rung, "the walk must land on the ceiling rung");
     }
 
     @Test
@@ -130,10 +139,11 @@ class HerbAccrualMathTest {
         assertEquals(new HerbAccrualMath.Ladder(1, 1),
                 HerbAccrualMath.startLadder(0.0D, 1.0D, DEFAULTS, 12, 9),
                 "a dead field starts at the floor");
-        assertEquals(new HerbAccrualMath.Ladder(12, 9),
+        assertEquals(new HerbAccrualMath.Ladder(9, 9),
                 HerbAccrualMath.startLadder(1.0D, 1.0D, DEFAULTS, 12, 9),
-                "a full-strength pure nexus starts at the ceiling");
-        assertEquals(new HerbAccrualMath.Ladder(12, 9),
+                "a full-strength pure nexus starts at the MORTAL ceiling"
+                        + " (A103.1: no divine wild starts)");
+        assertEquals(new HerbAccrualMath.Ladder(9, 9),
                 HerbAccrualMath.startLadder(1.0D, 1.0D,
                         new HerbAccrualMath.Curves(0.0D, 1.0D, 0.5D), 12, 9),
                 "the base-rate knob is a rate, never a start shape");
@@ -147,32 +157,42 @@ class HerbAccrualMathTest {
                             && start.grade() >= previous.grade()),
                     "a stronger field must never start lower (quantity "
                             + quantity + " reads " + start + ")");
+            assertTrue(start.realm() <= HerbAccrualMath.MORTAL_REALM_CAP,
+                    "no wild start may carry a divine realm (A103.1)");
             previous = start;
         }
     }
 
     /**
-     * A97.1's pacing parity, PROOF 1 (the old-vs-new step sweep): the
-     * realm-only production walk must land on exactly the realm the old
-     * joint realm/grade walk reached after the same number of steps -
-     * for every step 0..200, past the cap included. The old algorithm
-     * (canon A54.2's grade-first step) is inlined below as the parity
-     * oracle; production is {@link HerbAccrualMath#realmAt}.
+     * A97.1's pacing parity, PROOF 1 (the old-vs-new step sweep),
+     * re-based by A103.1: the realm-only production walk must land on
+     * exactly the realm the old joint realm/grade walk reached after
+     * the same number of steps - for every step 0..81 over the mortal
+     * band, with the old walk capped at realm 9 and production read
+     * BOTH at the mortal cap and through a 12-cap caller (the
+     * by-construction clamp). The mortal-band portion stays
+     * byte-identical to the old grade-first walk; the divine tail is
+     * gone (A103.1). The old algorithm is inlined below as the
+     * parity oracle.
      */
     @Test
     void realmOnlyWalkMatchesTheOldJointWalkForEveryStep() {
         int oldRealm = 1;
         int oldGrade = 1;
-        for (int step = 0; step <= 200; step++) {
-            assertEquals(oldRealm, HerbAccrualMath.realmAt(step, 12),
+        for (int step = 0; step <= 81; step++) {
+            assertEquals(oldRealm, HerbAccrualMath.realmAt(step, 9),
                     "realm after " + step + " steps must match the old"
-                            + " joint walk (old at " + oldRealm + ")");
+                            + " joint walk at the mortal cap (old at "
+                            + oldRealm + ")");
+            assertEquals(oldRealm, HerbAccrualMath.realmAt(step, 12),
+                    "a 12-cap caller must still see the mortal ladder"
+                            + " after " + step + " steps (A103.1)");
             // The old A54.2 joint step, inlined: grades fill first,
             // then the realm steps up and restarts the grade; a capped
-            // carrier answers its own position.
+            // carrier answers its own position (mortal cap here).
             if (oldGrade < 9) {
                 oldGrade++;
-            } else if (oldRealm < 12) {
+            } else if (oldRealm < 9) {
                 oldRealm++;
                 oldGrade = 1;
             }
@@ -180,10 +200,12 @@ class HerbAccrualMathTest {
     }
 
     /**
-     * A97.1's pacing parity, PROOF 4 (the golden accrual): a pinned
-     * rung -> realm sequence at the ladder's structural points - the
-     * floor, every boundary the nine-rungs-per-realm rule creates, the
-     * ceiling and past-cap clamping - so any future drift in the walk
+     * A97.1's pacing parity, PROOF 4 (the golden accrual), re-based by
+     * A103.1 to the 81-rung mortal ladder: a pinned rung -> realm
+     * sequence at the ladder's structural points - the floor, the
+     * nine-rungs-per-realm boundaries, realm 9's floor, the ceiling
+     * rung and past-cap clamping (rungs 0/8/9/10/18/40/72/80/81 ->
+     * realms 1/1/2/2/3/5/9/9/9) - so any future drift in the walk
      * fails on an exact number, not a relationship.
      */
     @Test
@@ -194,32 +216,39 @@ class HerbAccrualMathTest {
         assertEquals(2, HerbAccrualMath.realmAt(10, 12), "rung 10");
         assertEquals(3, HerbAccrualMath.realmAt(18, 12), "rung 18");
         assertEquals(5, HerbAccrualMath.realmAt(40, 12), "rung 40");
-        assertEquals(11, HerbAccrualMath.realmAt(90, 12), "rung 90");
-        assertEquals(12, HerbAccrualMath.realmAt(99, 12), "rung 99");
-        assertEquals(12, HerbAccrualMath.realmAt(107, 12), "rung 107");
-        assertEquals(12, HerbAccrualMath.realmAt(200, 12), "past the cap");
+        assertEquals(9, HerbAccrualMath.realmAt(72, 12),
+                "rung 72 - realm 9's floor");
+        assertEquals(9, HerbAccrualMath.realmAt(80, 12),
+                "rung 80 - the 81st rung, ladder top");
+        assertEquals(9, HerbAccrualMath.realmAt(81, 12),
+                "rung 81 - past the top clamps to realm 9");
+        assertEquals(9, HerbAccrualMath.realmAt(200, 12),
+                "far past the cap stays mortal");
 
-        // The walk itself: 99 climbs reach realm 12's floor, 107 the top.
+        // The walk itself: 72 climbs reach realm 9's floor, 80 the top.
         int rung = 0;
-        for (int i = 0; i < 99; i++) {
+        for (int i = 0; i < 72; i++) {
             rung = HerbAccrualMath.step(rung, 12);
         }
-        assertEquals(99, rung, "99 steps must land on realm 12's floor");
-        assertEquals(12, HerbAccrualMath.realmAt(rung, 12), "at realm 12");
+        assertEquals(72, rung, "72 steps must land on realm 9's floor");
+        assertEquals(9, HerbAccrualMath.realmAt(rung, 12),
+                "at the mortal top realm");
         for (int i = 0; i < 8; i++) {
             rung = HerbAccrualMath.step(rung, 12);
         }
-        assertEquals(107, rung, "8 more steps must reach the ceiling");
-        assertEquals(107, HerbAccrualMath.step(rung, 12),
+        assertEquals(80, rung, "8 more steps must reach the 81-rung ceiling");
+        assertEquals(80, HerbAccrualMath.step(rung, 12),
                 "the ceiling must hold against further banking");
     }
 
     /**
-     * The stamp decode (A97): a stamped realm+grade position resolves
-     * to the rung the old joint state named, so commands and wild
-     * starts land exactly where they always did - grade == realm from
-     * the mirrored command rolls puts the herb mid-realm exactly as
-     * before, and ladderAt's grade half seeds the wild start.
+     * The stamp decode (A97 + A103.1): a stamped realm+grade position
+     * resolves to the rung the old joint state named, so commands and
+     * wild starts land exactly where they always did - grade == realm
+     * from the mirrored command rolls puts the herb mid-realm exactly
+     * as before, ladderAt's grade half seeds the wild start, and a
+     * divine stamp clamps to the mortal top rather than escaping the
+     * band.
      */
     @Test
     void rungOfResolvesTheStampBackToItsOldPosition() {
@@ -230,11 +259,11 @@ class HerbAccrualMathTest {
                         + " old mid-realm position");
         assertEquals(80, HerbAccrualMath.rungOf(9, 9, 12),
                 "the top command stamp keeps the old (9, 9) position");
-        assertEquals(107, HerbAccrualMath.rungOf(12, 9, 12),
-                "the wild ceiling stamp lands on the ceiling rung");
-        assertEquals(12, HerbAccrualMath.realmAt(
+        assertEquals(80, HerbAccrualMath.rungOf(12, 9, 12),
+                "a divine stamp clamps to the mortal top (A103.1)");
+        assertEquals(9, HerbAccrualMath.realmAt(
                 HerbAccrualMath.rungOf(12, 9, 12), 12),
-                "and decodes back to its realm");
+                "and decodes back to the mortal top realm");
         assertEquals(9, HerbAccrualMath.rungOf(99, 9, 12) % 9 + 1,
                 "an absurd realm clamps into the ladder first");
     }

@@ -13,6 +13,7 @@ import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import org.bitwisemadness.dragonminezcultivation.registry.Recipes;
 import org.bitwisemadness.dragonminezcultivation.registry.SpiritSources;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
 
 /**
@@ -119,6 +120,13 @@ public class RefiningRecipe extends AbstractCookingRecipe {
             if (in.contains(key)) {
                 out.put(key, in.get(key).copy());
             }
+        }
+        // A103.1: the refined families live in the mortal band -
+        // a legacy divine-stamped input refines to realm 9.
+        if (out.contains(SpiritStamps.REALM_STAGE)) {
+            out.putInt(SpiritStamps.REALM_STAGE, Math.min(
+                    out.getInt(SpiritStamps.REALM_STAGE),
+                    SpiritRoll.MAX_REALM));
         }
         return output;
     }

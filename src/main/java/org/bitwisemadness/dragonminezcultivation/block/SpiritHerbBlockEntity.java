@@ -298,8 +298,10 @@ public class SpiritHerbBlockEntity extends BlockEntity {
 
     /**
      * The realm ceiling the accrual climbs to: the loaded energy ladder's
-     * tier count (canon A20's twelve realms), falling back to the pure
-     * math's constant while no ladder has loaded.
+     * tier count (canon A20), falling back to the pure math's constant
+     * while no ladder has loaded. A103.1: {@link HerbAccrualMath} clamps
+     * whatever this returns into the mortal band, so the walk tops out
+     * at realm 9 either way.
      *
      * @return the highest realm a step may reach
      */

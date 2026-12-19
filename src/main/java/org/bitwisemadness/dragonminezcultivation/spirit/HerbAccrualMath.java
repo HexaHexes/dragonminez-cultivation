@@ -9,9 +9,13 @@ package org.bitwisemadness.dragonminezcultivation.spirit;
  * shape the old joint realm/grade ladder walked, so reaching a given
  * realm takes as long as it always did (A97.1's pacing constraint,
  * pinned by the old-vs-new step sweep in {@code HerbAccrualMathTest}).
- * The 107-rung decode ({@link #startLadder}/{@link #ladderAt}) is kept
- * intact for wild starts and drops: it still resolves a full
- * realm+grade position, whose rung seeds the carrier's walk.
+ * Canon A103.1 then shortened the ladder itself: it is the MORTAL
+ * band - nine realms x nine rungs = 81 rungs total - so the decode
+ * ({@link #startLadder}/{@link #ladderAt}) kept for wild starts and
+ * drops resolves only mortal positions: it still answers a full
+ * realm+grade position, whose rung seeds the carrier's walk, and
+ * divine realms are unreachable by construction ({@link
+ * #MORTAL_REALM_CAP} clamps every cap a caller passes).
  * No Minecraft and no Sky's Ley Lines types - the unit suite grades
  * this with mock readings, and the block entity only fetches the
  * knobs and the site sample.
@@ -19,11 +23,12 @@ package org.bitwisemadness.dragonminezcultivation.spirit;
 public final class HerbAccrualMath {
 
     /**
-     * The realm ceiling when no energy ladder has loaded yet: canon A20's
-     * twelve realms (9 mortal + 3 divine). A loaded ladder's own tier
-     * count wins, so a pack that resizes the ladder resizes the cap.
+     * The realm ceiling when no energy ladder has loaded yet: the
+     * mortal band (canon A103.1 - the herb ladder is nine realms by
+     * construction). A loaded ladder's own tier count wins, clamped
+     * into {@link #MORTAL_REALM_CAP} by every walk entry point.
      */
-    public static final int FALLBACK_REALM_CAP = 12;
+    public static final int FALLBACK_REALM_CAP = 9;
 
     /**
      * The rungs one realm costs on the realm-only walk (canon A23's
@@ -32,6 +37,26 @@ public final class HerbAccrualMath {
      * band's width, which is what keeps the pacing identical.
      */
     public static final int RUNGS_PER_REALM = 9;
+
+    /**
+     * The mortal band's realm ceiling (canon A103 + A103.1): the herb
+     * accrual ladder is 9 realms x 9 rungs = 81 rungs TOTAL by
+     * construction - divine realms 10-12 are unreachable for these
+     * families, so every realmCap a caller passes clamps to this.
+     * The ruling's "no clamp needed" reading: the LADDER itself is
+     * mortal-only (one seam here), not a runtime clamp on top of a
+     * 107-rung walk.
+     */
+    public static final int MORTAL_REALM_CAP = 9;
+
+    /**
+     * @param realmCap the caller's cap (any ladder's tier count)
+     * @return the cap clamped into the mortal band - the single seam
+     *     that makes this ladder 81 rungs by construction
+     */
+    private static int mortalCap(int realmCap) {
+        return Math.min(Math.max(1, realmCap), MORTAL_REALM_CAP);
+    }
 
     /**
      * The three accrual knobs the config ships.
@@ -47,8 +72,9 @@ public final class HerbAccrualMath {
     }
 
     /**
-     * One rung of the ladder as the 107-rung DECODE resolves it
-     * (A97 kept this decode for wild starts and drops): the realm
+     * One rung of the ladder as the 81-rung mortal DECODE resolves it
+     * (A97 kept this decode for wild starts and drops; A103.1 capped
+     * it at the mortal band): the realm
      * stage plus the grade half the old joint walk used - the accrual
      * walk itself is realm-only now, and the grade half never reaches
      * an item stamp.
@@ -103,7 +129,7 @@ public final class HerbAccrualMath {
      * @return the next rung, or the current one when capped
      */
     public static int step(int rung, int realmCap) {
-        int ceiling = rungCeiling(Math.max(1, realmCap), RUNGS_PER_REALM);
+        int ceiling = rungCeiling(mortalCap(realmCap), RUNGS_PER_REALM);
         return Math.min(Math.max(0, rung) + 1, ceiling);
     }
 
@@ -118,7 +144,7 @@ public final class HerbAccrualMath {
      * @return the rung's realm stage, never past the cap
      */
     public static int realmAt(int rung, int realmCap) {
-        int ceiling = Math.max(1, realmCap);
+        int ceiling = mortalCap(realmCap);
         int clamped = Math.min(Math.max(0, rung),
                 rungCeiling(ceiling, RUNGS_PER_REALM));
         return clamped / RUNGS_PER_REALM + 1;
@@ -138,7 +164,7 @@ public final class HerbAccrualMath {
      * @return the rung the carrier starts at, clamped into the ladder
      */
     public static int rungOf(int realm, int grade, int realmCap) {
-        int ceiling = Math.max(1, realmCap);
+        int ceiling = mortalCap(realmCap);
         int clampedRealm = Math.min(Math.max(1, realm), ceiling);
         int clampedGrade = Math.min(Math.max(1, grade), RUNGS_PER_REALM);
         return Math.min((clampedRealm - 1) * RUNGS_PER_REALM
@@ -164,7 +190,7 @@ public final class HerbAccrualMath {
      */
     public static Ladder startLadder(double quantity, double purity, Curves curves,
                                      int realmCap, int gradeCap) {
-        int realmCeiling = Math.max(1, realmCap);
+        int realmCeiling = mortalCap(realmCap);
         int gradeCeiling = Math.max(1, gradeCap);
         double scale = Math.max(0.0D, curves.purityScale());
         double exponent = Math.max(0.0D, curves.quantityExponent());
@@ -193,7 +219,7 @@ public final class HerbAccrualMath {
      * @return the rung's ladder position
      */
     public static Ladder ladderAt(int rung, int realmCap, int gradeCap) {
-        int realmCeiling = Math.max(1, realmCap);
+        int realmCeiling = mortalCap(realmCap);
         int gradeCeiling = Math.max(1, gradeCap);
         int clamped = Math.min(Math.max(0, rung),
                 rungCeiling(realmCeiling, gradeCeiling));
@@ -206,7 +232,7 @@ public final class HerbAccrualMath {
      *     on the nine-rungs-per-realm walk
      */
     public static int rungCeiling(int realmCap) {
-        return rungCeiling(Math.max(1, realmCap), RUNGS_PER_REALM);
+        return rungCeiling(mortalCap(realmCap), RUNGS_PER_REALM);
     }
 
     /**

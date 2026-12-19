@@ -83,7 +83,10 @@ public class RealmMaterialWish extends ItemListWish {
      * band, a rolled bloodline class and the placeholder energy stamps,
      * exactly like the spirit commands. A97.3 retired the old grade-9
      * stamp: the stack carries REALM ONLY (absent, never 0), and its
-     * energy reads 100 x realm clamped at the ladder's top.
+     * energy reads 100 x realm clamped at the ladder's top. A103.1
+     * clamps the realm into the mortal band - a configurable dragon
+     * band reaching into the divine realms tops out at 9 (FLAG: a
+     * band set entirely divine stamps realm 9).
      *
      * @param dragonId the dragon whose band stamps the realm
      * @param kind herbs or cores
@@ -91,7 +94,9 @@ public class RealmMaterialWish extends ItemListWish {
      * @return a 16-stack carrying the stamps
      */
     public static ItemStack stampedStack(String dragonId, Kind kind, Random random) {
-        int realm = DragonWishRealms.forDragon(dragonId).roll(random);
+        int realm = Math.min(SpiritRoll.MAX_REALM, Math.max(
+                SpiritRoll.MIN_REALM, DragonWishRealms.forDragon(dragonId)
+                        .roll(random)));
         SpiritRoll.Roll roll = SpiritRoll.roll(realm, null, random);
         if (kind == Kind.CORE) {
             ItemStack stack = new ItemStack(Items.BEAST_CORE.get(), Items.STACK_SIZE);

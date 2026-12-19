@@ -571,11 +571,10 @@ public final class SpiritCommandGameTests {
                         + " cadence");
             }
 
-            // The cap: one absurd bank walks the whole ladder and stops there.
-            int realmCap = RealmLadderManager.INSTANCE.ladder(Track.ENERGY)
-                    .map(ladder -> ladder.tiers().size()).orElse(12);
+            // The cap: one absurd bank walks the whole ladder and stops
+            // at the mortal top (A103.1: 81 rungs, realm 9).
             herb.accrue(100000.0D);
-            if (herb.roll().realmStage() != realmCap
+            if (herb.roll().realmStage() != SpiritRoll.MAX_REALM
                     || herb.roll().grade() != SpiritRoll.MAX_GRADE
                     || Float.compare(herb.accrualProgress(), 0.0F) != 0) {
                 throw new IllegalStateException("the bank must stop at the ladder cap, got "

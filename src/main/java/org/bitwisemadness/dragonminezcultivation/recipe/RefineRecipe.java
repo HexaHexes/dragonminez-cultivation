@@ -16,6 +16,7 @@ import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.level.Level;
 import org.bitwisemadness.dragonminezcultivation.registry.Recipes;
 import org.bitwisemadness.dragonminezcultivation.registry.SpiritSources;
+import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
 
 /**
@@ -136,6 +137,13 @@ public class RefineRecipe implements CraftingRecipe {
                 if (inputTag.contains(key)) {
                     stamps.put(key, inputTag.get(key));
                 }
+            }
+            // A103.1: the refined families live in the mortal band -
+            // a legacy divine-stamped input refines to realm 9.
+            if (stamps.contains(SpiritStamps.REALM_STAGE)) {
+                stamps.putInt(SpiritStamps.REALM_STAGE, Math.min(
+                        stamps.getInt(SpiritStamps.REALM_STAGE),
+                        SpiritRoll.MAX_REALM));
             }
             if (!stamps.isEmpty()) {
                 output.setTag(stamps);
