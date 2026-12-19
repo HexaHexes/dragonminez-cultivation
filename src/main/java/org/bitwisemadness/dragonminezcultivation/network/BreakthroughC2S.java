@@ -13,18 +13,22 @@ import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.tribulation.Tribulation;
 
 /**
- * The deliberate breakthrough action travelling to the server (canon
- * A102.2): the Cultivation screen's ready-row click asks the server to
- * advance the named track's realm. The server re-validates through
- * {@link CultivationData#tryBreakthrough} - the client's "ready" state
- * is display only, so a brimmed-or-not, gate-open-or-not answer always
- * comes from the authoritative {@code canBreakthrough} (threshold AND
- * the divine-band divinity gate), and a refused action moves nothing.
- * On success the capability's dirty flag owes the sync flush, exactly
- * like every other breakthrough write, and the holder gets the realm
- * line the admin setter already speaks (wording FLAGGED).
+ * The deliberate breakthrough action travelling to the server (canons
+ * A102.2 + A106): the Cultivation screen's Breakthrough button asks
+ * the server to START the track's tribulation. The server re-validates
+ * through {@link Tribulation#begin} - the client's "ready" state is
+ * display only, so a brimmed-or-not, gate-open-or-not,
+ * sky-or-not answer always comes from the authoritative
+ * {@code canBreakthrough} (threshold AND the divine-band divinity
+ * gate) plus A106.3's sky preconditions, and a refused action moves
+ * nothing. The tribulation's resolve runs the same class's
+ * {@link #attemptBreakthrough} seam; on success the capability's dirty
+ * flag owes the sync flush, exactly like every other breakthrough
+ * write, and the holder gets the realm line the admin setter already
+ * speaks (wording FLAGGED).
  */
 public record BreakthroughC2S(String track) {
 
@@ -67,9 +71,10 @@ public record BreakthroughC2S(String track) {
                                     + ".breakthrough_no_sky"));
                     return;
                 }
-                if (attemptBreakthrough(player, track)) {
-                    speak(player, track);
-                }
+                // A106: the button initiates the TRIBULATION - the
+                // strikes, the storm and the resolve live in
+                // Tribulation; this packet is only the ask.
+                Tribulation.begin(player, track);
             });
         });
         context.setPacketHandled(true);
@@ -132,19 +137,21 @@ public record BreakthroughC2S(String track) {
     }
 
     /**
-     * The success line, spoken only from the packet handler where the
-     * holder is a live server player (wording FLAGGED): the realm the
-     * holder now stands in, in the admin setter's own shape.
+     * The success line, spoken from the tribulation's resolve where
+     * the holder is a live server player (wording FLAGGED): the realm
+     * the holder now stands in, in the admin setter's own shape.
      *
      * @param player the breakthrough's holder
      * @param track the track that advanced
      */
-    private static void speak(ServerPlayer player, Track track) {
+    public static void speak(ServerPlayer player, Track track) {
         CultivationData data = player.getCapability(CultivationData.INSTANCE)
                 .resolve().orElse(null);
         RealmLadder ladder = RealmLadderManager.INSTANCE.ladder(track)
                 .orElse(null);
-        if (data == null || ladder == null) {
+        // Mock players gametests spawn carry no connection - the line
+        // is feedback, never the state change.
+        if (data == null || ladder == null || player.connection == null) {
             return;
         }
         int tier = Math.min(data.tier(track), ladder.lastIndex());

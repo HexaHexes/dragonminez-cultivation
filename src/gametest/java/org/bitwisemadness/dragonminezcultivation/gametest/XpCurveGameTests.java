@@ -6,7 +6,9 @@ import com.dragonminez.common.stats.StatsData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
@@ -21,6 +23,7 @@ import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.network.BreakthroughC2S;
 import org.bitwisemadness.dragonminezcultivation.realm.CultivationXpCurve;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.tribulation.Tribulation;
 
 /**
  * Canon A79 (+ A79.1/A79.2 + A77.4 + A88/A88.1): the per-grade
@@ -104,10 +107,9 @@ public final class XpCurveGameTests {
                     + " as ready to break through");
         }
 
-        // A106.3, refusal leg: the mock spawn stands BELOW the open
-        // sky (this suite's structure sits at y=-59), so the ambient
-        // column already refuses - a pure read of vanilla's light
-        // check, no queued updates involved.
+        // A106.3, refusal leg: this suite's structure sits at y=-59
+        // with no sky above, so the ambient column already refuses -
+        // a pure read of vanilla's light check, no queued updates.
         if (BreakthroughC2S.attemptAllowed(helper.getLevel(),
                 player.blockPosition())) {
             throw new IllegalStateException("the low spawn must fail the"
@@ -164,6 +166,174 @@ public final class XpCurveGameTests {
                     + " the tier, got " + data.tier(Track.ENERGY));
         }
         helper.succeed();
+    }
+
+    /**
+     * Canon A106 + A106.1 + A106.2 + A106.4 pinned through the
+     * production lifecycle: {@code begin} books the target-realm strike
+     * count and rolls the thunderstorm; the storm's rain and thunder
+     * start (level reads - the vanilla levels ramp from the flags, so
+     * the start pins {@code > 0} and the settle legs await the exact
+     * flags); dying mid-window fails to grade 1 of the CURRENT realm
+     * (A106.2: raw-XP progress 0, the A79 grade-1 floor, realm
+     * preserved) and restores the weather; the survival path restores
+     * the weather and runs the breakthrough seam to a tier advance.
+     * Each window closes before the strike cadence could resolve on
+     * its own, and the mock player never joins the level entity list,
+     * so no real bolt lands here (the live strike look is FLAGGED).
+     *
+     * @param helper the running test
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void tribulation_storm_and_penalty_lifecycle(
+            GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = data(player);
+        ServerLevel level = helper.getLevel();
+        boolean wasRaining = level.isRaining();
+        boolean wasThundering = level.isThundering();
+
+        // A106.1 count (target-realm reading) + A106 damage scaling.
+        if (Tribulation.strikesFor(2) != 2 || Tribulation.strikesFor(12) != 12
+                || Tribulation.strikesFor(0) != 1) {
+            throw new IllegalStateException("the strike count must be the"
+                    + " target realm (A106.1 reading (a)), got "
+                    + Tribulation.strikesFor(2) + "/"
+                    + Tribulation.strikesFor(0));
+        }
+        if (!(Tribulation.strikeDamage(9, 9)
+                        > Tribulation.strikeDamage(9, 1))
+                || !(Tribulation.strikeDamage(9, 1)
+                        > Tribulation.strikeDamage(1, 1))) {
+            throw new IllegalStateException("strike damage must scale with"
+                    + " the tribulant's realm AND grade (A106)");
+        }
+
+        // A106.3: the suite's spawn sits under cover - probe upward
+        // for an open-sky spot (ambient reads only) before beginning.
+        BlockPos base = player.blockPosition();
+        BlockPos open = null;
+        for (int dy = 8; dy <= 240 && open == null; dy += 8) {
+            BlockPos candidate = base.above(dy);
+            if (BreakthroughC2S.attemptAllowed(level, candidate)) {
+                open = candidate;
+            }
+        }
+        if (open == null) {
+            throw new IllegalStateException("no open-sky spot within 240"
+                    + " blocks above " + base + " - the A106 begin needs"
+                    + " a sky-lit test area");
+        }
+        player.setPos(open.getX() + 0.5D, open.getY(),
+                open.getZ() + 0.5D);
+
+        // Availability: in the open but below the threshold, nothing
+        // begins (the gate, not the sky, refuses here).
+        if (Tribulation.begin(player, Track.ENERGY)) {
+            throw new IllegalStateException("a realm below its threshold"
+                    + " must not start a tribulation");
+        }
+        GameTestUtil.fillTrack(data, Track.ENERGY);
+        if (!data.canBreakthrough(Track.ENERGY)) {
+            throw new IllegalStateException("a filled realm must read ready");
+        }
+        if (!Tribulation.begin(player, Track.ENERGY)) {
+            throw new IllegalStateException("a brimmed realm in the open"
+                    + " must start its tribulation (A106)");
+        }
+        if (Tribulation.begin(player, Track.ENERGY)) {
+            throw new IllegalStateException("one tribulation per player"
+                    + " at a time");
+        }
+
+        helper.runAfterDelay(20L, () -> {
+            // A106.4 leg 1: the storm's rain and thunder began.
+            if (!(level.getRainLevel(1.0F) > 0.0F)
+                    || !(level.getThunderLevel(1.0F) > 0.0F)) {
+                throw new IllegalStateException("begin must roll a"
+                        + " thunderstorm (A106.4), rain="
+                        + level.getRainLevel(1.0F) + " thunder="
+                        + level.getThunderLevel(1.0F));
+            }
+            // A106.2: dying mid-window fails - grade 1 of the CURRENT
+            // realm, realm preserved, weather restored.
+            Tribulation.onLivingDeath(new LivingDeathEvent(player,
+                    level.damageSources().lightningBolt()));
+            if (Tribulation.isActive(player)) {
+                throw new IllegalStateException("the death must end the"
+                        + " tribulation");
+            }
+            if (data.tier(Track.ENERGY) != 0) {
+                throw new IllegalStateException("the fail must keep the"
+                        + " realm, got tier " + data.tier(Track.ENERGY));
+            }
+            if (data.completedGrades(Track.ENERGY) != 0
+                    || data.xpIntoGrade(Track.ENERGY) != 0.0D
+                    || data.layerProgress(Track.ENERGY) != 0.0D) {
+                throw new IllegalStateException("the fail must drop to grade"
+                        + " 1 of the current realm (A79: progress 0), got "
+                        + data.layerProgress(Track.ENERGY));
+            }
+
+            awaitWeather(helper, level, wasRaining, wasThundering, 0, () -> {
+                // Survival leg: refill, begin, resolve through the
+                // tribulation's own seam (weather + advance + line).
+                GameTestUtil.fillTrack(data, Track.ENERGY);
+                if (!Tribulation.begin(player, Track.ENERGY)) {
+                    throw new IllegalStateException("the second attempt"
+                            + " must begin too");
+                }
+                if (!Tribulation.resolve(player, Track.ENERGY)) {
+                    throw new IllegalStateException("survival must run the"
+                            + " breakthrough seam (A106)");
+                }
+                if (data.tier(Track.ENERGY) != 1) {
+                    throw new IllegalStateException("the tribulation must"
+                            + " advance exactly one tier, got "
+                            + data.tier(Track.ENERGY));
+                }
+                if (Tribulation.isActive(player)) {
+                    throw new IllegalStateException("a resolved tribulation"
+                            + " must leave the table");
+                }
+                awaitWeather(helper, level, wasRaining, wasThundering, 0,
+                        helper::succeed);
+            });
+        });
+    }
+
+    /**
+     * Polls until the vanilla weather levels settle at the expected
+     * flags (the rain level ramps toward the flags over ticks - the
+     * awaitGrowthLight pattern), then runs the continuation. The
+     * attempt cap fails through the named precondition instead of
+     * hanging.
+     *
+     * @param helper the running test
+     * @param level the test level
+     * @param raining the expected isRaining flag
+     * @param thundering the expected isThundering flag
+     * @param attempt how many waits have already passed
+     * @param continuation the run once settled
+     */
+    private static void awaitWeather(GameTestHelper helper, ServerLevel level,
+            boolean raining, boolean thundering, int attempt,
+            Runnable continuation) {
+        helper.runAfterDelay(attempt == 0 ? 20L : 10L, () -> {
+            if (level.isRaining() == raining
+                    && level.isThundering() == thundering) {
+                continuation.run();
+                return;
+            }
+            if (attempt >= 60) {
+                throw new IllegalStateException("the weather never settled"
+                        + " at rain=" + raining + " thunder=" + thundering
+                        + " (got rain=" + level.isRaining() + " thunder="
+                        + level.isThundering() + ")");
+            }
+            awaitWeather(helper, level, raining, thundering, attempt + 1,
+                    continuation);
+        });
     }
 
     /**
