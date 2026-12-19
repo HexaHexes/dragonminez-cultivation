@@ -10,15 +10,16 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
  * This mod's packet channel: the price sync (WP4-D2) - the datapack
  * prices are server-only data the client must know to display and lock
  * truthfully - the cultivation state sync, the focus pick travelling
- * back from the menu's selector, and the KPR/BPR AP purchase (the
- * stat screens' {@code +} buttons on rows 6/7).
+ * back from the menu's selector, the KPR/BPR AP purchase (the
+ * stat screens' {@code +} buttons on rows 6/7) and the deliberate
+ * breakthrough action from the Cultivation screen (canon A102.2).
  */
 public final class CultivationNetwork {
 
-    // v3 added the pill boost sync (canon A11), v4 the ki-sense ley
-    // vision pair; a version mismatch refuses the connection instead
-    // of decoding the old format as garbage.
-    private static final String PROTOCOL_VERSION = "4";
+    // v3 the pill boost sync (A11), v4 the ki-sense ley pair, v5 the
+    // breakthrough action (A102.2 + A106.3); a version mismatch
+    // refuses the connection instead of decoding garbage.
+    private static final String PROTOCOL_VERSION = "5";
 
     /** The channel every cultivation packet travels on. */
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
@@ -56,6 +57,9 @@ public final class CultivationNetwork {
         CHANNEL.registerMessage(packetId++, LeyVisionSyncS2C.class,
                 LeyVisionSyncS2C::encode, LeyVisionSyncS2C::decode,
                 LeyVisionSyncS2C::handle);
+        CHANNEL.registerMessage(packetId++, BreakthroughC2S.class,
+                BreakthroughC2S::encode, BreakthroughC2S::decode,
+                BreakthroughC2S::handle);
     }
 }
 //?}

@@ -229,9 +229,9 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // pin and the A93.2 tag-drive test = 115, + the A93.3/A93.3.1
     // divine-ki sources test and the A93.4 UI/UE test = 117, + the A81
     // recipe-type pin alchemy_recipes_answer_our_types = 118, + the A99
-    // spiritual-xp-not-player-xp pin = 119, matching
-    // the forge @GameTest count.
-    def expectedTests = 119
+    // spiritual-xp-not-player-xp pin = 119, + the A102.2
+    // breakthrough-action test = 120, matching the forge @GameTest count.
+    def expectedTests = 120
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and

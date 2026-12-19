@@ -3,6 +3,7 @@ package org.bitwisemadness.dragonminezcultivation.gametest;
 
 import com.dragonminez.common.stats.StatsCapability;
 import com.dragonminez.common.stats.StatsData;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.player.Player;
@@ -17,6 +18,7 @@ import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusWriters;
 import org.bitwisemadness.dragonminezcultivation.growth.StatGrowthTrickle;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
+import org.bitwisemadness.dragonminezcultivation.network.BreakthroughC2S;
 import org.bitwisemadness.dragonminezcultivation.realm.CultivationXpCurve;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
@@ -72,6 +74,95 @@ public final class XpCurveGameTests {
         meterDivineBand(helper);
         purityPathMapping(helper);
         statTrickleSwitchesOff(helper);
+        helper.succeed();
+    }
+
+    /**
+     * Canon A102.2's missing trigger + A106.3's attempt
+     * preconditions, pinned end to end: the Cultivation screen's
+     * Breakthrough button sends {@code BreakthroughC2S} and its server
+     * seam drives the data layer's whole chain (fill ->
+     * canBreakthrough -> sky preconditions -> tryBreakthrough). A
+     * brimmed realm under an open sky advances exactly one tier
+     * through the packet's production entry point; a roof over the
+     * feet column refuses the same attempt without moving anything
+     * (A106.3); a fresh realm refuses the action and a refused action
+     * moves nothing. The divine-band gate itself is pinned by
+     * DivinityGameTests - this pins the ACTION the owner's report said
+     * never existed ("no way to breakthrough").
+     *
+     * @param helper the running test
+     */
+    @GameTest(template = "empty")
+    public static void breakthrough_action_advances_a_brimmed_realm(
+            GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = data(player);
+        GameTestUtil.fillTrack(data, Track.ENERGY);
+        if (!data.canBreakthrough(Track.ENERGY)) {
+            throw new IllegalStateException("a filled energy realm must read"
+                    + " as ready to break through");
+        }
+
+        // A106.3, refusal leg: the mock spawn stands BELOW the open
+        // sky (this suite's structure sits at y=-59), so the ambient
+        // column already refuses - a pure read of vanilla's light
+        // check, no queued updates involved.
+        if (BreakthroughC2S.attemptAllowed(helper.getLevel(),
+                player.blockPosition())) {
+            throw new IllegalStateException("the low spawn must fail the"
+                    + " A106.3 sky check (pos " + player.blockPosition()
+                    + ") - the test area gained a sky; re-pin the"
+                    + " refusal spot");
+        }
+        if (BreakthroughC2S.attemptBreakthrough(player, Track.ENERGY)) {
+            throw new IllegalStateException("the attempt must refuse"
+                    + " without open sky (A106.3)");
+        }
+        if (data.tier(Track.ENERGY) != 0) {
+            throw new IllegalStateException("a refused attempt must not move"
+                    + " the tier, got " + data.tier(Track.ENERGY));
+        }
+
+        // Success leg: probe upward for a spot the light engine
+        // already calls open (ambient reads only), then run the same
+        // attempt there.
+        BlockPos base = player.blockPosition();
+        BlockPos open = null;
+        for (int dy = 8; dy <= 240 && open == null; dy += 8) {
+            BlockPos candidate = base.above(dy);
+            if (BreakthroughC2S.attemptAllowed(helper.getLevel(),
+                    candidate)) {
+                open = candidate;
+            }
+        }
+        if (open == null) {
+            throw new IllegalStateException("no open-sky spot within 240"
+                    + " blocks above " + base + " - the A106.3 success"
+                    + " leg needs a sky-lit test area");
+        }
+        player.setPos(open.getX() + 0.5D, open.getY(),
+                open.getZ() + 0.5D);
+        if (!BreakthroughC2S.attemptBreakthrough(player, Track.ENERGY)) {
+            throw new IllegalStateException("the breakthrough action must"
+                    + " advance a brimmed realm in the open (A102.2)");
+        }
+        if (data.tier(Track.ENERGY) != 1) {
+            throw new IllegalStateException("the action must advance exactly"
+                    + " one tier, got " + data.tier(Track.ENERGY));
+        }
+        if (data.canBreakthrough(Track.ENERGY)) {
+            throw new IllegalStateException("a fresh realm must not read as"
+                    + " ready");
+        }
+        if (BreakthroughC2S.attemptBreakthrough(player, Track.ENERGY)) {
+            throw new IllegalStateException("the action must refuse a realm"
+                    + " below its threshold");
+        }
+        if (data.tier(Track.ENERGY) != 1) {
+            throw new IllegalStateException("a refused action must not move"
+                    + " the tier, got " + data.tier(Track.ENERGY));
+        }
         helper.succeed();
     }
 

@@ -22,6 +22,8 @@ import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyFamily;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyManager;
 import org.bitwisemadness.dragonminezcultivation.alchemy.DeGatedFamilies;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.network.BreakthroughC2S;
+import org.bitwisemadness.dragonminezcultivation.network.CultivationNetwork;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Tier;
@@ -82,6 +84,54 @@ public final class CultivationScreen extends MenuFrame {
     /** Opens the menu - handed to Sparking's navigation consumers. */
     public CultivationScreen() {
         super(FrameRules.Page.APPEARANCE);
+    }
+
+    /**
+     * The Breakthrough buttons of the frame being drawn, in screen
+     * space (canon A102.2 + A106): each track whose ladder brims AND
+     * whose gate opens records its button's rect here, so the click
+     * seam knows exactly what the player saw. Rebuilt every render,
+     * never cached across layout changes.
+     */
+    private final List<ReadyRow> readyRows = new ArrayList<>();
+
+    /**
+     * One clickable Breakthrough button: the track its click advances
+     * and the screen-space rect the render just painted for it.
+     *
+     * @param track the track to advance on click
+     * @param x the rect's screen x
+     * @param y the rect's screen y
+     * @param w the rect width
+     * @param h the rect height
+     */
+    private record ReadyRow(Track track, float x, float y, float w, float h) {
+    }
+
+    /**
+     * The ready-row click (canon A102.2 + A106): clicking a painted
+     * Breakthrough button sends the action to the server, which
+     * re-validates the threshold and the divinity gate authoritatively
+     * ({@link BreakthroughC2S}); every other click stays the nav's.
+     *
+     * @param mouseX the mouse x
+     * @param mouseY the mouse y
+     * @param button the mouse button
+     * @return true when the click was consumed
+     */
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0) {
+            for (ReadyRow row : readyRows) {
+                if (over((int) mouseX, (int) mouseY, row.x(), row.y(),
+                        row.w(), row.h())) {
+                    CultivationNetwork.CHANNEL.sendToServer(
+                            new BreakthroughC2S(row.track().id()));
+                    return true;
+                }
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     /**
@@ -189,6 +239,7 @@ public final class CultivationScreen extends MenuFrame {
                                  int mouseY, float partialTick) {
         Minecraft minecraft = Minecraft.getInstance();
         FrameRules.Plates plates = plates();
+        readyRows.clear();
         int floor = getUiHeight() - 50 - 6;
         int modelScale = Math.round(75.0F * Math.min(1.0F,
                 (floor - plates.top().bottom() - 6) / 135.0F));
@@ -207,7 +258,7 @@ public final class CultivationScreen extends MenuFrame {
         graphics.pose().pushPose();
         graphics.pose().translate(left, 0.0F, 0.0F);
         realmPlate(graphics, plates.left(), minecraft,
-                mouseX - left, mouseY, mouseX, mouseY);
+                mouseX - left, mouseY, mouseX, mouseY, left);
         graphics.pose().popPose();
 
         graphics.pose().pushPose();
@@ -258,10 +309,12 @@ public final class CultivationScreen extends MenuFrame {
      * @param mouseY the mouse, plate-local
      * @param tipX the tooltip anchor x (screen ui space)
      * @param tipY the tooltip anchor y (screen ui space)
+     * @param screenLeft the plate's x translate this frame - the ready
+     *     rows record their screen-space rects against it (A102.2)
      */
     private void realmPlate(GuiGraphics graphics, FrameRules.Box box,
                             Minecraft minecraft, int mouseX, int mouseY,
-                            int tipX, int tipY) {
+                            int tipX, int tipY, float screenLeft) {
         MenuPaint.plate(graphics, box.x(), box.y(), box.w(), box.h(),
                 200, true);
         float k = box.h() / 200.0F;
@@ -305,6 +358,18 @@ public final class CultivationScreen extends MenuFrame {
             float gradeWidth = minecraft.font.width(grade) * 0.7F;
             MenuPaint.text(graphics, minecraft.font, grade,
                     x1 - gradeWidth, y + 9, SMALL_COLOUR, false, 0.7F);
+            // A102.2 + A106: the "Breakthrough" button sits on the
+            // grade line, LEFT of the right-aligned grade text, and
+            // draws (and clicks) only while the gate opens.
+            if (data.canBreakthrough(track)) {
+                Component buttonLabel = MenuPaint.tr(
+                        "gui.dragonminez_cultivation.menu.breakthrough");
+                float buttonWidth = minecraft.font.width(buttonLabel) * 0.7F;
+                MenuPaint.text(graphics, minecraft.font, buttonLabel, x0,
+                        y + 9, VALUE_COLOUR, false, 0.7F);
+                readyRows.add(new ReadyRow(track, screenLeft + x0, y + 8.0F,
+                        buttonWidth + 2.0F, 10.0F));
+            }
             Component realmTitle = MenuPaint.tr(
                     "gui.dragonminez_cultivation.menu.realm_line",
                     MenuPaint.tr(track.labelKey()), view.tier().name())
@@ -473,6 +538,13 @@ public final class CultivationScreen extends MenuFrame {
             if (progress >= data.realmXpTotal(track)) {
                 lines.add(MenuPaint.tr(
                         "gui.dragonminez_cultivation.tooltip.ready"));
+            }
+            // A102.2 + A106: the ready state states its action - the
+            // Breakthrough button beside this row sends it (the gate
+            // may still hold it shut at the divine band).
+            if (data.canBreakthrough(track)) {
+                lines.add(MenuPaint.tr(
+                        "gui.dragonminez_cultivation.tooltip.ready_click"));
             }
             if (tierIndex < ladder.lastIndex()) {
                 lines.add(MenuPaint.tr(
