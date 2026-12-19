@@ -41,6 +41,7 @@ import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.registry.BlockEntities;
 import org.bitwisemadness.dragonminezcultivation.registry.Blocks;
 import org.bitwisemadness.dragonminezcultivation.registry.Effects;
+import org.bitwisemadness.dragonminezcultivation.registry.MenuTypes;
 import org.bitwisemadness.dragonminezcultivation.registry.Features;
 import org.bitwisemadness.dragonminezcultivation.registry.Items;
 import org.bitwisemadness.dragonminezcultivation.registry.Recipes;
@@ -100,6 +101,8 @@ public final class DragonMineZCultivation {
         // Canon A62: the NBT-transferring refine recipe's serializer.
         Recipes.register(FMLJavaModLoadingContext.get().getModEventBus());
         Blocks.REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
+        // A86: the machines' own menu types (art-matched slot layouts).
+        MenuTypes.register(FMLJavaModLoadingContext.get().getModEventBus());
         Effects.register(FMLJavaModLoadingContext.get().getModEventBus());
         BlockEntities.REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
         Features.REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
