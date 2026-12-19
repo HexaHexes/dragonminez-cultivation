@@ -17,6 +17,9 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.client.MeditationAuraStyle;
+import org.bitwisemadness.dragonminezcultivation.client.color.RealmTints;
+import org.bitwisemadness.dragonminezcultivation.meditation.MeditationTimeText;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import com.mojang.authlib.GameProfile;
@@ -1157,6 +1160,155 @@ public final class MeditationGameTests {
         double paid = SitGain.of(player.getUUID());
         dispatchMeditate(dispatcher, player);
         return paid;
+    }
+
+    /**
+     * Canon A102.1: the info popup's clock lines obey the
+     * {@code noTimeLimits} knob. Sparking's {@code showLine} joins
+     * {@code line.today} ("Today %s left"), {@code line.session}
+     * ("Session %s left") and the {@code line.unpaid.day/session}
+     * notices into the board with {@code " . "} (javap: adds at
+     * offsets 290/321/349) - the surface A74.3's sweep missed,
+     * because its status-line redirect hangs on {@code Meditation
+     * .status}, not on {@code showLine}. The rule lives in
+     * {@link MeditationTimeText}; the three showLine redirects that
+     * apply it are jar-verified ordinals 4/5/6.
+     *
+     * @param helper the test harness
+     */
+    @GameTest(template = "empty")
+    public static void meditation_popup_time_lines_obey_no_time_limits(
+            GameTestHelper helper) {
+        String prefix = "message.dmzsparking.meditation.";
+        String[] clocks = {prefix + "line.today", prefix + "line.session",
+                prefix + "line.unpaid.day", prefix + "line.unpaid.session"};
+        String[] content = {prefix + "line.head", prefix + "line.tp",
+                prefix + "line.mastery", prefix + "line.place",
+                prefix + "line.group", prefix + "line.unpaid.training"};
+        ForgeConfigSpec.BooleanValue knob = noTimeLimits();
+        boolean was = knob.get();
+        try {
+            // Stock: every line stands, clocks included.
+            knob.set(false);
+            for (String key : clocks) {
+                if (MeditationTimeText.suppressed(key)) {
+                    throw new IllegalStateException("with the knob off the"
+                            + " popup must keep " + key);
+                }
+            }
+            // Unlimited: the clocks go, the content stays.
+            knob.set(true);
+            for (String key : clocks) {
+                if (!MeditationTimeText.suppressed(key)) {
+                    throw new IllegalStateException("with the knob on the"
+                            + " popup must drop " + key);
+                }
+            }
+            for (String key : content) {
+                if (MeditationTimeText.suppressed(key)) {
+                    throw new IllegalStateException("the knob drops clocks,"
+                            + " never content - " + key + " must stay");
+                }
+            }
+        } finally {
+            knob.set(was);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A102.5: the ki outline's two poles are the FOCUS path's
+     * realm colour and grade swatch - the tables the stamped items
+     * wear, so the path resolution, the two 1-based conversions and
+     * the breath are graded here against {@link RealmTints} itself
+     * (A103's grade re-pick therefore reaches the outline for free).
+     * The mixin's wiring into the shader uniforms is client-provable
+     * only.
+     *
+     * @param helper the test harness
+     */
+    @GameTest(template = "empty")
+    public static void meditation_outline_poles_follow_focus_path(
+            GameTestHelper helper) {
+        helper.assertTrue(
+                MeditationAuraStyle.focusPath("realm:physical")
+                        == Track.PHYSICAL,
+                "a realm focus pays its own path");
+        helper.assertTrue(
+                MeditationAuraStyle.focusPath("aspect:ki_purity")
+                        == Track.ENERGY,
+                "an energy aspect focus resolves to the ki path");
+        helper.assertTrue(
+                MeditationAuraStyle.focusPath("aspect:str")
+                        == Track.PHYSICAL,
+                "a physical aspect focus resolves to the body path");
+        helper.assertTrue(
+                MeditationAuraStyle.focusPath("form") == Track.SPIRITUAL,
+                "the form focus lives on the spirit path");
+        helper.assertTrue(
+                MeditationAuraStyle.focusPath("") == Track.ENERGY,
+                "the default sit reads as the ki path (the ki outline)");
+        helper.assertTrue(
+                MeditationAuraStyle.focusPath("group:removed")
+                        == Track.ENERGY,
+                "a stale group id falls back to the ki path, never null");
+
+        // Both poles are the item tables at their 1-based stamps - the
+        // figure CultivationData carries is zero-based on both counts.
+        for (Track path : Track.values()) {
+            for (int tier : new int[]{0, 3, 11}) {
+                int pole = MeditationAuraStyle.realmPole(path, tier);
+                if (pole != RealmTints.getRealmColor(path, tier + 1)) {
+                    throw new IllegalStateException("the realm pole must"
+                            + " be RealmTints' table for " + path + " tier"
+                            + tier + ", got " + Integer.toHexString(pole));
+                }
+            }
+            for (int grade : new int[]{0, 4, 8}) {
+                int pole = MeditationAuraStyle.gradePole(path, grade);
+                if (pole != RealmTints.getGradeColor(path, grade + 1)) {
+                    throw new IllegalStateException("the grade pole must"
+                            + " be RealmTints' swatch for " + path + " grade"
+                            + grade + ", got " + Integer.toHexString(pole));
+                }
+            }
+        }
+        // The focus path picks the family: body and ki wear different
+        // tables at the same tier (A34's split).
+        if (MeditationAuraStyle.realmPole(Track.PHYSICAL, 0)
+                == MeditationAuraStyle.realmPole(Track.ENERGY, 0)) {
+            throw new IllegalStateException("the physical and ki paths must"
+                    + " not share a realm pole");
+        }
+
+        // The breath can only ever read the two poles or a blend of
+        // them - never a third colour (A32's stage pair is gone).
+        int realm = MeditationAuraStyle.realmPole(Track.ENERGY, 2);
+        int grade = MeditationAuraStyle.gradePole(Track.ENERGY, 5);
+        helper.assertTrue(MeditationAuraStyle.oscillate(realm, grade, 0.0F)
+                        == realm,
+                "breath 0 must read the realm pole");
+        helper.assertTrue(MeditationAuraStyle.oscillate(realm, grade, 1.0F)
+                        == grade,
+                "breath 1 must read the grade pole");
+        helper.assertTrue(MeditationAuraStyle.oscillate(realm, grade, -4.0F)
+                        == realm,
+                "the breath clamps below zero");
+        helper.assertTrue(MeditationAuraStyle.oscillate(realm, grade, 9.0F)
+                        == grade,
+                "the breath clamps above one");
+        int mid = MeditationAuraStyle.oscillate(realm, grade, 0.5F);
+        for (int shift = 0; shift < 3; shift++) {
+            int mask = 0xFF << (shift * 8);
+            int low = Math.min(realm & mask, grade & mask);
+            int high = Math.max(realm & mask, grade & mask);
+            int channel = mid & mask;
+            if (channel < low || channel > high) {
+                throw new IllegalStateException("a mid breath must stay"
+                        + " between the two poles on every channel");
+            }
+        }
+        helper.succeed();
     }
 
     /**

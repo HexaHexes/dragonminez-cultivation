@@ -8,8 +8,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
-import net.minecraft.util.Mth;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.client.MeditationAuraStyle;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
@@ -27,18 +27,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * system Super Saiyan God's god ki outline runs on - so the look is
  * theirs by construction.
  *
- * <p>Colour (canon A32) is the sitter's REALM colour - the energy
- * path's six-bucket palette, since this is the ki outline (A34's
- * per-path split) - and it breathes smoothly between that pole and
- * the meditation stage's own pair (five config-tunable pairs, the top
- * pair SSG's own gold/red); the intensity ramps from a barely-there
- * rim at Calm to SSG's outline numbers (thickness 2.5, fire 1.0, glow
- * 0.6, gradient) at Transcendent - the level-to-intensity mapping
- * retunes from {@code [aura]} config, and the fade eases in over
- * {@code auraFadeSeconds} instead of popping. The stage arrives on
- * the synced capability (the popup's head line records it
- * server-side); the outline therefore covers the local player's own
- * sit, fading when {@code stop} clears the stage.</p>
+ * <p>Colour (canon A102.5, superseding A32's stage pair) is two
+ * poles from OUR item tables: the focus path's realm colour and
+ * that same path's grade swatch, both read through
+ * {@link org.bitwisemadness.dragonminezcultivation.client.color.RealmTints}
+ * on the track the sit's focus pays into - so the outline breathes
+ * between exactly those two colours and nothing else (A34's per-path
+ * split decides which family it wears). The intensity ramps from a
+ * barely-there rim at Calm to SSG's outline numbers (thickness 2.5,
+ * fire 1.0, glow 0.6, gradient) at Transcendent - the
+ * level-to-intensity mapping retunes from {@code [aura]} config, and
+ * the fade eases in over {@code auraFadeSeconds} instead of popping.
+ * The stage arrives on the synced capability (the popup's head line
+ * records it server-side); the outline therefore covers the local
+ * player's own sit, fading when {@code stop} clears the stage.</p>
  *
  * <p>DMZ's state holders ({@code ShaderUniformState},
  * {@code TrackedShaderState}) are package-private, so the state is
@@ -48,23 +50,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets = "com.dragonminez.client.render.shader.TransformationPostShaderManager",
         remap = false)
 public final class MeditationOutlineMixin {
-
-    /**
-     * The energy path's realm colours (canon A32/A34): the A26
-     * six-bucket ladder, two realms per colour over the 12-realm
-     * ladder - the outline is the ki outline, so it wears the middle
-     * dantian's family. FLAG (dedupe): M1's shared per-path
-     * {@code RealmTints.getRealmColor(path, realm)} owns this palette
-     * when it lands; the PHYSICAL and SPIRITUAL families arrive there.
-     */
-    private static final int[] REALM_COLORS = {
-        0x9E9E9E, // Realm 0 - Mortal / Crude
-        0x78C257, // Realm 1 - Low Spirit
-        0x4FA3D1, // Realm 2 - Mid Spirit
-        0x9B6BCE, // Realm 3 - High Spirit
-        0xE0A938, // Realm 4 - Earth / Core
-        0xF26D4B  // Realm 5 - Heaven / Immortal
-    };
 
     @Shadow
     @Final
@@ -176,14 +161,22 @@ public final class MeditationOutlineMixin {
                     (float) CultivationConfig.auraMaxThickness() * k;
             float fire = (float) CultivationConfig.auraMaxFire() * k;
             float glow = (float) CultivationConfig.auraMaxGlow() * k;
-            // A32: the outline wears the sitter's realm colour and
-            // breathes between it and the stage's own colour pair.
-            int realm = cultivation$realmColor(data.tier(Track.ENERGY));
+            // A102.5: the outline breathes between the FOCUS path's
+            // realm colour and its grade swatch - the item tables,
+            // through RealmTints, so only those two colours appear.
+            Track focusPath = MeditationAuraStyle.focusPath(data.focus());
+            int realmPole = MeditationAuraStyle.realmPole(focusPath,
+                    data.tier(focusPath));
+            int gradePole = MeditationAuraStyle.gradePole(focusPath,
+                    data.gradeIndex(focusPath));
             float breath = cultivation$breath(now);
-            int primary = cultivation$mix(realm,
-                    CultivationConfig.auraStagePrimary(renderStage), breath);
-            int secondary = cultivation$mix(realm,
-                    CultivationConfig.auraStageSecondary(renderStage), breath);
+            int primary = MeditationAuraStyle.oscillate(realmPole, gradePole,
+                    breath);
+            // The shader's two stops swing in opposite phase, so the
+            // gradient trades the same two poles instead of inventing
+            // a third colour.
+            int secondary = MeditationAuraStyle.oscillate(realmPole, gradePole,
+                    1.0F - breath);
             Object uniforms = cultivation$uniforms(
                     (primary >> 16 & 0xFF) / 255.0F,
                     (primary >> 8 & 0xFF) / 255.0F,
@@ -218,25 +211,13 @@ public final class MeditationOutlineMixin {
     }
 
     /**
-     * The energy path's realm colour for one tier: the six-bucket
-     * ladder (A26), two realms of the 12-realm ladder per colour, on
-     * the zero-based tier index the capability carries.
-     *
-     * @param tier the sitter's zero-based energy tier (realm index)
-     * @return that tier's realm colour
-     */
-    private static int cultivation$realmColor(int tier) {
-        int index = tier * REALM_COLORS.length / 12;
-        return REALM_COLORS[Mth.clamp(index, 0, REALM_COLORS.length - 1)];
-    }
-
-    /**
-     * The colour breath (canon A32): a smooth cosine cycle between the
-     * realm pole and the stage pole, restarting at the realm colour
-     * whenever a sit begins or ends - a slow pulse, never a blink.
+     * The colour breath (canon A32's driver, A102.5's poles): a
+     * smooth cosine cycle between the focus path's realm colour and
+     * its grade swatch, restarting at the realm pole whenever a sit
+     * begins or ends - a slow pulse, never a blink.
      *
      * @param now epoch millis
-     * @return 0 at the realm colour, 1 at the stage colour, midway
+     * @return 0 at the realm pole, 1 at the grade pole, midway
      *         between
      */
     private static float cultivation$breath(long now) {
@@ -248,24 +229,6 @@ public final class MeditationOutlineMixin {
                 (double) (now - cultivation$fadeStartMs));
         double phase = (sinceStart % periodMs) / periodMs;
         return (float) (0.5D - 0.5D * Math.cos(phase * 2.0D * Math.PI));
-    }
-
-    /**
-     * Blends the realm colour towards the stage colour.
-     *
-     * @param from the realm colour (the breath's pole)
-     * @param to the stage colour (the other pole)
-     * @param t 0..1 blend factor
-     * @return the blended colour
-     */
-    private static int cultivation$mix(int from, int to, float t) {
-        float blend = Math.max(0.0F, Math.min(1.0F, t));
-        int r = (int) Mth.lerp(blend, (from >> 16) & 0xFF,
-                (to >> 16) & 0xFF);
-        int g = (int) Mth.lerp(blend, (from >> 8) & 0xFF,
-                (to >> 8) & 0xFF);
-        int b = (int) Mth.lerp(blend, from & 0xFF, to & 0xFF);
-        return (r << 16) | (g << 8) | b;
     }
 
     /**

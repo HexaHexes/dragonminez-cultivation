@@ -13,6 +13,7 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
+import org.bitwisemadness.dragonminezcultivation.meditation.MeditationTimeText;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.meditation.SitGain;
 import org.bitwisemadness.dragonminezcultivation.pills.PillBoosts;
@@ -338,6 +339,68 @@ public final class MeditationStatusMixin {
             parts.add(boost);
         }
         return true;
+    }
+
+    /**
+     * The info popup's time-limit lines (canon A102.1): Sparking's
+     * {@code showLine} builds the board's body out of seven {@code
+     * List.add} calls - ordinal 4 the {@code line.unpaid.*} notice,
+     * 5 {@code line.today} ("Today %s left"), 6 {@code line.session}
+     * ("Session %s left") - and joins the parts with {@code " . "}
+     * (javap: adds at offsets 290/321/349, keys at 301/329, unpaid
+     * concat bootstrap #8). A74.3's sweep hung on {@code status},
+     * never on {@code showLine}, so these two kept their clocks;
+     * with {@code meditation.noTimeLimits} on they are dropped from
+     * the list entirely (never rendered as empty parts, which would
+     * leave stray separators in the board), and off they stand as
+     * Sparking ships them.
+     *
+     * @param parts the popup's lines
+     * @param line the line about to be added
+     * @return false while the knob drops the line, else the add
+     */
+    @Redirect(method = "showLine", remap = false, at = @At(value = "INVOKE",
+            ordinal = 4, target = "Ljava/util/List;add(Ljava/lang/Object;)Z"))
+    private static boolean cultivation$skipUnpaidLine(List<Object> parts,
+                                                      Object line) {
+        return cultivation$addUnlessTimeLimit(parts, line);
+    }
+
+    /** The popup's "Today %s left" line (A102.1, {@code showLine} ordinal 5). */
+    @Redirect(method = "showLine", remap = false, at = @At(value = "INVOKE",
+            ordinal = 5, target = "Ljava/util/List;add(Ljava/lang/Object;)Z"))
+    private static boolean cultivation$skipTodayLine(List<Object> parts,
+                                                     Object line) {
+        return cultivation$addUnlessTimeLimit(parts, line);
+    }
+
+    /** The popup's "Session %s left" line (A102.1, {@code showLine} ordinal 6). */
+    @Redirect(method = "showLine", remap = false, at = @At(value = "INVOKE",
+            ordinal = 6, target = "Ljava/util/List;add(Ljava/lang/Object;)Z"))
+    private static boolean cultivation$skipSessionLine(List<Object> parts,
+                                                       Object line) {
+        return cultivation$addUnlessTimeLimit(parts, line);
+    }
+
+    /**
+     * Adds one popup line unless the A102.1 rule suppresses its key
+     * - the line arrives as the translatable component Sparking just
+     * built, so its key is readable here.
+     *
+     * @param parts the popup's lines
+     * @param line the line about to be added
+     * @return false while the knob drops it, else the add's answer
+     */
+    private static boolean cultivation$addUnlessTimeLimit(List<Object> parts,
+                                                          Object line) {
+        if (line instanceof Component component
+                && component.getContents()
+                        instanceof net.minecraft.network.chat.contents
+                                .TranslatableContents contents
+                && MeditationTimeText.suppressed(contents.getKey())) {
+            return false;
+        }
+        return parts.add(line);
     }
 
     /**
