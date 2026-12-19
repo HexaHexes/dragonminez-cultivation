@@ -125,10 +125,6 @@ public final class CultivationConfig {
     private static final ForgeConfigSpec.DoubleValue FOCUS_FORM_YIELD;
     private static final Map<String, ForgeConfigSpec.DoubleValue>
             FOCUS_ASPECT_YIELDS = new HashMap<>();
-    private static final ForgeConfigSpec.ConfigValue<List<? extends Integer>>
-            AURA_STAGE_PRIMARY;
-    private static final ForgeConfigSpec.ConfigValue<List<? extends Integer>>
-            AURA_STAGE_SECONDARY;
     private static final ForgeConfigSpec.DoubleValue AURA_INTENSITY_FLOOR;
     private static final ForgeConfigSpec.DoubleValue AURA_MAX_THICKNESS;
     private static final ForgeConfigSpec.DoubleValue AURA_MAX_FIRE;
@@ -704,23 +700,15 @@ public final class CultivationConfig {
         builder.pop();
 
         builder.comment("Meditation aura (owner ruling): the ki outline around",
-                "the sit - its colour is the sitter's realm colour,",
-                "breathing towards the meditation stage's own pair, and its",
-                "intensity ramps from a barely-there rim at Calm to Super",
-                "Saiyan God's god-ki outline at Transcendent (the max values",
-                "default to SSG's own outlineShader numbers).").push("aura");
-        AURA_STAGE_PRIMARY = builder
-                .comment("Primary outline colour per stage (Calm..Transcendent).")
-                .defineList("stagePrimaryColors",
-                        List.of(0xFFB8E4FF, 0xFF4FA8FF, 0xFFA87BFF,
-                                0xFFFFC94F, 0xFFFFD336),
-                        value -> value instanceof Integer);
-        AURA_STAGE_SECONDARY = builder
-                .comment("Secondary outline colour per stage (gradient partner).")
-                .defineList("stageSecondaryColors",
-                        List.of(0xFF4A7FD4, 0xFF1C4FA8, 0xFF4B2FA8,
-                                0xFFB87A14, 0xFFFF3636),
-                        value -> value instanceof Integer);
+                "the sit - its colour breathes between the focus path's realm",
+                "colour and that path's grade swatch (canon A102.5: the same",
+                "RealmTints tables the stamped items wear, so no colour is",
+                "set here), and its intensity ramps from a barely-there rim at",
+                "Calm to Super Saiyan God's god-ki outline at Transcendent (the",
+                "max values default to SSG's own outlineShader numbers).",
+                "The old per-stage colour pairs are gone with A102.5 - an",
+                "existing config file may still carry them, and Forge will",
+                "ignore them.").push("aura");
         AURA_INTENSITY_FLOOR = builder
                 .comment("Fraction of the maximum outline intensity shown at",
                         "the Calm stage (0 = invisible until the sit deepens).")
@@ -2188,30 +2176,6 @@ public final class CultivationConfig {
             return 0.05D;
         }
         return value.get();
-    }
-
-    /**
-     * @param stage the meditation stage (0..4, clamped)
-     * @return the aura's primary colour for that stage
-     */
-    public static int auraStagePrimary(int stage) {
-        List<? extends Integer> colors = SPEC.isLoaded()
-                ? AURA_STAGE_PRIMARY.get()
-                : List.of(0xFFB8E4FF, 0xFF4FA8FF, 0xFFA87BFF,
-                        0xFFFFC94F, 0xFFFFD336);
-        return colors.get(Math.max(0, Math.min(stage, colors.size() - 1)));
-    }
-
-    /**
-     * @param stage the meditation stage (0..4, clamped)
-     * @return the aura's secondary (gradient partner) colour
-     */
-    public static int auraStageSecondary(int stage) {
-        List<? extends Integer> colors = SPEC.isLoaded()
-                ? AURA_STAGE_SECONDARY.get()
-                : List.of(0xFF4A7FD4, 0xFF1C4FA8, 0xFF4B2FA8,
-                        0xFFB87A14, 0xFFFF3636);
-        return colors.get(Math.max(0, Math.min(stage, colors.size() - 1)));
     }
 
     /**

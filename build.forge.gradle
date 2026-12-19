@@ -233,7 +233,7 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // scaling both halves at CultivationData.speedFactor) = 122,
     // matching the forge @GameTest count (the neoforge SmokeGameTests
     // variant is stonecutter-commented and never registers here).
-    def expectedTests = 122
+    def expectedTests = 124
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and
