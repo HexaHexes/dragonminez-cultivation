@@ -123,18 +123,14 @@ repositories {
         content { includeGroup 'maven.modrinth' }
     }
     // CurseMaven - DMZ Sparking (the M2a meditation engine) is not on
-    // Modrinth; its file id is the pack's installed build.
+    // Modrinth; its file id is the pack's installed build. Also serves
+    // Sky's Ley Lines since maven.moddev.zone went 522-down on
+    // 2026-12-19 and blocked CI and a release (file id = the pack's
+    // installed build, verified from minecraftinstance.json).
     maven {
         name = 'CurseMaven'
         url = 'https://cursemaven.com'
         content { includeGroup 'curse.maven' }
-    }
-    // Sky's Ley Lines - the ley economy's integration target (LGPL-2.1
-    // API only; the mod itself is staged below for the GameTest graph).
-    maven {
-        name = 'MmdLeyLines'
-        url = 'https://maven.moddev.zone/releases/'
-        content { includeGroup 'zone.moddev.mc.skysleylines' }
     }
 }
 
@@ -177,9 +173,11 @@ dependencies {
     // Ley economy: Sky's Ley Lines is the area-energy source (the ley
     // spec) - compile against its LGPL API through the one interop class,
     // never ship it, and stage the real mod so the GameTest graph runs
-    // the field/pool path headless.
-    modCompileOnly 'zone.moddev.mc.skysleylines:SkysLeyLines:0.5.6.120011'
-    modRuntimeOnly 'zone.moddev.mc.skysleylines:SkysLeyLines:0.5.6.120011'
+    // the field/pool path headless. CurseMaven coordinates (project
+    // 1783346, file 10326465 = the pack's installed 0.5.6.120011) so
+    // the build never depends on maven.moddev.zone's uptime.
+    modCompileOnly 'curse.maven:skysleylines-1783346:10326465'
+    modRuntimeOnly 'curse.maven:skysleylines-1783346:10326465'
 
     // Spatial backpack (M4a): Sophisticated Backpacks is the integration
     // target (All Rights Reserved, so compile against the real classes,
