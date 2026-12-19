@@ -617,16 +617,33 @@ public final class TabMatrix {
     }
 
     /**
-     * A60.1: pouches (and the backpack spread) sort by infusion path
-     * (demonic first), realm, grade, with the registry id as the
-     * deterministic tiebreak - three items share every cell, and the
-     * registry's own iteration order is not guaranteed.
+     * A101.8 (supersedes A101's "already conforms"): pouches (and
+     * the backpack spread) sort by infusion (demonic first), then
+     * the pouch TYPE - gem, material, pill (the owner's listed
+     * order, FLAGGED; unknown kinds last) - then realm, grade, with
+     * the registry id as the deterministic tiebreak - three items
+     * share every cell, and the registry's own iteration order is
+     * not guaranteed.
      */
     public static final Comparator<ItemStack> POUCHES_ORDER =
             Comparator.comparingInt((ItemStack row) -> infusionPathOrdinal(row))
+                    .thenComparingInt(row -> pouchTypeOrdinal(row))
                     .thenComparingInt(row -> intTag(row, PouchTags.POUCH_REALM))
                     .thenComparingInt(row -> intTag(row, PouchTags.POUCH_GRADE))
                     .thenComparing(row -> itemId(row));
+
+    /** A101.8's type axis: gem (0), material (1), pill (2); unknown kinds last. */
+    private static int pouchTypeOrdinal(ItemStack row) {
+        PouchKind kind = PouchKind.of(itemId(row)).orElse(null);
+        if (kind == null) {
+            return 3;
+        }
+        return switch (kind) {
+            case GEM -> 0;
+            case MATERIALS -> 1;
+            case PILL -> 2;
+        };
+    }
 
     private static int intTag(ItemStack row, String key) {
         CompoundTag tag = row.getTag();

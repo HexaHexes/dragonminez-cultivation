@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -21,6 +22,8 @@ import net.minecraft.world.entity.SlotAccess;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickAction;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.tooltip.BundleTooltip;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.BundleItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -128,11 +131,7 @@ public class PouchItem extends BundleItem {
             return 0;
         }
         int cap = poolCap(pouch, kind.get());
-        int stored = 0;
-        for (PouchCategory category : kind.get().categories()) {
-            stored += storedCount(pouch, kind.get(), category);
-        }
-        return PouchKind.remaining(cap, stored);
+        return PouchKind.remaining(cap, heldCount(pouch, kind.get()));
     }
 
     /**
@@ -342,6 +341,85 @@ public class PouchItem extends BundleItem {
     }
 
     /**
+     * A101.5: the durability bar fills against the pouch's A101.1
+     * pool (held/pool - the same numbers the capacity line reports),
+     * not vanilla's inlined 64-weight (javap: {@code bipush 64}
+     * inside {@code BundleItem.getBarWidth}, the A71 story - the
+     * constant is a compile-time inline, so the METHOD is the only
+     * seam). The shape mirrors vanilla's fill formula with the pool
+     * as the denominator; kindless pouches keep the vanilla bar,
+     * mirroring A60.3's kindless text. FLAGGED: the bar COLOR stays
+     * {@code BundleItem}'s constant - it encodes no 64.
+     *
+     * @param stack the pouch stack
+     * @return the bar width in the 0-13 pixel scale
+     */
+    @Override
+    public int getBarWidth(ItemStack stack) {
+        Optional<PouchKind> kind = kindOf(stack);
+        if (kind.isEmpty()) {
+            return super.getBarWidth(stack);
+        }
+        int pool = poolCap(stack, kind.get());
+        if (pool <= 0) {
+            return super.getBarWidth(stack);
+        }
+        return Math.min(1 + 12 * heldCount(stack, kind.get()) / pool, 13);
+    }
+
+    /**
+     * A101.7: the tooltip's slot grid locks its EMPTY cells once the
+     * component's weight reaches 64 (javap: {@code ClientBundleTooltip
+     * .renderImage} blits {@code BLOCKED_SLOT} for cells past the
+     * items when {@code weight >= 64} - the vanilla-64 leak the owner
+     * sees as "the next slot looks locked at 64 held"). The grid
+     * sizing reads the item list, never the weight, so feeding a
+     * POOL-scaled weight ({@code held * 64 / pool}, exactly 64 at
+     * full) retargets the lock without touching the cell layout;
+     * kindless pouches keep the vanilla component.
+     *
+     * @param stack the pouch stack
+     * @return the cell-grid tooltip component with pool-scaled weight
+     */
+    @Override
+    public Optional<TooltipComponent> getTooltipImage(ItemStack stack) {
+        Optional<PouchKind> kind = kindOf(stack);
+        if (kind.isEmpty()) {
+            return super.getTooltipImage(stack);
+        }
+        int pool = poolCap(stack, kind.get());
+        if (pool <= 0) {
+            return super.getTooltipImage(stack);
+        }
+        int scaled = Math.min(heldCount(stack, kind.get()) * 64 / pool, 64);
+        NonNullList<ItemStack> items = NonNullList.create();
+        CompoundTag tag = stack.getTag();
+        if (tag != null && tag.contains(PouchTags.CONTENTS)) {
+            ListTag contents = tag.getList(PouchTags.CONTENTS, Tag.TAG_COMPOUND);
+            for (int i = 0; i < contents.size(); i++) {
+                items.add(ItemStack.of(contents.getCompound(i)));
+            }
+        }
+        return Optional.of(new BundleTooltip(items, scaled));
+    }
+
+    /**
+     * The pouch's held item count - the sum the capacity line and
+     * both display surfaces (A101.5 bar, A101.7 slots) share.
+     *
+     * @param pouch the pouch stack
+     * @param kind the resolved kind (the caller already knows it)
+     * @return the total items stored across the kind's categories
+     */
+    private static int heldCount(ItemStack pouch, PouchKind kind) {
+        int held = 0;
+        for (PouchCategory category : kind.categories()) {
+            held += storedCount(pouch, kind, category);
+        }
+        return held;
+    }
+
+    /**
      * A60.3: swap the vanilla {@code Fullness: n/64} line for the
      * pouch's own capacity (items/effective-cap). A kindless pouch
      * keeps vanilla - there is no cap table to report.
@@ -355,10 +433,7 @@ public class PouchItem extends BundleItem {
         if (kind.isEmpty()) {
             return;
         }
-        int held = 0;
-        for (PouchCategory category : kind.get().categories()) {
-            held += storedCount(pouch, kind.get(), category);
-        }
+        int held = heldCount(pouch, kind.get());
         // A101.1: ONE pool number, not the per-category sum - the
         // same value every pouch kind reports at this realm+grade.
         int cap = poolCap(pouch, kind.get());

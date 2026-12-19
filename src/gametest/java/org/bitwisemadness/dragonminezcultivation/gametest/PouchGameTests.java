@@ -176,6 +176,19 @@ public final class PouchGameTests {
             throw new IllegalStateException("the stamped cap must bind before the stack,"
                     + " stored=" + storedCount(stamped) + " slot=" + slot.getItem());
         }
+        // A101.5 + A101.7: held 4 of pool 4 = full bar + locked
+        // slots; vanilla's 64 would show a 1px sliver and an open
+        // grid (javap: bipush 64 in both display paths).
+        if (stamped.getItem().getBarWidth(stamped) != 13) {
+            throw new IllegalStateException("held 4 of pool 4 must fill the bar"
+                    + " (A101.5), got " + stamped.getItem().getBarWidth(stamped));
+        }
+        if (!(stamped.getTooltipImage().orElse(null) instanceof BundleTooltip stampedTip)
+                || stampedTip.getWeight() != 64) {
+            throw new IllegalStateException("held 4 of pool 4 must lock the tooltip"
+                    + " slots at weight 64 (A101.7), got "
+                    + stamped.getTooltipImage().orElse(null));
+        }
         stamped.overrideStackedOnOther(slot, ClickAction.SECONDARY, player);
         if (slot.getItem().getCount() != 12 || storedCount(stamped) != 4) {
             throw new IllegalStateException("a full category must swallow the click,"
@@ -288,6 +301,27 @@ public final class PouchGameTests {
                 String.valueOf(held))) {
             throw new IllegalStateException("the capacity line must report the past-64"
                     + " hold " + held + ", got " + display);
+        }
+        // A101.5: at held 74 of the shared pool the bar tracks the
+        // pool (2px), never vanilla's 64 (which would read FULL at
+        // 74 - javap: 1 + 12 * weight / 64, min 13).
+        int vanillaWidth = Math.min(1 + 12 * held / 64, 13);
+        int poolWidth = Math.min(1 + 12 * held / shared, 13);
+        if (beyond.getItem().getBarWidth(beyond) != poolWidth
+                || poolWidth == vanillaWidth) {
+            throw new IllegalStateException("the bar must read held/pool (" + poolWidth
+                    + "), never vanilla's 64 answer (" + vanillaWidth + "), got "
+                    + beyond.getItem().getBarWidth(beyond));
+        }
+        // A101.7: the tooltip weight is pool-scaled - below 64 while
+        // the pool has room, so the next slot reads OPEN (vanilla's
+        // raw 74 would lock it).
+        if (!(beyond.getTooltipImage().orElse(null) instanceof BundleTooltip wideTip)
+                || wideTip.getWeight() != held * 64 / shared
+                || wideTip.getWeight() >= 64) {
+            throw new IllegalStateException("the tooltip weight must be the pool-scaled"
+                    + " " + (held * 64 / shared) + " (A101.7), got "
+                    + beyond.getTooltipImage().orElse(null));
         }
 
         // The knob itself stores past-64 values (A71's range): Forge
@@ -995,7 +1029,8 @@ public final class PouchGameTests {
                 || pouchFirstTag.getInt(PouchTags.POUCH_REALM) != 1
                 || pouchFirstTag.getInt(PouchTags.POUCH_GRADE) != 1) {
             throw new IllegalStateException("the Pouches tab must open with the"
-                    + " pouch_materials demonic realm1 grade1 row (id tiebreak),"
+                    + " pouch_materials demonic realm1 grade1 row (type axis: gem"
+                    + " first but absent here, then material),"
                     + " got " + pouchFirstTag);
         }
         ItemStack lastPouch = lastStamped(pouchesTab.getDisplayItems());
