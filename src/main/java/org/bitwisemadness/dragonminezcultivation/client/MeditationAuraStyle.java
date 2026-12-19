@@ -1,3 +1,4 @@
+//? if forge {
 package org.bitwisemadness.dragonminezcultivation.client;
 
 import org.bitwisemadness.dragonminezcultivation.client.color.RealmTints;
@@ -93,3 +94,4 @@ public final class MeditationAuraStyle {
         return (r << 16) | (g << 8) | b;
     }
 }
+//?}

@@ -1,3 +1,4 @@
+//? if forge {
 package org.bitwisemadness.dragonminezcultivation.meditation;
 
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
@@ -42,3 +43,4 @@ public final class MeditationTimeText {
                 || key.equals(prefix + "line.unpaid.session");
     }
 }
+//?}
