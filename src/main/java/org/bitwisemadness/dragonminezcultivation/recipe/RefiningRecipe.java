@@ -34,9 +34,10 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
  * block entity's.</p>
  *
  * <p>{@link #assemble} copies the input's refinement stamps (canon A62
- * "keeping their realm and grade") - the same key set the crafting-table
- * {@link RefineRecipe} transfers, so herb-to-essence reads identically
- * on both paths. Canon A98 made this the ONLY furnace-side transfer:
+ * "keeping their realm") - the same key set the crafting-table
+ * {@link RefineRecipe} transfers (grade retired by A97), so herb-to-essence
+ * reads identically on both paths. Canon A98 made this the ONLY
+ * furnace-side transfer:
  * the type-locked lookup above means every row our machines can cook is
  * this class, so the A67 burn/canBurn stamping redirects retired into
  * the recipe and the stamping mixin keeps just its merge guard.</p>
@@ -57,15 +58,15 @@ public class RefiningRecipe extends AbstractCookingRecipe {
             machineType(REFINING_SMOKING_PATH);
 
     /**
-     * The stamps refinement transfers (canon A62): realm, grade and
+     * The stamps refinement transfers (canon A62): realm and
      * source species plus the shared source-stamp and energy pair the
-     * shipped crafting-table refine row carries - deliberately NOT
+     * shipped crafting-table refine row carries - no grade (A97
+     * retired it from these families) and deliberately NOT
      * {@code bloodline_class} (RefineRecipe's cited A25 rule: a
      * "Divine Liquid Essence" would contradict A62's generic name).
      */
     private static final String[] TRANSFER_KEYS = {
         SpiritStamps.REALM_STAGE,
-        SpiritStamps.GRADE,
         SpiritStamps.SOURCE_SPECIES,
         SpiritSources.STAMP,
         SpiritStamps.ENERGY_AMOUNT,
