@@ -1,5 +1,5 @@
 {
-  "type": "minecraft:smoking",
+  "type": "dragonminez_cultivation:refining_smoking",
   "cookingtime": 100,
   "experience": 0.1,
   "ingredient": {

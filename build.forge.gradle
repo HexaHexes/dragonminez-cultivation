@@ -161,6 +161,15 @@ dependencies {
     // target (cultivation#6 - All Rights Reserved, so compile against it,
     // never ship it). File id = the pack's installed dmzsparking-1.5.1.
     modCompileOnly 'curse.maven:dmzsparking-1663613:9657085'
+    // A81.3 ruling (own JEI presentation): compile-scope access to the
+    // JEI API for the @JeiPlugin category/catalyst registration. The
+    // pack ships jei (jei-1.20.1-forge-15.75.0.244, Curse file 9882487),
+    // dev runs stay JEI-free, and nothing in the mod references the
+    // plugin class - JEI's own annotation scanner is its only loader, so
+    // a boot without jei never touches the class (proven by the client
+    // gate). Never runtime, never jarred - same scope as the SBP
+    // modCompileOnly lines below.
+    modCompileOnly 'curse.maven:jei-238222:9882487'
     // The left-plate fit test reads Sparking's own CharacterFit/FrameRules
     // (pure geometry, no Minecraft classes) - same never-ship rule.
     testCompileOnly 'curse.maven:dmzsparking-1663613:9657085'
@@ -218,9 +227,11 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // A77 technique-cost tests = 106, + the A95 gain-line test = 107,
     // + the six canon A93/A94 divinity tests = 113, + the A93.1 frost
     // pin and the A93.2 tag-drive test = 115, + the A93.3/A93.3.1
-    // divine-ki sources test and the A93.4 UI/UE test = 117, matching
+    // divine-ki sources test and the A93.4 UI/UE test = 117, + the A81
+    // recipe-type pin alchemy_recipes_answer_our_types = 118, + the A99
+    // spiritual-xp-not-player-xp pin = 119, matching
     // the forge @GameTest count.
-    def expectedTests = 117
+    def expectedTests = 119
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and
