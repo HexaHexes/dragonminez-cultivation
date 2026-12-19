@@ -94,6 +94,8 @@
   "message.dragonminez_cultivation.creation.no_resource": "You lack the %1$s to create this technique.",
   "message.dragonminez_cultivation.creation.price_line": "Creating this technique costs %1$s %2$s progress and %3$s %4$s.",
   "message.dragonminez_cultivation.technique.no_cultivation": "Your %1$s is not deep enough for this technique - it demands %2$s meridians of cultivation.",
+  "gui.dragonminez_cultivation.creator.meridian_cost_label": "Cost:",
+  "message.dragonminez_cultivation.creator.no_cultivation_meridians": "Not enough cultivation: you have %1$s and it costs %2$s meridians.",
   "gui.dragonminez.skills.status.imported_used_tp": "Imported! Used %s meridians of cultivation.",
   "gui.dragonminez.skills.status.not_enough_tp": "Not enough cultivation to import: required %s meridians.",
   "gui.dragonminez_cultivation.realm_ladder.line": "%1$s: %2$s (%3$s/%4$s)",

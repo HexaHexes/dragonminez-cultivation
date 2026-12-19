@@ -167,6 +167,18 @@ public final class TechniqueGameTests {
         // The 1-meridian floor: 10 TP and 0 TP both cost 1.
         pinPrice(10, 1, "the 10-TP formula floor");
         pinPrice(0, 1, "a zero TP price still owes one meridian");
+        // The A102.3 + A109.1 display line at the same knob state:
+        // the path token sits in parentheses after the unit.
+        expect("Cost: 19 meridians".equals(
+                        TechniqueCultivationCost.meridianLine(188)),
+                "meridianLine must render 188 TP as 'Cost: 19 meridians'");
+        expect("Cost: 19 meridians (Ki Path)".equals(
+                        TechniqueCultivationCost.meridianLine(188, "Ki Path")),
+                "meridianLine must carry the owning path in parens");
+        expect("19 meridians (Ki Path)".equals(
+                        TechniqueCultivationCost.meridianFigure(188,
+                                "Ki Path")),
+                "meridianFigure must render without the Cost label");
 
         // A live spend: 2000 TP at 1:10 = 200 absolute meridians.
         ServerPlayer player = GameTestUtil.spiritPlayer(helper, "a77");
@@ -189,6 +201,14 @@ public final class TechniqueGameTests {
             pinPrice(10, 1, "the 10-TP clamp at ratio 25");
             pinPrice(188, 8, "188 TP at 1:25");
             pinPrice(25000, 1000, "25000 TP at 1:25");
+            expect("Cost: 8 meridians".equals(
+                            TechniqueCultivationCost.meridianLine(188)),
+                    "meridianLine must render 188 TP as 'Cost: 8 meridians'"
+                            + " at 1:25");
+            expect("8 meridians (Ki Path)".equals(
+                            TechniqueCultivationCost.meridianFigure(188,
+                                    "Ki Path")),
+                    "meridianFigure must render the labeled figure at 1:25");
         } finally {
             GameTestUtil.setKnobSticky(ratio, wasRatio);
         }
@@ -287,9 +307,11 @@ public final class TechniqueGameTests {
 
     /**
      * The ratio knob at 0 turns the channel off: techniques are
-     * free, no cultivation moves, and the entry points proceed.
-     * The suite's second (and last) knob write - set and restored
-     * immediately.
+     * free, no cultivation moves, the entry points proceed, and the
+     * A102.3 display line reads "free" - then the whole config off
+     * makes that line fall back to stock (null). The suite's second
+     * (and last) knob-writing test: both knobs set and restored
+     * immediately, sticky through the FileWatcher.
      */
     @GameTest(template = "empty")
     public static void technique_cost_zero_ratio_is_free(
@@ -308,6 +330,20 @@ public final class TechniqueGameTests {
                             2000), "a free channel must never refuse");
             GameTestUtil.expectNear(cultivation.layerProgress(Track.ENERGY),
                     300.0D, "a free channel must not spend");
+            expect("free".equals(TechniqueCultivationCost.meridianLine(2000)),
+                    "ratio 0 must render the display line as free");
+
+            // The disabled config outranks the ratio: stock text.
+            ForgeConfigSpec.BooleanValue enabled = GameTestUtil
+                    .spawnBooleanKnob("ENABLED");
+            boolean wasEnabled = enabled.get();
+            GameTestUtil.setKnobSticky(enabled, false);
+            try {
+                expect(TechniqueCultivationCost.meridianLine(2000) == null,
+                        "a disabled config must fall back to stock text");
+            } finally {
+                GameTestUtil.setKnobSticky(enabled, wasEnabled);
+            }
         } finally {
             GameTestUtil.setKnobSticky(ratio, wasRatio);
         }

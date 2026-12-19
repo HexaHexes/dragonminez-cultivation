@@ -16,6 +16,7 @@
     "client.FrameNavCultivationMixin",
     "client.KiSenseAuraInnerMixin",
     "client.KiSenseModeKeyMixin",
+    "client.MasterSkillMeridianCostMixin",
     "client.MastersSkillsMaterialCostMixin",
     "client.MeditationOutlineMixin",
     "client.SkillsMenuMeridianCostMixin",
@@ -31,7 +32,9 @@
     "client.StatsTextsMultiplierLabelMixin",
     "client.StatsTextsRealmBonusMixin",
     "client.StatsTextsRealmColourMixin",
-    "client.TechniqueDraftAffordMixin"
+    "client.TechniqueCreatorMeridianCostMixin",
+    "client.TechniqueDraftAffordMixin",
+    "client.TechniqueStyleMeridianCostMixin"
   ],
   "mixins": [
     "block.AbstractFurnaceBlockEntityAccessor",

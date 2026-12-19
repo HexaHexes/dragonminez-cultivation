@@ -182,6 +182,79 @@ public final class TechniqueCultivationCost {
     }
 
     /**
+     * The A77.2 conversion, restated as the display line every
+     * converted cost row prints (canon A102.3): {@code null} when
+     * the whole config is disabled (the caller keeps the stock TP
+     * text), {@code "free"} at ratio 0, otherwise the converted
+     * price with its unit - half-up, minimum 1 meridian, never a
+     * negative figure (stock sentinel prices keep stock text).
+     * Pathless shape (canon A109.1): {@code Cost: X meridians} -
+     * no parentheses when the surface has no single owning path.
+     *
+     * @param tpCost the stock TP figure
+     * @return the meridian line, or null for stock display
+     */
+    public static String meridianLine(int tpCost) {
+        return meridianLine(tpCost, null);
+    }
+
+    /**
+     * The A109.1 shape: {@code Cost: X meridians (Path)} - the path
+     * token sits in parentheses AFTER the unit, and the label
+     * appears exactly once per line (surfaces with a separate label
+     * element render only the figure - see {@link #meridianFigure}).
+     * The path label is the owning track's display name ("Body
+     * Path" / "Ki Path" / "Spirit Path"), resolved client-side and
+     * passed in so this stays a pure function (gametests grade the
+     * shape with a literal). {@code null}/blank label keeps the
+     * plain {@code Cost: X meridians} form (canon A109: surfaces
+     * with no single owning path). {@code "free"} stays bare at
+     * ratio 0 - it names the price, not a path-bearing figure.
+     *
+     * @param tpCost    the stock TP figure
+     * @param pathLabel the owning path's display name, or null
+     * @return the meridian line, or null for stock display
+     */
+    public static String meridianLine(int tpCost, String pathLabel) {
+        String figure = meridianFigure(tpCost, pathLabel);
+        if (figure == null) {
+            return null;
+        }
+        // "free" names the price itself - it never takes the label.
+        return "free".equals(figure) ? figure : "Cost: " + figure;
+    }
+
+    /**
+     * The A109.1 figure - the cost line WITHOUT its {@code Cost:}
+     * label, for surfaces that render the label as a separate
+     * element (the creator/style headers): {@code X meridians
+     * (Path)}, pathless {@code X meridians}. Same gates as
+     * {@link #meridianLine(int, String)} - null for stock display,
+     * {@code "free"} bare at ratio 0.
+     *
+     * @param tpCost    the stock TP figure
+     * @param pathLabel the owning path's display name, or null
+     * @return the meridian figure, or null for stock display
+     */
+    public static String meridianFigure(int tpCost, String pathLabel) {
+        if (!CultivationConfig.enabled()) {
+            return null;
+        }
+        if (tpCost < 0) {
+            return null;
+        }
+        int ratio = CultivationConfig.techniqueMeridianTpRatio();
+        if (ratio <= 0) {
+            return "free";
+        }
+        int meridians = Math.max(1, Math.round(tpCost / (float) ratio));
+        if (pathLabel == null || pathLabel.isBlank()) {
+            return meridians + " meridians";
+        }
+        return meridians + " meridians (" + pathLabel + ")";
+    }
+
+    /**
      * @param player the buyer
      * @param track the track the technique pays (null = free family)
      * @param tpCost the entry point's stock TP price

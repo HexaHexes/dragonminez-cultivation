@@ -2,26 +2,36 @@
 package org.bitwisemadness.dragonminezcultivation.mixin.client;
 
 import com.dragonminez.client.gui.character.SkillsMenuScreen;
-import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import org.bitwisemadness.dragonminezcultivation.client.MeridianLineText;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.techniques.TechniqueCultivationCost;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * The SkillsMenuScreen's TP readout speaks meridians (canon A77.2):
- * the detail panel's "%d TPS" line converts the stock TP figure
- * through the same ratio the server charges - half-up, minimum 1
- * meridian - so the screen's price line and the import statuses
- * agree on cultivation units. With the channel off (ratio 0) the
- * line reads free; with the whole config disabled it stays stock
- * (TP is the price again). Format-string identified like
- * {@code MastersSkillsMaterialCostMixin} - no ordinals; anything
- * else in the method formats as stock.
- *
- * <p>FLAGGED: the underlying figure is the stock next-level TP
- * price - for usage-driven upgrades it is informational only, and
- * the conversion reuses the A77 ratio by the owner's "the
- * SkillsMenuScreen TP display must speak meridians" ruling.</p>
+ * The SkillsMenuScreen's TP readouts speak meridians (canons A77.2
+ * + A102.3 + A109): the detail panel's "%d TPS" line and the
+ * forms-tree's "%s TPs." cost row both convert through the one
+ * {@link TechniqueCultivationCost#meridianLine} - the A109 shape
+ * {@code Cost: X <Path> meridians} with the owning path from the
+ * selection's id (forms resolve the Spirit Path), half-up, minimum
+ * 1 meridian, "free" at ratio 0, stock text with the config
+ * disabled - so every price line and the import statuses agree on
+ * cultivation units. Format-string identified (no ordinals) on the
+ * detail line; the forms row is the method's only
+ * {@code Component.translatable(String, Object...)} call - and being
+ * a VANILLA member it redirects with remap on (the AP writes the
+ * refmap entry; a raw {@code remap=false} SRG name found 0 targets
+ * on the mojmap dev runtime and crashed the boot, paid for
+ * 2026-12-19). Anything
+ * else in the methods formats as stock, and the material-price
+ * redirect in {@code MastersSkillsMaterialCostMixin} composes (its
+ * replacement text carries no " TPS", so this line passes it
+ * through).
  *
  * <p>Client array: the screen never loads on a dedicated server, so
  * per docs/mixin-rules.md this is verified with one {@code runClient}
@@ -30,25 +40,61 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(value = SkillsMenuScreen.class, remap = false)
 public final class SkillsMenuMeridianCostMixin {
 
+    /**
+     * The selection's learn-flow key: the id
+     * {@link TechniqueCultivationCost#trackForTechniqueId} maps to
+     * the cost's owning path (canon A109) - a non-technique id
+     * resolves null and keeps the plain line.
+     */
+    @Shadow
+    private String selectedSkill;
+
     private SkillsMenuMeridianCostMixin() {
     }
 
+    // A102.3 + A109.1: the detail panel's price line reaches the
+    // screen through txt - only the cost line carries " TPS", so
+    // every other txt call passes straight through.
     @Redirect(method = "renderSkillDetails", remap = false, at = @At(
             value = "INVOKE",
-            target = "Ljava/lang/String;formatted([Ljava/lang/Object;)Ljava/lang/String;"))
-    private String cultivation$meridianCostLine(String format, Object[] args) {
-        if (format != null && format.contains("TPS") && args != null
-                && args.length == 1 && args[0] instanceof Integer tp) {
-            if (!CultivationConfig.enabled()) {
-                return format.formatted(args);
+            target = "Lcom/dragonminez/client/gui/character/SkillsMenuScreen;txt(Ljava/lang/String;)Lnet/minecraft/network/chat/MutableComponent;"))
+    private MutableComponent cultivation$meridianCostLine(
+            SkillsMenuScreen screen, String text) {
+        if (text != null && text.endsWith(" TPS")) {
+            String head = text.substring(0, text.length() - 4).trim();
+            int tp;
+            try {
+                tp = Integer.parseInt(head);
+            } catch (NumberFormatException notPlainDigits) {
+                return screen.txt(text);
             }
-            int ratio = CultivationConfig.techniqueMeridianTpRatio();
-            if (ratio <= 0) {
-                return "free";
+            MutableComponent line = MeridianLineText.costLine(tp,
+                    TechniqueCultivationCost.trackForTechniqueId(
+                            selectedSkill));
+            if (line != null) {
+                return line;
             }
-            return Math.max(1, Math.round(tp / (float) ratio)) + " meridians";
         }
-        return format.formatted(args);
+        return screen.txt(text);
+    }
+
+    // A102.3 + A109.1: the forms-tree cost row ("%s TPs.") converts
+    // too - the method's only translatable-with-args call; forms are
+    // the spirit family, so the line carries "Spirit Path".
+    @Redirect(method = "renderFormsTree", at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/network/chat/Component;translatable(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"))
+    private MutableComponent cultivation$meridianFormCost(String key,
+                                                          Object[] args) {
+        if ("gui.dragonminez.quests.rewards.tps".equals(key) && args != null
+                && args.length > 0 && args[0] instanceof Number tp) {
+            MutableComponent line = MeridianLineText.costLine(
+                    tp.intValue(), Track.SPIRITUAL);
+            if (line != null) {
+                return line;
+            }
+        }
+        return Component.translatable(key, args);
     }
 }
 //?}
