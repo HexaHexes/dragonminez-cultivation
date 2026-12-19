@@ -36,8 +36,10 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
  * <p>{@link #assemble} copies the input's refinement stamps (canon A62
  * "keeping their realm and grade") - the same key set the crafting-table
  * {@link RefineRecipe} transfers, so herb-to-essence reads identically
- * on both paths; the stamping mixin's own transfer stays as the
- * belt-and-braces path for any row a datapack shapes differently.</p>
+ * on both paths. Canon A98 made this the ONLY furnace-side transfer:
+ * the type-locked lookup above means every row our machines can cook is
+ * this class, so the A67 burn/canBurn stamping redirects retired into
+ * the recipe and the stamping mixin keeps just its merge guard.</p>
  */
 public class RefiningRecipe extends AbstractCookingRecipe {
 

@@ -2,7 +2,6 @@
 package org.bitwisemadness.dragonminezcultivation.spirit;
 
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.item.ItemStack;
 
 /**
  * The stamp keys every spirit carrier shares - beast cores, spirit
@@ -60,37 +59,6 @@ public final class SpiritStamps {
         CompoundTag tag = stamps(roll);
         tag.putString(SOURCE_SPECIES, sourceSpecies);
         return tag;
-    }
-
-    /**
-     * The A62 refinement transfer: copy the input's canon A67 stamps -
-     * realm stage and source species - onto the machine's output stack.
-     * The grade key is NOT copied (A97: grade removed from the refined
-     * families; an input still carrying legacy grade NBT drops it here,
-     * absent rather than 0). Unstamped inputs pass the output
-     * through untouched, so an unstamped herb refines unstamped.
-     * The assembled result is a fresh stack (Recipe#assemble), so the
-     * mutation is safe; the stamping mixin calls this inside the furnace
-     * block entity's burn and canBurn paths.
-     *
-     * @param input the machine's input stack (slot 0)
-     * @param output the recipe's assembled output stack
-     * @return the same output stack, carrying the input's stamps
-     */
-    public static ItemStack transferRefined(ItemStack input, ItemStack output) {
-        CompoundTag in = input.getTag();
-        if (in == null || !in.contains(REALM_STAGE)
-                && !in.contains(SOURCE_SPECIES)) {
-            return output;
-        }
-        CompoundTag out = output.getOrCreateTag();
-        if (in.contains(REALM_STAGE)) {
-            out.putInt(REALM_STAGE, in.getInt(REALM_STAGE));
-        }
-        if (in.contains(SOURCE_SPECIES)) {
-            out.putString(SOURCE_SPECIES, in.getString(SOURCE_SPECIES));
-        }
-        return output;
     }
 }
 //?}

@@ -1,68 +1,38 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.mixin.block;
 
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import org.bitwisemadness.dragonminezcultivation.block.AlchemyMachine;
-import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * The A67 stamping seam: the vanilla furnace assembles a FIXED result
- * stack, so the output must carry the input's realm, grade and source
- * species (A62/A67). {@code burn} and {@code canBurn} are private on
- * {@link AbstractFurnaceBlockEntity} (javap-verified - which is why the
- * own-BE override route is dead), and each holds exactly one
- * {@code Recipe#assemble} call, so a {@code @Redirect} stamps the result
- * the moment it is built. The same redirects ALSO stamp
- * {@code canBurn}'s comparison result, and a third redirect tightens
- * that comparison from item-only {@code ItemStack.isSameItem} to
- * {@code isSameItemSameTags} - so a different-stamped result can never
- * merge into an existing output (the vanilla {@code grow} merge in
- * {@code burn} only runs after the tag-strict {@code canBurn} passed
- * with the identical assembled stack). Every handler falls through to
- * stock behaviour when the block entity is not one of our machines, so
- * vanilla furnaces keep byte-identical semantics.
+ * The A67 merge guard, reduced by canon A98 to exactly what still has
+ * to live on vanilla's private {@code canBurn}. Stamping itself moved
+ * into {@code RefiningRecipe.assemble} (recipe-side, self-contained),
+ * and the recipe-type coexistence decision makes that complete: our
+ * machines' lookup asks OUR {@code refining*} types only, so every row
+ * that can cook on them is a {@code RefiningRecipe} and every such
+ * {@code assemble} copies slot 0's stamps (a six-key superset of what
+ * the retired {@code burn}/{@code canBurn} stamping redirects added).
+ * A datapack cannot route a vanilla-typed row onto our machines, and
+ * vanilla furnaces never asked for our stamps - so both redirects are
+ * gone and no mixin sits on {@code burn} any more.
+ *
+ * <p>The guard cannot follow the stamping recipe-side: vanilla's
+ * {@code canBurn} compares the assembled candidate with the output
+ * slot through {@link ItemStack#isSameItem}, which is item-identity
+ * only and tag-blind, and the subsequent {@code grow} merge lives in
+ * vanilla's private {@code burn} - neither is a seam a recipe callback
+ * can reach. The redirect therefore keeps differently-stamped results
+ * from merging while falling through to stock behaviour when the block
+ * entity is not one of our machines, so vanilla furnaces keep
+ * byte-identical semantics.</p>
  */
 @Mixin(AbstractFurnaceBlockEntity.class)
 public abstract class AlchemyFurnaceStampMixin {
-
-    @Redirect(method = "burn(Lnet/minecraft/core/RegistryAccess;"
-            + "Lnet/minecraft/world/item/crafting/Recipe;"
-            + "Lnet/minecraft/core/NonNullList;I)Z",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/"
-                    + "item/crafting/Recipe;assemble(Lnet/minecraft/world/"
-                    + "Container;Lnet/minecraft/core/RegistryAccess;)"
-                    + "Lnet/minecraft/world/item/ItemStack;"))
-    private ItemStack cultivation$stampBurn(Recipe recipe,
-            Container container, RegistryAccess access) {
-        ItemStack output = recipe.assemble(container, access);
-        if ((Object) this instanceof AlchemyMachine) {
-            return SpiritStamps.transferRefined(container.getItem(0), output);
-        }
-        return output;
-    }
-
-    @Redirect(method = "canBurn(Lnet/minecraft/core/RegistryAccess;"
-            + "Lnet/minecraft/world/item/crafting/Recipe;"
-            + "Lnet/minecraft/core/NonNullList;I)Z",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/"
-                    + "item/crafting/Recipe;assemble(Lnet/minecraft/world/"
-                    + "Container;Lnet/minecraft/core/RegistryAccess;)"
-                    + "Lnet/minecraft/world/item/ItemStack;"))
-    private ItemStack cultivation$stampCanBurn(Recipe recipe,
-            Container container, RegistryAccess access) {
-        ItemStack output = recipe.assemble(container, access);
-        if ((Object) this instanceof AlchemyMachine) {
-            return SpiritStamps.transferRefined(container.getItem(0), output);
-        }
-        return output;
-    }
 
     @Redirect(method = "canBurn(Lnet/minecraft/core/RegistryAccess;"
             + "Lnet/minecraft/world/item/crafting/Recipe;"
