@@ -9,6 +9,7 @@ import net.minecraft.world.item.Item;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.util.MultiplierStat;
 import com.mojang.authlib.GameProfile;
 import java.lang.reflect.Field;
 import java.util.List;
@@ -29,6 +30,21 @@ import net.minecraft.resources.ResourceLocation;
 final class GameTestUtil {
 
     private GameTestUtil() {
+    }
+
+    /**
+     * Canon A107's accrual figure: the seam composes the character
+     * screen's Multiplier in front of the progress add, so an exact
+     * accrual pin states its raw amount and scales it here - one
+     * reader ({@link MultiplierStat}), never a hard-coded copy of the
+     * figure a bare player happens to carry.
+     *
+     * @param player the accrual's holder
+     * @param raw the raw amount the seam was handed
+     * @return what that holder's seam must bank for the raw amount
+     */
+    static double accrual(Player player, double raw) {
+        return raw * MultiplierStat.of(player);
     }
 
     /**

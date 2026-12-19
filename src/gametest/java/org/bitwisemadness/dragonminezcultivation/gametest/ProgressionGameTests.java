@@ -1,15 +1,21 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.gametest;
 
+import com.dragonminez.common.init.MainEffects;
 import com.dragonminez.common.stats.StatsCapability;
 import com.dragonminez.common.stats.StatsData;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mojang.authlib.GameProfile;
 import java.util.Map;
+import java.util.UUID;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
@@ -25,6 +31,7 @@ import org.bitwisemadness.dragonminezcultivation.realm.RealmGradeMultiplier;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.util.MultiplierStat;
 
 /**
  * Config and progression: realm ladders, cultivation data, XP and
@@ -42,6 +49,115 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
 public final class ProgressionGameTests {
 
     private ProgressionGameTests() {
+    }
+
+    /**
+     * Canon A107: cultivation speed rides the character screen's
+     * Multiplier - the figure moving scales BOTH accrual halves at the
+     * one composition point ({@code CultivationData.speedFactor}),
+     * which is the scope answer: all accrual, the meridian-points
+     * seam and the raw-XP seam alike (the world trickle, the focus
+     * payout and the stat-growth trickle are exactly the production
+     * callers of these two). The lever is DMZ's own TP_GAIN effect -
+     * amplifier 3 doubles the figure through
+     * {@code getBonusFromAmplifier}, the same lever A40.1's pin
+     * grades - and every measurement restarts the realm from zero, so
+     * no clamp can fake a ratio; the rate and purity factors hold
+     * still across a pair, so they cancel and the ratio is the
+     * figure's alone. From DMZ's neutral base (figure 1.0) that ratio
+     * is exactly x2.
+     */
+    @GameTest(template = "empty")
+    public static void tp_multiplier_scales_accrual(GameTestHelper helper) {
+        ServerPlayer player = new FakePlayer(helper.getLevel(),
+                new GameProfile(UUID.randomUUID(), "tp-speed-seam-test"));
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "CultivationData missing"));
+        Track track = Track.ENERGY;
+        double gain = 1.0D;
+        if (!CultivationConfig.enabled()) {
+            throw new IllegalStateException(
+                    "the accrual seam must be live for A107 to grade");
+        }
+        if (data.realmXpTotal(track) < gain * 8.0D) {
+            throw new IllegalStateException("the first realm must hold four"
+                    + " unscaled measurements, got "
+                    + data.realmXpTotal(track));
+        }
+
+        double figureBefore = MultiplierStat.of(player);
+        if (!(figureBefore > 0.0D)) {
+            throw new IllegalStateException(
+                    "the figure must start positive, got " + figureBefore);
+        }
+        double pointsBefore = measureAccrual(player, data, track, gain, true);
+        double rawBefore = measureAccrual(player, data, track, gain, false);
+
+        player.addEffect(new MobEffectInstance(MainEffects.TP_GAIN.get(),
+                20 * 60 * 20, 3));
+        double figureAfter = MultiplierStat.of(player);
+        if (!(figureAfter > figureBefore)) {
+            throw new IllegalStateException("the TP_GAIN lever must move the"
+                    + " figure: " + figureBefore + " -> " + figureAfter);
+        }
+
+        double pointsAfter = measureAccrual(player, data, track, gain, true);
+        double rawAfter = measureAccrual(player, data, track, gain, false);
+        double ratio = figureAfter / figureBefore;
+        expectScale(pointsBefore, pointsAfter, ratio,
+                "the meridian-points seam");
+        expectScale(rawBefore, rawAfter, ratio, "the raw-XP seam");
+        double pointsRatio = pointsAfter / pointsBefore;
+        double rawRatio = rawAfter / rawBefore;
+        if (Math.abs(pointsRatio - rawRatio) > 1.0E-9D * ratio) {
+            throw new IllegalStateException("both accrual halves must answer"
+                    + " ONE composition point, points " + pointsRatio
+                    + " vs raw " + rawRatio);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * One accrual at a fresh realm, so the curve's ceiling can never
+     * clamp a measurement into a fake ratio.
+     *
+     * @param player the accrual's holder
+     * @param data their cultivation state
+     * @param track the path measured
+     * @param gain the unscaled gain handed to the seam
+     * @param points true for the meridian-points half, false for raw XP
+     * @return the XP the seam actually applied (always positive)
+     */
+    private static double measureAccrual(Player player, CultivationData data,
+                                         Track track, double gain,
+                                         boolean points) {
+        data.setLayerProgress(track, 0.0D);
+        double applied = points
+                ? data.addProgressPoints(player, track, gain)
+                : data.addProgress(track, gain);
+        if (!(applied > 0.0D)) {
+            throw new IllegalStateException("the accrual must land ("
+                    + (points ? "points" : "raw") + " seam), got " + applied);
+        }
+        return applied;
+    }
+
+    /**
+     * @param before the accrual at the starting figure
+     * @param after the accrual once the figure moved
+     * @param ratio the figure's own ratio
+     * @param seam the half's name, for the failure line
+     */
+    private static void expectScale(double before, double after, double ratio,
+                                    String seam) {
+        double expected = before * ratio;
+        if (Math.abs(after - expected) > 1.0E-9D * Math.max(1.0D, expected)) {
+            throw new IllegalStateException(seam + " must scale with the"
+                    + " figure (" + ratio + "x): expected " + expected
+                    + ", got " + after);
+        }
     }
 
     /**
@@ -95,8 +211,10 @@ public final class ProgressionGameTests {
                 .resolve()
                 .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
         double added = data.addProgress(Track.ENERGY, 5.0D);
-        if (Math.abs(added - 5.0D) > 1.0E-6D) {
-            throw new IllegalStateException("expected 5.0 XP at rate 1.0, got " + added);
+        double expectedAdded = GameTestUtil.accrual(player, 5.0D);
+        if (Math.abs(added - expectedAdded) > 1.0E-6D) {
+            throw new IllegalStateException("expected 5.0 XP at rate 1.0 x the"
+                    + " A107 figure (" + expectedAdded + "), got " + added);
         }
         double total = data.realmXpTotal(Track.ENERGY);
         if (Math.abs(total - 1753.0D) > 1.0E-6D) {
@@ -105,7 +223,7 @@ public final class ProgressionGameTests {
         }
         double saturating = data.addProgress(Track.ENERGY, 1.0E12D);
         if (Math.abs(data.layerProgress(Track.ENERGY) - total) > 1.0E-6D
-                || Math.abs(saturating - (total - 5.0D)) > 1.0E-6D) {
+                || Math.abs(saturating - (total - expectedAdded)) > 1.0E-6D) {
             throw new IllegalStateException("progress must clamp at the realm's curve"
                     + " total (progress " + data.layerProgress(Track.ENERGY)
                     + ", applied " + saturating + ")");
@@ -492,11 +610,13 @@ public final class ProgressionGameTests {
         }
 
         // spendProgress: funded draw is exact, overdraw floors at zero.
+        // The fund is set outright: canon A107 scales every accrual by
+        // the figure, and this pin is the spend side, not the seam.
         Player player = helper.makeMockPlayer();
         CultivationData cultivation = player.getCapability(CultivationData.INSTANCE)
                 .resolve()
                 .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
-        cultivation.addProgress(Track.ENERGY, 5.0D);
+        cultivation.setLayerProgress(Track.ENERGY, 5.0D);
         double spent = cultivation.spendProgress(Track.ENERGY, 2.0D);
         if (Math.abs(spent - 2.0D) > 1.0E-9D
                 || Math.abs(cultivation.layerProgress(Track.ENERGY) - 3.0D) > 1.0E-9D) {

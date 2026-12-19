@@ -212,8 +212,11 @@ public final class SyncGameTests {
                 || decoded.progress().length != Track.values().length) {
             throw new IllegalStateException("track counts must round-trip");
         }
-        if (Math.abs(decoded.progress()[Track.ENERGY.ordinal()] - 5.0D) > 1.0E-9D) {
-            throw new IllegalStateException("progress must round-trip, got "
+        double expectedProgress = GameTestUtil.accrual(player, 5.0D);
+        if (Math.abs(decoded.progress()[Track.ENERGY.ordinal()] - expectedProgress)
+                > 1.0E-9D) {
+            throw new IllegalStateException("progress must round-trip ("
+                    + expectedProgress + "), got "
                     + decoded.progress()[Track.ENERGY.ordinal()]);
         }
         if (!"aspect:ki".equals(decoded.focus())
@@ -230,7 +233,8 @@ public final class SyncGameTests {
         clientCopy.applySync(decoded.tiers(), decoded.progress(), decoded.divinity(),
                 decoded.focus(), decoded.research(), decoded.meditationStage(),
                 decoded.focusGains());
-        if (Math.abs(clientCopy.layerProgress(Track.ENERGY) - 5.0D) > 1.0E-9D
+        if (Math.abs(clientCopy.layerProgress(Track.ENERGY) - expectedProgress)
+                > 1.0E-9D
                 || clientCopy.isDirty()) {
             throw new IllegalStateException("applySync must overwrite and clear the"
                     + " flag (got progress=" + clientCopy.layerProgress(Track.ENERGY)

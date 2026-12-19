@@ -301,11 +301,11 @@ public final class FocusTrickleGameTests {
                 MeditationYield.parseFocus("realm:spiritual"), 100.0D)) {
             throw new IllegalStateException("the realm focus must pay");
         }
-        if (Math.abs(data.layerProgress(Track.SPIRITUAL) - progressBefore - 100.0D)
-                > 1.0E-9D) {
+        if (Math.abs(data.layerProgress(Track.SPIRITUAL) - progressBefore
+                - GameTestUtil.accrual(player, 100.0D)) > 1.0E-9D) {
             throw new IllegalStateException("one hundred points must bank one"
-                    + " hundred meridians, got " + (data.layerProgress(Track.SPIRITUAL)
-                    - progressBefore));
+                    + " hundred meridians x the A107 figure, got "
+                    + (data.layerProgress(Track.SPIRITUAL) - progressBefore));
         }
         helper.succeed();
     }
@@ -354,10 +354,10 @@ public final class FocusTrickleGameTests {
 
             double before = data.layerProgress(Track.PHYSICAL);
             TrickleManager.INSTANCE.pay(player, "combat", 10.0D);
-            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before - 50.0D)
-                    > 1.0E-9D) {
+            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before
+                    - GameTestUtil.accrual(player, 50.0D)) > 1.0E-9D) {
                 throw new IllegalStateException("a row must pay rate x units"
-                        + " meridians (5 x 10 = 50), got "
+                        + " meridians (5 x 10 = 50) x the A107 figure, got "
                         + (data.layerProgress(Track.PHYSICAL) - before));
             }
 
@@ -365,18 +365,18 @@ public final class FocusTrickleGameTests {
             TrickleManager.INSTANCE.apply(
                     Map.of(id, new JsonPrimitive("broken")));
             TrickleManager.INSTANCE.pay(player, "combat", 10.0D);
-            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before - 100.0D)
-                    > 1.0E-9D) {
+            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before
+                    - GameTestUtil.accrual(player, 100.0D)) > 1.0E-9D) {
                 throw new IllegalStateException("a broken file must keep the"
-                        + " last good row paying");
+                        + " last good row paying (x the A107 figure)");
             }
 
             // A removed file silences its source; unknown sources never pay.
             TrickleManager.INSTANCE.apply(Map.of());
             TrickleManager.INSTANCE.pay(player, "combat", 10.0D);
             TrickleManager.INSTANCE.pay(player, "mining", 10.0D);
-            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before - 100.0D)
-                    > 1.0E-9D) {
+            if (Math.abs(data.layerProgress(Track.PHYSICAL) - before
+                    - GameTestUtil.accrual(player, 100.0D)) > 1.0E-9D) {
                 throw new IllegalStateException("a removed source must pay"
                         + " nothing");
             }

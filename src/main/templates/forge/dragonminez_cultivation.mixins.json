@@ -28,6 +28,7 @@
     "client.StatsPageMixin",
     "client.StatsPurityRowsMixin",
     "client.StatsTextsDecimalsMixin",
+    "client.StatsTextsMultiplierLabelMixin",
     "client.StatsTextsRealmBonusMixin",
     "client.StatsTextsRealmColourMixin",
     "client.TechniqueDraftAffordMixin"
