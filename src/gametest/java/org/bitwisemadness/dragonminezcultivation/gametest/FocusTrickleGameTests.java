@@ -12,6 +12,7 @@ import java.util.Map;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -22,9 +23,11 @@ import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusReconcile;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusWriters;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
+import org.bitwisemadness.dragonminezcultivation.mixin.training.MinigameSessionAccessor;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleManager;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
 import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
@@ -43,6 +46,25 @@ import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 public final class FocusTrickleGameTests {
 
     private FocusTrickleGameTests() {
+    }
+
+    /**
+     * A finished-run stand-in: the real session class is package-private
+     * DMZ type, so the handshake test supplies the merged accessor's
+     * shape directly - the mixin reads the id through the interface,
+     * exactly as it reads a live session's field (docs/mixin-rules.md:
+     * the type never appears in compiled mixin code).
+     *
+     * @param id the minigame id the run ran
+     * @return a session object carrying that id
+     */
+    private static Object session(String id) {
+        return new MinigameSessionAccessor() {
+            @Override
+            public String cultivation$minigameId() {
+                return id;
+            }
+        };
     }
 
     /**
@@ -460,6 +482,188 @@ public final class FocusTrickleGameTests {
             }
         } finally {
             TrickleManager.INSTANCE.clear();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A113 (the A31 pattern at the minigame grant): a finished
+     * run's reward converts to attribute points on the derived
+     * reference curve - the same anchor TPS-typed rewards use, since
+     * a minigame reward is a raw TP grant - lands on the SAME wallet
+     * the whole family pays ({@code addPendingAttributePoints}) and
+     * never touches training points. The grant drives the real seam:
+     * the {@code finish} handshake (begin/pend/credit/end) around
+     * {@code Resources#addBoostedTrainingPoints}, whose mixin HEAD
+     * both pays the datapack row and replaces the TP credit, so one
+     * finished run pays its cultivation trickle AND its AP together.
+     * The golden pairs are A31.2's reference-curve key points
+     * (16 TP -&gt; 1 AP calibration anchor, 100 -&gt; 6, 1000 -&gt; 62).
+     */
+    @GameTest(template = "empty")
+    public static void minigame_reward_pays_ap_not_tp(GameTestHelper helper) {
+        ServerPlayer player = GameTestUtil.spiritPlayer(helper, "mg-ap");
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("StatsData missing"));
+        ResourceLocation id = new ResourceLocation(
+                DragonMineZCultivation.MOD_ID, "minigame_control");
+        try {
+            JsonObject row = new JsonObject();
+            row.addProperty("id", "minigame_control");
+            row.addProperty("stat", "ene");
+            row.addProperty("rate", 0.5D);
+            TrickleManager.INSTANCE.apply(Map.of(id, row));
+
+            double tpBefore = stats.getResources().getTrainingPointsExact();
+            int pendingBefore = stats.getResources()
+                    .getPendingAttributePoints();
+            int statBefore = stats.getStats().getEnergy();
+            int cumulative = 0;
+            int lastGain = 0;
+            int[] magnitudes = {16, 100, 1000};
+            int[] expected = {1, 6, 62};
+            for (int i = 0; i < magnitudes.length; i++) {
+                TrickleManager.INSTANCE.beginFinish(session("control"), player);
+                try {
+                    stats.getResources()
+                            .addBoostedTrainingPoints(magnitudes[i]);
+                } finally {
+                    TrickleManager.INSTANCE.endFinish();
+                }
+                int gain = stats.getResources().getPendingAttributePoints()
+                        - pendingBefore - cumulative;
+                if (gain != expected[i]) {
+                    throw new IllegalStateException(magnitudes[i]
+                            + " TP of a finished run must convert to "
+                            + expected[i] + " AP on the reference curve, got "
+                            + gain);
+                }
+                if (gain <= lastGain) {
+                    throw new IllegalStateException("a bigger reward must"
+                            + " pay more AP: " + lastGain + " then " + gain);
+                }
+                if (gain > magnitudes[i] / 16) {
+                    throw new IllegalStateException("the derived count can"
+                            + " never exceed the old flat 1/16 ratio: " + gain
+                            + " AP from " + magnitudes[i] + " TP");
+                }
+                cumulative += gain;
+                lastGain = gain;
+            }
+            if (stats.getResources().getTrainingPointsExact() != tpBefore) {
+                throw new IllegalStateException("minigames must not pay TP: "
+                        + tpBefore + " -> "
+                        + stats.getResources().getTrainingPointsExact());
+            }
+            // One grant, two cultivation channels: the same credits also
+            // paid the run's row (the row's own math is pinned by
+            // minigame_trickle_pays).
+            if (stats.getStats().getEnergy() <= statBefore) {
+                throw new IllegalStateException("the run's trickle row must"
+                        + " pay alongside the conversion, got "
+                        + (stats.getStats().getEnergy() - statBefore));
+            }
+            // No finish in flight: the same credit is one of DMZ's five
+            // other grant sites and pays stock TP unchanged.
+            stats.getResources().addBoostedTrainingPoints(100.0D);
+            GameTestUtil.expectNear(
+                    stats.getResources().getTrainingPointsExact(),
+                    tpBefore + 100.0D, "a non-minigame grant must keep"
+                            + " DMZ's stock TP credit");
+            if (stats.getResources().getPendingAttributePoints()
+                    != pendingBefore + cumulative) {
+                throw new IllegalStateException("a non-minigame grant must"
+                        + " pay no AP");
+            }
+        } finally {
+            TrickleManager.INSTANCE.clear();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A113's rollback: the master switch off returns the
+     * finished run's reward to DMZ's stock TP credit exactly - no AP,
+     * the full boosted training points - while the trickle row keeps
+     * paying (it is cultivation's own channel, gated by
+     * {@code trickleEnabled}, not by the conversion).
+     */
+    @GameTest(template = "empty")
+    public static void minigame_reward_config_off_pays_tp(
+            GameTestHelper helper) {
+        ForgeConfigSpec.BooleanValue enabled = GameTestUtil
+                .spawnBooleanKnob("ENABLED");
+        boolean wasEnabled = enabled.get();
+        ServerPlayer player = GameTestUtil.spiritPlayer(helper, "mg-tp");
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException("StatsData missing"));
+        try {
+            GameTestUtil.setKnobSticky(enabled, false);
+            double tpBefore = stats.getResources().getTrainingPointsExact();
+            int pendingBefore = stats.getResources()
+                    .getPendingAttributePoints();
+            TrickleManager.INSTANCE.beginFinish(session("control"), player);
+            try {
+                stats.getResources().addBoostedTrainingPoints(100.0D);
+            } finally {
+                TrickleManager.INSTANCE.endFinish();
+            }
+            GameTestUtil.expectNear(
+                    stats.getResources().getTrainingPointsExact(),
+                    tpBefore + 100.0D, "a disabled config must keep the"
+                            + " stock TP credit");
+            if (stats.getResources().getPendingAttributePoints()
+                    != pendingBefore) {
+                throw new IllegalStateException("a disabled config must pay"
+                        + " no AP");
+            }
+        } finally {
+            GameTestUtil.setKnobSticky(enabled, wasEnabled);
+            TrickleManager.INSTANCE.clear();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A113 + A31.1's rewrite rule: the NOW screen's "GET
+     * STRONGER" block line reads "Training games pay AP" - our lang
+     * overrides Sparking's {@code gui.dmzsparking.menu.now.stronger
+     * .training} key (the A77.2 precedent: DMZ-owned keys re-declared
+     * in our lang file win the client's lang merge, and the line is
+     * rendered through a plain translatable Component, so the
+     * override reaches it without touching the renderer). Pinned at
+     * the lang level headless; the drawn pixels are the runClient
+     * protocol's business.
+     */
+    @GameTest(template = "empty")
+    public static void now_screen_training_line_reads_ap(
+            GameTestHelper helper) {
+        String key = "gui.dmzsparking.menu.now.stronger.training";
+        String json;
+        try (var stream = FocusTrickleGameTests.class
+                .getResourceAsStream("/assets/dragonminez_cultivation"
+                        + "/lang/en_us.json")) {
+            if (stream == null) {
+                throw new IllegalStateException("our lang file must ship");
+            }
+            json = new String(stream.readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException broken) {
+            throw new IllegalStateException("our lang file must be readable",
+                    broken);
+        }
+        com.google.gson.JsonObject lang = com.google.gson.JsonParser
+                .parseString(json).getAsJsonObject();
+        if (!lang.has(key)) {
+            throw new IllegalStateException("the NOW screen line must be"
+                    + " overridden in our lang");
+        }
+        String line = lang.get(key).getAsString();
+        if (!"Training games pay AP.".equals(line)) {
+            throw new IllegalStateException("the NOW screen line must read"
+                    + " AP, got: " + line);
         }
         helper.succeed();
     }

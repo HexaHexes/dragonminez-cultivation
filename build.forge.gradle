@@ -231,9 +231,13 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // breakthrough-action test = 120, + the A106 tribulation lifecycle
     // test = 121, + the canon A107 accrual-seam test (the TP multiplier
     // scaling both halves at CultivationData.speedFactor) = 122,
+    // + the canon A108 storm-lifecycle test (the dimension-scoped
+    // dragon-storm seam and its refcounted restore) = 125, + the three
+    // A113 tests (the minigame AP-conversion grant test, its
+    // config-off rollback and the NOW-screen lang-override pin) = 128,
     // matching the forge @GameTest count (the neoforge SmokeGameTests
     // variant is stonecutter-commented and never registers here).
-    def expectedTests = 125
+    def expectedTests = 128
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and

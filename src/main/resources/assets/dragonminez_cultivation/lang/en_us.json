@@ -98,6 +98,7 @@
   "message.dragonminez_cultivation.creator.no_cultivation_meridians": "Not enough cultivation: you have %1$s and it costs %2$s meridians.",
   "gui.dragonminez.skills.status.imported_used_tp": "Imported! Used %s meridians of cultivation.",
   "gui.dragonminez.skills.status.not_enough_tp": "Not enough cultivation to import: required %s meridians.",
+  "gui.dmzsparking.menu.now.stronger.training": "Training games pay AP.",
   "gui.dragonminez_cultivation.realm_ladder.line": "%1$s: %2$s (%3$s/%4$s)",
   "item.dragonminez_cultivation.pill": "Meditation Pill",
   "item.dragonminez_cultivation.pill_senzu": "Senzu Pill",
