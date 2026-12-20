@@ -41,6 +41,7 @@
     "block.AlchemyFurnaceStampMixin",
     "block.CropBlockEntityBlockMixin",
     "block.SpiritHarvestDropsMixin",
+    "dragon.DragonWishDespawnMixin",
     "meditation.MeditationPayoutRedirectMixin",
     "meditation.MeditationStatusMixin",
     "techniques.KiAttackDataInvoker",

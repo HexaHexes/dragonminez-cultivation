@@ -54,6 +54,7 @@ import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderReload;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritBeast;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritBeastGrowth;
 import org.bitwisemadness.dragonminezcultivation.tribulation.Tribulation;
+import org.bitwisemadness.dragonminezcultivation.weather.StormWeather;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritCoreDrops;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleEvents;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleReload;
@@ -165,6 +166,11 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(SpiritBeastGrowth::onLivingDeath);
         MinecraftForge.EVENT_BUS.addListener(Tribulation::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(Tribulation::onLivingDeath);
+        // Canon A108: the summon's thunderstorm on the shared seam;
+        // it ends from DragonWishDespawnMixin (no despawn event).
+        MinecraftForge.EVENT_BUS.addListener(StormWeather::onDragonSummoned);
+        MinecraftForge.EVENT_BUS.addListener(StormWeather::onServerTick);
+        MinecraftForge.EVENT_BUS.addListener(StormWeather::onServerStopped);
         MinecraftForge.EVENT_BUS.addListener(SpiritCoreDrops::onLivingDrops);
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onLevelLoad);
