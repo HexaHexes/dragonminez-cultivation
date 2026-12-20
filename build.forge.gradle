@@ -235,9 +235,13 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // dragon-storm seam and its refcounted restore) = 125, + the three
     // A113 tests (the minigame AP-conversion grant test, its
     // config-off rollback and the NOW-screen lang-override pin) = 128,
+    // + the four canon A115 boss-bar tests (begin/full + the
+    // fail/success/drop end paths, the two-strike notch progression,
+    // the notch math with the empty endpoint and the logout/relog
+    // re-add) = 132,
     // matching the forge @GameTest count (the neoforge SmokeGameTests
     // variant is stonecutter-commented and never registers here).
-    def expectedTests = 128
+    def expectedTests = 132
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and
