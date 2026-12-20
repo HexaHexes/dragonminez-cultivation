@@ -17,9 +17,9 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 public final class CultivationNetwork {
 
     // v3 the pill boost sync (A11), v4 the ki-sense ley pair, v5 the
-    // breakthrough action (A102.2 + A106.3); a version mismatch
-    // refuses the connection instead of decoding garbage.
-    private static final String PROTOCOL_VERSION = "5";
+    // breakthrough action (A102.2 + A106.3), v6 the movement-lock sync
+    // and v7 the self-contained strike look (A111); mismatches refuse.
+    private static final String PROTOCOL_VERSION = "7";
 
     /** The channel every cultivation packet travels on. */
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
@@ -60,6 +60,12 @@ public final class CultivationNetwork {
         CHANNEL.registerMessage(packetId++, BreakthroughC2S.class,
                 BreakthroughC2S::encode, BreakthroughC2S::decode,
                 BreakthroughC2S::handle);
+        CHANNEL.registerMessage(packetId++, TribulationLockS2C.class,
+                TribulationLockS2C::encode, TribulationLockS2C::decode,
+                TribulationLockS2C::handle);
+        CHANNEL.registerMessage(packetId++, StormStrikeS2C.class,
+                StormStrikeS2C::encode, StormStrikeS2C::decode,
+                StormStrikeS2C::handle);
     }
 }
 //?}

@@ -31,11 +31,11 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * A106.2 death fail ({@code Tribulation#onLivingDeath}), the tick
  * loop's gone-holder drop ({@code Tribulation#drop}, run from {@code
  * onServerTick} when a strike comes due with the holder still absent),
- * the logout ({@code Tribulation#onPlayerLoggedOut} - the bar rides
- * the CONNECTION, so it dies at disconnect even when the attempt
- * itself waits for its own strike-due check; {@code
- * Tribulation#onPlayerLoggedIn} re-adds it, at the progress it left,
- * whenever the attempt survived) and the server stop ({@link
+ * the owner-ruled timeout ({@code Tribulation#expire}) and the logout
+ * ({@code Tribulation#onPlayerLoggedOut} - the bar rides the
+ * CONNECTION, and under A111 the attempt DROPS with it: bar, lock,
+ * pose and storm hold, the flagged resume seam retired) and the
+ * server stop ({@link
  * #onServerStopped} for this map plus {@code
  * Tribulation#onServerStopped} for the attempt table - the {@link
  * org.bitwisemadness.dragonminezcultivation.weather.StormWeather}
@@ -80,18 +80,14 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * its attempts with. The bar's begin/end ride the lifecycle's exact
  * end paths listed above.</p>
  *
- * <p><b>Relog semantics (FLAGGED):</b> the A106 lifecycle drops the
- * attempt only when a strike comes due with the holder still gone (the
- * tick loop's {@code player == null || player.hasDisconnected()}
- * branch) - a relog that beats that check RESUMES the attempt. So the
- * bar is removed at logout (it is attached to the old connection and
- * must not linger) and re-added at login through {@link #resume} with
- * {@code strikesLeft / strikeCount}, never a fresh full bar; if the
- * attempt dropped while the player was away, nothing re-adds it -
- * there is no attempt left to show. If the owner prefers the attempt
- * to die at logout itself, one line in {@code
- * Tribulation#onPlayerLoggedOut} ({@code drop(...)}) flips this and
- * the resume seam goes unused.</p>
+ * <p><b>Logout semantics (A111's flip of the A115 flag):</b> the
+ * logout DROPS the attempt outright - the bar dies with the
+ * connection it rode, and the attempt, the lock, the pose and the
+ * storm hold end with it ({@code Tribulation#onPlayerLoggedOut}).
+ * The survive-and-re-add resume seam this class once carried
+ * ({@code resume} + the login listener) is retired exactly the way
+ * the A115 flag anticipated; a relog spawns a fresh unposed, unheld
+ * holder, and no attempt outlives its tribulant's connection.</p>
  */
 public final class TribulationBossBar {
 
@@ -144,38 +140,15 @@ public final class TribulationBossBar {
     }
 
     /**
-     * Re-opens the bar for an attempt that outlived its holder's
-     * connection (canon A115's relog re-add): same name, same strike
-     * total, but progress = the strikes still left - a tribulation
-     * interrupted at half health comes back at half health, never
-     * full. Called from {@code Tribulation#onPlayerLoggedIn} only
-     * while the attempt is still in flight, so a bar can never open
-     * without its attempt behind it.
-     *
-     * @param player the relogged tribulant
-     * @param track the track breaking through
-     * @param targetRealm the 1-based realm the attempt breaks into
-     * @param strikeCount the A106.1 strike total (the bar's full height)
-     * @param strikesLeft the strikes still owed after the disconnect
-     */
-    public static void resume(Player player, Track track, int targetRealm,
-                              int strikeCount, int strikesLeft) {
-        open(player, track, targetRealm, strikeCount,
-                Math.max(0.0F, Math.min(1.0F,
-                        strikesLeft / (float) Math.max(1, strikeCount))));
-    }
-
-    /**
-     * The one open path both entry points share: the event built and
-     * named for the tribulation, its progress set, the map keyed, and
-     * the wire add taken when the holder has a connection.
+     * The one open path: the event built and named for the
+     * tribulation, its progress set, the map keyed, and the wire add
+     * taken when the holder has a connection.
      *
      * @param player the tribulant
      * @param track the track breaking through
      * @param targetRealm the 1-based realm the attempt breaks into
      * @param strikeCount the A106.1 strike total (the bar's full height)
-     * @param progress the opening health (1.0F at begin, strikesLeft /
-     *     strikeCount at a relog resume)
+     * @param progress the opening health (1.0F at begin)
      */
     private static void open(Player player, Track track, int targetRealm,
                              int strikeCount, float progress) {

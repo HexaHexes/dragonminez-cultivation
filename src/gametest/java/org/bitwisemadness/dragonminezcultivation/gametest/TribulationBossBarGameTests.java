@@ -43,10 +43,11 @@ import org.bitwisemadness.dragonminezcultivation.weather.StormWeather;
  * strike delivers AND resolves in one call, so progress 0.0 is
  * observed here (plus the standalone {@link TribulationBossBar#end}
  * bookkeeping).</li>
- * <li>{@code tribulation_boss_bar_relog_readd} - disconnect semantics
- * (FLAGGED owner ruling): the logout removes the bar while the A106
- * attempt survives its own gone-holder check, and the login re-adds
- * it at the progress it left (0.5, never a fresh full bar).</li>
+ * <li>{@code tribulation_boss_bar_logout_drops} - disconnect semantics
+ * under A111 (the flip of A115's flagged resume ruling): the logout
+ * removes the bar AND drops the attempt it belonged to - bar, lock,
+ * pose bookkeeping and storm hold together; a relog spawns a fresh
+ * unheld holder and nothing re-adds a bar without its attempt.</li>
  * </ul>
  *
  * <p>FLAGS: the bar's LOOK (color RED vs PURPLE vs path-colored, the
@@ -54,12 +55,13 @@ import org.bitwisemadness.dragonminezcultivation.weather.StormWeather;
  * never as rendered text - the visual half of the canon rides vanilla's
  * {@code ServerBossEvent} packet stream into the client's {@code
  * BossHealthOverlay}, which no headless gametest can see. The strike
- * legs spawn REAL {@code LightningBolt}s at the mock's sky-lit spot;
- * the mock is never in the level's entity list, so nothing stands in
- * the bolt's box (the live strike look is FLAGGED, same as the A106
- * lifecycle test). The drop path deliberately leaks its storm hold (the
- * A106.4 expiry FLAG) - the test releases it so the shared dimension's
- * later tests cannot inherit it.</p>
+ * legs drive {@code strikeOnce}, which under the self-contained shape
+ * (owner rulings) applies the damage directly and spawns NO bolt
+ * entity - the strike's LOOK is a client-local bolt spawned by the
+ * zone broadcast ({@code StormStrikeS2C}), invisible to these
+ * headless pins. Every end path releases its own storm hold through
+ * the seam now (A106.4's delta), so no leg leaks a hold into the
+ * shared dimension's later tests.</p>
  *
  * <p>Keep the {@code expectedTests} count in
  * {@code build.forge.gradle} in sync with the total number of
@@ -177,10 +179,6 @@ public final class TribulationBossBarGameTests {
                         + data.tier(Track.ENERGY) + " over "
                         + tierBeforeDrop);
             }
-            // The drop path leaves the storm to its own expiry (the
-            // A106.4 FLAG) - release OUR hold here so the leaked count
-            // cannot keep a storm rolling over this suite's later tests.
-            StormWeather.end(level);
             helper.succeed();
         });
     }
@@ -304,17 +302,19 @@ public final class TribulationBossBarGameTests {
     }
 
     /**
-     * Disconnect semantics (FLAGGED owner ruling): the logout removes
-     * the bar - it rides the connection - while the A106 attempt
-     * survives its own gone-holder check, and the login re-adds the
-     * bar at the progress it left (half health stays half health, a
-     * resumed attempt never shows a fresh full bar). The death path
-     * closes the attempt afterwards so the storm hold balances.
+     * Disconnect semantics under A111 (the flip of A115's flagged
+     * resume ruling): the logout removes the bar - it rides the
+     * connection - AND drops the attempt it belonged to. Bar, lock,
+     * pose bookkeeping and the storm hold all end with the logout;
+     * there is no re-add, because there is no attempt left to show -
+     * a relog spawns a fresh unposed, unheld holder. The attempt was
+     * mid-flight at half health (one strike of two delivered) and the
+     * logout still ends it: no resume, no re-add, no lingering bar.
      *
      * @param helper the running test
      */
     @GameTest(template = "empty", timeoutTicks = 200)
-    public static void tribulation_boss_bar_relog_readd(
+    public static void tribulation_boss_bar_logout_drops(
             GameTestHelper helper) {
         Player player = helper.makeMockPlayer();
         CultivationData data = data(player);
@@ -335,8 +335,9 @@ public final class TribulationBossBarGameTests {
                     + (event == null ? "no bar" : event.getProgress()));
         }
 
-        // Logout: the bar dies with the connection, the attempt does
-        // not (the A106 drop waits for its strike-due check).
+        // Logout: the bar dies with the connection AND the attempt
+        // drops with it (A111's flip - no survive-and-resume).
+        int holdsAtLogout = StormWeather.holds(level);
         Tribulation.onPlayerLoggedOut(
                 new PlayerEvent.PlayerLoggedOutEvent(player));
         if (TribulationBossBar.isShown(player)
@@ -344,32 +345,32 @@ public final class TribulationBossBarGameTests {
             throw new IllegalStateException("the logout must remove the"
                     + " bar (A115: removed on logout mid-tribulation)");
         }
-        if (!Tribulation.isActive(player)) {
-            throw new IllegalStateException("this ruling keeps the A106"
-                    + " attempt alive across a quick relog (FLAGGED) -"
-                    + " the drop waits for the gone-holder check");
+        if (Tribulation.isActive(player)) {
+            throw new IllegalStateException("the logout must DROP the"
+                    + " attempt (A111's flip of the flagged resume"
+                    + " seam) - nothing may outlive its tribulant's"
+                    + " connection");
+        }
+        if (Tribulation.movementLocked(player)) {
+            throw new IllegalStateException("the logout drop must"
+                    + " release the movement lock (A111 end on every"
+                    + " path)");
+        }
+        // Same-callback release read (statement-adjacent) - a count
+        // captured before begin would race the concurrent storm pins.
+        if (StormWeather.holds(level) != holdsAtLogout - 1) {
+            throw new IllegalStateException("the logout drop must"
+                    + " release the storm hold, holds="
+                    + StormWeather.holds(level) + " over " + holdsAtLogout);
         }
 
-        // Relog: the attempt survived, so the bar comes back WHERE IT
-        // LEFT - strikesLeft / strikeCount, not a fresh full bar.
-        Tribulation.onPlayerLoggedIn(
-                new PlayerEvent.PlayerLoggedInEvent(player));
-        event = TribulationBossBar.event(player.getUUID());
-        if (event == null || Math.abs(event.getProgress() - 0.5F) > 1.0E-6F) {
-            throw new IllegalStateException("the re-add must resume at"
-                    + " the progress it left (0.5), got "
-                    + (event == null ? "no bar" : event.getProgress()));
-        }
-
-        // Close through the death path: attempt and bar end together
-        // and the storm hold taken by begin is released again.
-        Tribulation.onLivingDeath(new LivingDeathEvent(player,
-                level.damageSources().lightningBolt()));
-        if (Tribulation.isActive(player)
-                || TribulationBossBar.isShown(player)
-                || TribulationBossBar.event(player.getUUID()) != null) {
-            throw new IllegalStateException("the closing death must end"
-                    + " the resumed attempt and its bar");
+        // The relog: no listener re-adds anything (the resume seam is
+        // retired) - the bar map and the attempt table stay empty.
+        if (TribulationBossBar.event(player.getUUID()) != null
+                || Tribulation.isActive(player)) {
+            throw new IllegalStateException("a relogged tribulant must"
+                    + " find no bar and no attempt - the resume seam"
+                    + " is gone (A111)");
         }
         helper.succeed();
     }

@@ -238,10 +238,15 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // + the four canon A115 boss-bar tests (begin/full + the
     // fail/success/drop end paths, the two-strike notch progression,
     // the notch math with the empty endpoint and the logout/relog
-    // re-add) = 132,
+    // re-add) = 132, + the four canon A111 tribulation-lock pins (the
+    // lock/exemption/survival-unlock leg, the fail-path release, the
+    // drop-path weather restore over both drop branches, and the
+    // owner-ruled timeout) = 136, + the A111 strike-containment pin
+    // (strikeOnce spawns no bolt entity, places no fire and hands the
+    // tribulant the scaled damage itself) = 137,
     // matching the forge @GameTest count (the neoforge SmokeGameTests
     // variant is stonecutter-commented and never registers here).
-    def expectedTests = 132
+    def expectedTests = 137
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and

@@ -44,6 +44,8 @@
     "dragon.DragonWishDespawnMixin",
     "meditation.MeditationPayoutRedirectMixin",
     "meditation.MeditationStatusMixin",
+    "meditation.MeditationStopInvoker",
+    "tribulation.ServerMoveGateMixin",
     "techniques.KiAttackDataInvoker",
     "training.KiGrantTrickleMixin",
     "training.MinigameSessionAccessor",
