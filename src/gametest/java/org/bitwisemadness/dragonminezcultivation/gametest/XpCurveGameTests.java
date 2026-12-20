@@ -25,6 +25,7 @@ import org.bitwisemadness.dragonminezcultivation.realm.CultivationXpCurve;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.tribulation.Tribulation;
 import org.bitwisemadness.dragonminezcultivation.util.MultiplierStat;
+import org.bitwisemadness.dragonminezcultivation.weather.StormWeather;
 
 /**
  * Canon A79 (+ A79.1/A79.2 + A77.4 + A88/A88.1): the per-grade
@@ -191,8 +192,11 @@ public final class XpCurveGameTests {
         Player player = helper.makeMockPlayer();
         CultivationData data = data(player);
         ServerLevel level = helper.getLevel();
-        boolean wasRaining = level.isRaining();
-        boolean wasThundering = level.isThundering();
+        // The shared seam snapshots the RAW LevelData flags (the ramped
+        // readers lag a flip by ~100 ticks) - read the expectation the
+        // same way, else a decaying ramp disagrees with the seam.
+        boolean wasRaining = level.getLevelData().isRaining();
+        boolean wasThundering = level.getLevelData().isThundering();
 
         // A106.1 count (target-realm reading) + A106 damage scaling.
         if (Tribulation.strikesFor(2) != 2 || Tribulation.strikesFor(12) != 12
@@ -238,6 +242,9 @@ public final class XpCurveGameTests {
         if (!data.canBreakthrough(Track.ENERGY)) {
             throw new IllegalStateException("a filled realm must read ready");
         }
+        // The storm seam's hold bookkeeping is the concurrently running
+        // storm pin's too - the restore pins below read the seam fresh
+        // in their own callback instead of trusting a count from here.
         if (!Tribulation.begin(player, Track.ENERGY)) {
             throw new IllegalStateException("a brimmed realm in the open"
                     + " must start its tribulation (A106)");
@@ -275,65 +282,57 @@ public final class XpCurveGameTests {
                         + " 1 of the current realm (A79: progress 0), got "
                         + data.layerProgress(Track.ENERGY));
             }
-
-            awaitWeather(helper, level, wasRaining, wasThundering, 0, () -> {
-                // Survival leg: refill, begin, resolve through the
-                // tribulation's own seam (weather + advance + line).
-                GameTestUtil.fillTrack(data, Track.ENERGY);
-                if (!Tribulation.begin(player, Track.ENERGY)) {
-                    throw new IllegalStateException("the second attempt"
-                            + " must begin too");
-                }
-                if (!Tribulation.resolve(player, Track.ENERGY)) {
-                    throw new IllegalStateException("survival must run the"
-                            + " breakthrough seam (A106)");
-                }
-                if (data.tier(Track.ENERGY) != 1) {
-                    throw new IllegalStateException("the tribulation must"
-                            + " advance exactly one tier, got "
-                            + data.tier(Track.ENERGY));
-                }
-                if (Tribulation.isActive(player)) {
-                    throw new IllegalStateException("a resolved tribulation"
-                            + " must leave the table");
-                }
-                awaitWeather(helper, level, wasRaining, wasThundering, 0,
-                        helper::succeed);
-            });
-        });
-    }
-
-    /**
-     * Polls until the vanilla weather levels settle at the expected
-     * flags (the rain level ramps toward the flags over ticks - the
-     * awaitGrowthLight pattern), then runs the continuation. The
-     * attempt cap fails through the named precondition instead of
-     * hanging.
-     *
-     * @param helper the running test
-     * @param level the test level
-     * @param raining the expected isRaining flag
-     * @param thundering the expected isThundering flag
-     * @param attempt how many waits have already passed
-     * @param continuation the run once settled
-     */
-    private static void awaitWeather(GameTestHelper helper, ServerLevel level,
-            boolean raining, boolean thundering, int attempt,
-            Runnable continuation) {
-        helper.runAfterDelay(attempt == 0 ? 20L : 10L, () -> {
-            if (level.isRaining() == raining
-                    && level.isThundering() == thundering) {
-                continuation.run();
-                return;
+            // The restore write is synchronous: with the seam emptied
+            // the flags read back at the snapshot immediately (a
+            // concurrent hold legally suppresses it - its own pin).
+            if (StormWeather.holds(level) == 0
+                    && (level.getLevelData().isRaining() != wasRaining
+                            || level.getLevelData().isThundering()
+                                    != wasThundering)) {
+                throw new IllegalStateException("the fail must restore the"
+                        + " pre-attempt weather (A106.4), rain="
+                        + level.getLevelData().isRaining() + " thunder="
+                        + level.getLevelData().isThundering());
             }
-            if (attempt >= 60) {
-                throw new IllegalStateException("the weather never settled"
-                        + " at rain=" + raining + " thunder=" + thundering
-                        + " (got rain=" + level.isRaining() + " thunder="
-                        + level.isThundering() + ")");
+
+            // Survival leg: refill, begin, resolve through the
+            // tribulation's own seam (weather + advance + line) - one
+            // atomic body, so the same relative pins apply.
+            GameTestUtil.fillTrack(data, Track.ENERGY);
+            int holdsBeforeSurvival = StormWeather.holds(level);
+            if (!Tribulation.begin(player, Track.ENERGY)) {
+                throw new IllegalStateException("the second attempt"
+                        + " must begin too");
             }
-            awaitWeather(helper, level, raining, thundering, attempt + 1,
-                    continuation);
+            if (!Tribulation.resolve(player, Track.ENERGY)) {
+                throw new IllegalStateException("survival must run the"
+                        + " breakthrough seam (A106)");
+            }
+            if (data.tier(Track.ENERGY) != 1) {
+                throw new IllegalStateException("the tribulation must"
+                        + " advance exactly one tier, got "
+                        + data.tier(Track.ENERGY));
+            }
+            if (Tribulation.isActive(player)) {
+                throw new IllegalStateException("a resolved tribulation"
+                        + " must leave the table");
+            }
+            if (StormWeather.holds(level) != holdsBeforeSurvival) {
+                throw new IllegalStateException("the survived attempt must"
+                        + " release its storm hold, holds="
+                        + StormWeather.holds(level) + " over "
+                        + holdsBeforeSurvival);
+            }
+            if (holdsBeforeSurvival == 0
+                    && (level.getLevelData().isRaining() != wasRaining
+                            || level.getLevelData().isThundering()
+                                    != wasThundering)) {
+                throw new IllegalStateException("the survival must restore"
+                        + " the pre-attempt weather (A106.4), rain="
+                        + level.getLevelData().isRaining() + " thunder="
+                        + level.getLevelData().isThundering());
+            }
+            helper.succeed();
         });
     }
 

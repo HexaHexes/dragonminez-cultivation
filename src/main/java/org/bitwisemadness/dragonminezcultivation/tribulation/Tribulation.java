@@ -18,58 +18,57 @@ import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.network.BreakthroughC2S;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.weather.StormWeather;
 
 /**
  * The heavenly tribulation behind a breakthrough (canons A106,
  * A106.1, A106.2, A106.3, A106.4): pressing the Cultivation screen's
  * Breakthrough button calls {@link #begin}, which re-checks A106.3's
  * sky preconditions and the canBreakthrough gate, rolls a
- * thunderstorm over the attempt (the prior weather saved and restored
- * around it), then strikes on a cadence until the count runs out -
- * {@link #strikesFor} is the A106.1 count (target realm reading (a),
- * FLAGGED), {@link #strikeDamage} the A106 scaling (vanilla's
- * {@code LightningBolt} default 5.0F, raised by the tribulant's realm
- * and grade - numbers FLAGGED). Surviving every strike runs the
- * existing {@link BreakthroughC2S#attemptBreakthrough} seam; dying
- * during the window (the A106.2 fail - lightning or otherwise, FLAG:
- * owner default names lightning death) drops the track to grade 1 of
- * the CURRENT realm (raw-XP progress 0 - the A79 floor of grade 1,
- * realm preserved) and restores the weather either way.
+ * thunderstorm over the attempt (the shared per-dimension seam - the
+ * prior weather saved and restored around it), then strikes on a
+ * cadence until the count runs out - {@link #strikesFor} is the
+ * A106.1 count (target realm reading (a), FLAGGED), {@link
+ * #strikeDamage} the A106 scaling (vanilla's {@code LightningBolt}
+ * default 5.0F, raised by the tribulant's realm and grade - numbers
+ * FLAGGED). Surviving every strike runs the existing {@link
+ * BreakthroughC2S#attemptBreakthrough} seam; dying during the window
+ * (the A106.2 fail - lightning or otherwise, FLAG: owner default
+ * names lightning death) drops the track to grade 1 of the CURRENT
+ * realm (raw-XP progress 0 - the A79 floor of grade 1, realm
+ * preserved) and restores the weather either way.
  *
  * <p>Citations (javap on the 1.20.1-47.4.18 artifacts): the strike
  * spawns {@code LightningBolt} and calls its public
  * {@code setDamage(float)} (field default {@code 5.0F}) so vanilla's
- * own tick applies OUR scaled number; the storm uses
- * {@code ServerLevel#setWeatherParameters(int, int, boolean, boolean)}
- * with {@code WeatherCommand}'s exact shapes (thunder: {@code (0,
- * duration, true, true)}; restore-rain: {@code (0, duration, true,
- * false)}; restore-clear: {@code (RAIN_DELAY, 0, false, false)}).
- * The prior countdown cannot be restored through that seam - it
- * writes one value to BOTH rainTime and thunderTime - so a saved
- * rain/thunder restarts with fresh natural durations (FLAG).</p>
+ * own tick applies OUR scaled number; the storm and its restore are
+ * the shared {@link StormWeather} seam (canon A108.3 - factored out
+ * of this class so a tribulation during a dragon summon JOINS that
+ * storm instead of racing it over the same two booleans): the roll is
+ * WeatherCommand's thunder shape, the restore the first holder's
+ * snapshot; the prior countdown cannot be restored through
+ * {@code ServerLevel#setWeatherParameters} - it writes one value to
+ * BOTH rainTime and thunderTime - so a saved rain/thunder restarts
+ * with fresh natural durations (FLAG, on the seam).</p>
  */
 public final class Tribulation {
 
     /** Ticks between strikes (FLAG: owner feel). */
     private static final int STRIKE_INTERVAL = 60;
-    /** Storm length in ticks - long enough for the longest count (FLAG). */
-    private static final int STORM_TICKS = 6000;
-
-    /** The weather the attempt interrupted, to put back on resolve. */
-    private record Weather(boolean raining, boolean thundering) {
-    }
 
     /** One tribulation in flight, keyed by the tribulant's UUID. */
     private static final class Active {
         private final Track track;
-        private final Weather weather;
+        /** The dimension the storm was rolled in - restored even if the
+         * tribulant portals away before resolving. */
+        private final ServerLevel level;
         private int strikesLeft;
         private long nextStrikeAt;
 
-        Active(Track track, Weather weather, int strikesLeft,
+        Active(Track track, ServerLevel level, int strikesLeft,
                long nextStrikeAt) {
             this.track = track;
-            this.weather = weather;
+            this.level = level;
             this.strikesLeft = strikesLeft;
             this.nextStrikeAt = nextStrikeAt;
         }
@@ -136,11 +135,13 @@ public final class Tribulation {
             return false;
         }
         int targetRealm = data.tier(track) + 2;
-        ACTIVE.put(player.getUUID(), new Active(track,
-                new Weather(level.isRaining(), level.isThundering()),
+        ACTIVE.put(player.getUUID(), new Active(track, level,
                 strikesFor(targetRealm),
                 level.getGameTime() + STRIKE_INTERVAL));
-        level.setWeatherParameters(0, STORM_TICKS, true, true);
+        // Canon A108.3: the shared per-dimension storm - a tribulation
+        // during a dragon summon joins that storm (one hold more), the
+        // first holder's snapshot owns the restore.
+        StormWeather.begin(level);
         return true;
     }
 
@@ -222,7 +223,7 @@ public final class Tribulation {
      * @param active the tribulation's state
      */
     private static void resolve(ServerPlayer player, Active active) {
-        restoreWeather(player, active.weather);
+        StormWeather.end(active.level);
         if (BreakthroughC2S.attemptBreakthrough(player, active.track)) {
             BreakthroughC2S.speak(player, active.track);
         }
@@ -251,7 +252,7 @@ public final class Tribulation {
         if (data != null) {
             data.setLayerProgress(active.track, 0.0D);
         }
-        restoreWeather(player, active.weather);
+        StormWeather.end(active.level);
         // The line is feedback, never the state change - and gametest
         // mocks carry neither a ServerPlayer nor a connection.
         if (player instanceof ServerPlayer serverPlayer
@@ -276,7 +277,7 @@ public final class Tribulation {
         if (active == null || active.track != track) {
             return false;
         }
-        restoreWeather(player, active.weather);
+        StormWeather.end(active.level);
         boolean advanced = BreakthroughC2S.attemptBreakthrough(player, track);
         if (advanced && player instanceof ServerPlayer serverPlayer) {
             BreakthroughC2S.speak(serverPlayer, track);
@@ -292,32 +293,6 @@ public final class Tribulation {
      */
     public static boolean isActive(Player player) {
         return player != null && ACTIVE.containsKey(player.getUUID());
-    }
-
-    /**
-     * Puts the interrupted weather back, mirroring WeatherCommand's
-     * own shapes (cited): a saved rain restarts with a natural rain
-     * duration, a saved clear with the clear delay - the exact prior
-     * countdown is not restorable through setWeatherParameters (it
-     * writes one value to both rainTime and thunderTime - FLAG).
-     *
-     * @param player the resolving tribulant
-     * @param weather the snapshot begin took
-     */
-    private static void restoreWeather(Player player, Weather weather) {
-        if (!(player.level() instanceof ServerLevel level)) {
-            return;
-        }
-        if (weather.raining()) {
-            int duration = (weather.thundering()
-                    ? ServerLevel.THUNDER_DURATION
-                    : ServerLevel.RAIN_DURATION).sample(player.getRandom());
-            level.setWeatherParameters(0, duration, true, weather.thundering());
-        } else {
-            level.setWeatherParameters(
-                    ServerLevel.RAIN_DELAY.sample(player.getRandom()),
-                    0, false, false);
-        }
     }
 }
 //?}
