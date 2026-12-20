@@ -185,6 +185,7 @@
   "message.dragonminez_cultivation.breakthrough": "%1$s broke through to %2$s (%3$s) on the %4$s.",
   "message.dragonminez_cultivation.breakthrough_no_sky": "A tribulation needs open sky - step outside before you break through.",
   "message.dragonminez_cultivation.tribulation_failed": "Your tribulation failed - %1$s cultivation dropped to grade 1.",
+  "bossbar.dragonminez_cultivation.tribulation": "Tribulation - %1$s Realm %2$s (%3$s)",
   "message.dragonminez_cultivation.command.set_grade_ok": "%1$s now holds %2$s of %3$s grades at %4$s on the %5$s.",
   "message.dragonminez_cultivation.command.set_progress_ok": "%1$s now holds %2$s meridians at %3$s on the %4$s.",
   "message.dragonminez_cultivation.command.reset_ok": "%1$s's %2$s cultivation was reset to the first realm.",

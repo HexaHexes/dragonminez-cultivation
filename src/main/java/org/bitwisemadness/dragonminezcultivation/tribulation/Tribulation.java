@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
@@ -15,6 +16,8 @@ import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.network.BreakthroughC2S;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
@@ -50,6 +53,22 @@ import org.bitwisemadness.dragonminezcultivation.weather.StormWeather;
  * {@code ServerLevel#setWeatherParameters} - it writes one value to
  * BOTH rainTime and thunderTime - so a saved rain/thunder restarts
  * with fresh natural durations (FLAG, on the seam).</p>
+ *
+ * <p>Canon A115 rides the SAME lifecycle hooks: {@link #begin} opens
+ * the attempt's {@link ServerBossEvent} boss bar (named for the
+ * tribulation, full) beside the storm roll, {@link #strikeOnce} drops
+ * it one notch per delivered strike
+ * ({@link TribulationBossBar#onStrikeDelivered}), and every end path
+ * ends it - the two survival resolves ({@link #resolve(Player, Track)}
+ * and the private one the last strike runs), the A106.2 death fail
+ * ({@link #onLivingDeath}), the tick loop's gone-holder drop ({@link
+ * #drop}), the logout ({@link #onPlayerLoggedOut} - the bar rides the
+ * connection; the attempt may outlive it and is re-barred at the
+ * progress it left by {@link #onPlayerLoggedIn}) and the server stop
+ * ({@link #onServerStopped} plus the bar class's own
+ * {@code ServerStoppedEvent} listener). One tribulation = one bar: the
+ * single-tribulation guard below means the bar map can never hold two
+ * entries for one holder.</p>
  */
 public final class Tribulation {
 
@@ -62,14 +81,20 @@ public final class Tribulation {
         /** The dimension the storm was rolled in - restored even if the
          * tribulant portals away before resolving. */
         private final ServerLevel level;
+        /** The 1-based realm the attempt breaks into (A106.1): the
+         * strike total derives from it ({@link #strikesFor}) and the
+         * A115 bar re-derives its name and full height from it on a
+         * relog re-add. */
+        private final int targetRealm;
         private int strikesLeft;
         private long nextStrikeAt;
 
         Active(Track track, ServerLevel level, int strikesLeft,
-               long nextStrikeAt) {
+               int targetRealm, long nextStrikeAt) {
             this.track = track;
             this.level = level;
             this.strikesLeft = strikesLeft;
+            this.targetRealm = targetRealm;
             this.nextStrikeAt = nextStrikeAt;
         }
     }
@@ -135,9 +160,13 @@ public final class Tribulation {
             return false;
         }
         int targetRealm = data.tier(track) + 2;
-        ACTIVE.put(player.getUUID(), new Active(track, level,
-                strikesFor(targetRealm),
-                level.getGameTime() + STRIKE_INTERVAL));
+        int strikes = strikesFor(targetRealm);
+        ACTIVE.put(player.getUUID(), new Active(track, level, strikes,
+                targetRealm, level.getGameTime() + STRIKE_INTERVAL));
+        // Canon A115: the attempt's boss bar - full at the start, one
+        // notch per delivered strike below. The bar and the storm share
+        // this begin moment and are otherwise independent systems.
+        TribulationBossBar.begin(player, track, targetRealm, strikes);
         // Canon A108.3: the shared per-dimension storm - a tribulation
         // during a dragon summon joins that storm (one hold more), the
         // first holder's snapshot owns the restore.
@@ -148,7 +177,7 @@ public final class Tribulation {
     /**
      * The cadence: one strike per {@link #STRIKE_INTERVAL} ticks per
      * active tribulation, the last strike resolving through
-     * {@link #resolve}. A disconnected tribulant drops out (their
+     * {@link #strikeOnce}. A disconnected tribulant drops out (their
      * storm expires on the storm's own length - FLAG).
      *
      * @param event the server tick
@@ -175,30 +204,138 @@ public final class Tribulation {
             if (player == null || player.hasDisconnected()) {
                 // The holder is gone: drop the attempt; their storm
                 // expires on the storm's own length (FLAG).
-                iterator.remove();
+                drop(entry.getKey());
                 continue;
             }
-            strike(player, active);
-            if (active.strikesLeft <= 1) {
-                iterator.remove();
-                resolve(player, active);
-            } else {
-                active.strikesLeft--;
-                active.nextStrikeAt = now + STRIKE_INTERVAL;
-            }
+            strikeOnce(player);
         }
+    }
+
+    /**
+     * One strike as the cadence delivers it - the tick loop's body
+     * factored out so the gametest drives the SAME delivery (the
+     * {@link #resolve(Player, Track)} / {@link #drop} pattern): the
+     * bolt spawns (A106.1), the A115 boss bar drops exactly one notch
+     * ({@link TribulationBossBar#onStrikeDelivered} with the strikes
+     * left AFTER this delivery), the count runs down, and the last
+     * strike resolves through the survival path (which ends the bar
+     * with the attempt).
+     *
+     * @param player the tribulant the strike lands on
+     */
+    public static void strikeOnce(Player player) {
+        if (player == null) {
+            return;
+        }
+        Active active = ACTIVE.get(player.getUUID());
+        if (active == null) {
+            return;
+        }
+        strike(player, active);
+        if (active.strikesLeft <= 1) {
+            ACTIVE.remove(player.getUUID());
+            resolve(player, active);
+        } else {
+            active.strikesLeft--;
+            active.nextStrikeAt = active.level.getServer().getTickCount()
+                    + STRIKE_INTERVAL;
+        }
+    }
+
+    /**
+     * Drops a started tribulation - the tick loop's gone-holder
+     * branch runs exactly this when a strike comes due with the
+     * holder still absent (the A106 disconnect seam): the attempt
+     * leaves the table and the A115 boss bar dies with it. The storm
+     * is left to its own expiry - the loop's existing FLAG, and
+     * deliberately untouched here (the bar and the storm are
+     * independent systems on the shared lifecycle).
+     *
+     * <p>Relog semantics (canon A115 FLAG): the attempt is NOT
+     * dropped at logout itself - a relog that beats the next
+     * strike-due check resumes it and {@link #onPlayerLoggedIn}
+     * re-adds its bar; only an absent holder past its strike-due
+     * moment reaches this drop.</p>
+     *
+     * @param holder the tribulant's UUID
+     */
+    private static void drop(UUID holder) {
+        if (holder == null || ACTIVE.remove(holder) == null) {
+            return;
+        }
+        TribulationBossBar.end(holder);
+    }
+
+    /**
+     * Canon A115's logout end: the bar rides the CONNECTION, so it is
+     * removed the moment the tribulant disconnects - mid-tribulation
+     * or not. The ATTEMPT is deliberately kept: the A106 lifecycle's
+     * only attempt-drop seam is the tick loop's gone-holder check, so
+     * a relog that beats the next strike resumes the same attempt and
+     * {@link #onPlayerLoggedIn} re-opens the bar where it left off
+     * (FLAG for the owner: dropping the attempt here instead would be
+     * one line - {@code drop(player.getUUID())} - and would retire the
+     * resume seam).
+     *
+     * @param event the logout
+     */
+    public static void onPlayerLoggedOut(
+            PlayerEvent.PlayerLoggedOutEvent event) {
+        TribulationBossBar.end(event.getEntity().getUUID());
+    }
+
+    /**
+     * Canon A115's relog re-add: while the A106 attempt survived the
+     * disconnect (see {@link #onPlayerLoggedOut}), the relogged player
+     * must see the bar again - at {@code strikesLeft / strikeCount},
+     * the progress it left, never a fresh full bar. No attempt in
+     * flight (dropped while offline, or none running) is a no-op, so
+     * this can never open a bar without its attempt behind it.
+     *
+     * @param event the login
+     */
+    public static void onPlayerLoggedIn(
+            PlayerEvent.PlayerLoggedInEvent event) {
+        Player player = event.getEntity();
+        Active active = ACTIVE.get(player.getUUID());
+        if (active == null) {
+            return;
+        }
+        TribulationBossBar.resume(player, active.track, active.targetRealm,
+                strikesFor(active.targetRealm), active.strikesLeft);
+    }
+
+    /**
+     * Drops every in-flight attempt when the server stops - the
+     * {@link StormWeather#onServerStopped} pattern for static
+     * in-memory bookkeeping: nothing can resolve against a stopped
+     * server, and a restarted one must start from a clean table
+     * (stale entries would otherwise block every future attempt
+     * through the single-tribulation guard - FLAG: this also seals
+     * the pre-existing leak where an attempt open at shutdown
+     * survived into the next session). The bars clear themselves
+     * through {@link TribulationBossBar#onServerStopped}.
+     *
+     * @param event the server-stopped event
+     */
+    public static void onServerStopped(ServerStoppedEvent event) {
+        ACTIVE.clear();
     }
 
     /**
      * One strike: a vanilla {@code LightningBolt} at the tribulant
      * carrying OUR scaled damage (the public {@code setDamage} seam -
      * vanilla's tick applies it to the box, which the tribulant
-     * stands in; FLAG: bystanders in the box take it too).
+     * stands in; FLAG: bystanders in the box take it too). The moment
+     * the bolt is in the level the strike is DELIVERED, and the A115
+     * boss bar drops its one notch - the strikes left AFTER this
+     * delivery drive the bar's progress ({@code strikesLeft /
+     * strikeCount}, 0 on the last strike).
      *
      * @param player the tribulant
      * @param active the tribulation's state
      */
-    private static void strike(ServerPlayer player, Active active) {
+    private static void strike(Player player, Active active) {
         if (!(player.level() instanceof ServerLevel level)) {
             return;
         }
@@ -212,20 +349,28 @@ public final class Tribulation {
         bolt.setPos(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
         bolt.setDamage(strikeDamage(realm, grade));
         level.addFreshEntity(bolt);
+        // Canon A115: delivered - the bar drops one notch.
+        TribulationBossBar.onStrikeDelivered(player, active.strikesLeft - 1);
     }
 
     /**
-     * Survival: the count ran out - restore the weather, run the
-     * breakthrough action (the same seam the gametest pins) and speak
-     * the realm line.
+     * Survival: the count ran out - the A115 bar ends with the
+     * attempt, the weather restores, the breakthrough action runs
+     * (the same seam the gametest pins) and the realm line speaks
+     * (only for a holder that really carries a connection).
      *
      * @param player the surviving tribulant
      * @param active the tribulation's state
      */
-    private static void resolve(ServerPlayer player, Active active) {
+    private static void resolve(Player player, Active active) {
+        // Canon A115: the attempt is over either way - the survival
+        // path ends the boss bar here (the breakthrough may still
+        // refuse on its own gates; that refusal is not the bar's).
+        TribulationBossBar.end(player.getUUID());
         StormWeather.end(active.level);
-        if (BreakthroughC2S.attemptBreakthrough(player, active.track)) {
-            BreakthroughC2S.speak(player, active.track);
+        if (BreakthroughC2S.attemptBreakthrough(player, active.track)
+                && player instanceof ServerPlayer serverPlayer) {
+            BreakthroughC2S.speak(serverPlayer, active.track);
         }
     }
 
@@ -247,6 +392,9 @@ public final class Tribulation {
         if (active == null) {
             return;
         }
+        // Canon A115: the A106.2 death fail ends the attempt's boss
+        // bar - the fail path is an end path too.
+        TribulationBossBar.end(player.getUUID());
         CultivationData data = player.getCapability(CultivationData.INSTANCE)
                 .resolve().orElse(null);
         if (data != null) {
@@ -277,6 +425,8 @@ public final class Tribulation {
         if (active == null || active.track != track) {
             return false;
         }
+        // Canon A115: the survival path ends the attempt's boss bar.
+        TribulationBossBar.end(player.getUUID());
         StormWeather.end(active.level);
         boolean advanced = BreakthroughC2S.attemptBreakthrough(player, track);
         if (advanced && player instanceof ServerPlayer serverPlayer) {
