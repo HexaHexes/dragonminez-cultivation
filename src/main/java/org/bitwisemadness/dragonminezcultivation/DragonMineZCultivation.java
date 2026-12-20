@@ -23,6 +23,7 @@ import org.bitwisemadness.dragonminezcultivation.datagen.ProgressionProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RecipeRemovalProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RefineRecipeProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.RealmLadderProvider;
+import org.bitwisemadness.dragonminezcultivation.datagen.RealmPaletteProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.SpiritItemModelsProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.SpiritEligibleSpeciesProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.SpiritHerbTagProvider;
@@ -51,6 +52,7 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritOreDrops;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritSpawnEvents;
 import org.bitwisemadness.dragonminezcultivation.teaching.TeachingReload;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderReload;
+import org.bitwisemadness.dragonminezcultivation.realm.RealmPaletteReload;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritBeast;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritBeastGrowth;
 import org.bitwisemadness.dragonminezcultivation.tribulation.Tribulation;
@@ -122,6 +124,9 @@ public final class DragonMineZCultivation {
                 .addListener(LeyInterop::onCommonSetup);
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(RealmLadderProvider::onGatherData);
+        // Canon A112: the colour palettes ship as generated JSON too.
+        FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener(RealmPaletteProvider::onGatherData);
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(SpiritHerbTagProvider::onGatherData);
         FMLJavaModLoadingContext.get().getModEventBus()
@@ -193,6 +198,8 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(SpiritHerbEvents::onCropGrowPre);
         MinecraftForge.EVENT_BUS.addListener(SpiritHerbEvents::onBlockPlace);
         MinecraftForge.EVENT_BUS.addListener(RealmLadderReload::onAddReloadListener);
+        // Canon A112: the colour palettes ride the same /reload seam.
+        MinecraftForge.EVENT_BUS.addListener(RealmPaletteReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(AlchemyReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(ProgressionReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(TrickleReload::onAddReloadListener);

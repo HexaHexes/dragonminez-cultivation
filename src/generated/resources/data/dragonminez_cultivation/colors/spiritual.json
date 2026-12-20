@@ -1,0 +1,29 @@
+{
+  "floor": 0.86,
+  "grades": [
+    "0x006AB2",
+    "0x2878BF",
+    "0x4E85CD",
+    "0x6B94DA",
+    "0x84A2E8",
+    "0x9CB1F5",
+    "0xB4C0FF",
+    "0xCAD0FF",
+    "0xE0E0FF"
+  ],
+  "huePush": 0.14,
+  "realms": [
+    "0x58439D",
+    "0x8345BA",
+    "0xAE54C9",
+    "0xCE3BB1",
+    "0x8234B7",
+    "0xCE46CE",
+    "0xD0397A",
+    "0xB16ECF",
+    "0xCF78D9",
+    "0xDD92D5",
+    "0xD491BB",
+    "0xE2657E"
+  ]
+}

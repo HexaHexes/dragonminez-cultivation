@@ -243,10 +243,12 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // drop-path weather restore over both drop branches, and the
     // owner-ruled timeout) = 136, + the A111 strike-containment pin
     // (strikeOnce spawns no bolt entity, places no fire and hands the
-    // tribulant the scaled damage itself) = 137,
+    // tribulant the scaled damage itself) = 137, + the two canon A112
+    // palette tests (the shipped-default golden at the reload seam +
+    // pack-override / malformed-pack fallback) = 139,
     // matching the forge @GameTest count (the neoforge SmokeGameTests
     // variant is stonecutter-commented and never registers here).
-    def expectedTests = 137
+    def expectedTests = 139
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and
