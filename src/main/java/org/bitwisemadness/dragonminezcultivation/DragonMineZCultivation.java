@@ -167,11 +167,12 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(SpiritBeastGrowth::onLivingDeath);
         MinecraftForge.EVENT_BUS.addListener(Tribulation::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(Tribulation::onLivingDeath);
-        // Canon A115: the bar rides the tribulation's own seams -
-        // logout removes it, login re-bars a surviving attempt, and
-        // both in-memory tables clear at the stop (StormWeather).
+        // Canon A115 + A111: the bar, the lock and the pose ride the
+        // tribulation's own seams - the logout DROPS the attempt (the
+        // flagged login re-add retired); tables clear at the stop.
         MinecraftForge.EVENT_BUS.addListener(Tribulation::onPlayerLoggedOut);
-        MinecraftForge.EVENT_BUS.addListener(Tribulation::onPlayerLoggedIn);
+        MinecraftForge.EVENT_BUS.addListener(Tribulation::onPlayerTick);
+        MinecraftForge.EVENT_BUS.addListener(Tribulation::onStartTracking);
         MinecraftForge.EVENT_BUS.addListener(Tribulation::onServerStopped);
         MinecraftForge.EVENT_BUS.addListener(TribulationBossBar::onServerStopped);
         // Canon A108: the summon's thunderstorm on the shared seam;

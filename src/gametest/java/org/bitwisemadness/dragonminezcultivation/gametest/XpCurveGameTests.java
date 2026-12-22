@@ -6,9 +6,14 @@ import com.dragonminez.common.stats.StatsData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
@@ -181,8 +186,8 @@ public final class XpCurveGameTests {
      * preserved) and restores the weather; the survival path restores
      * the weather and runs the breakthrough seam to a tier advance.
      * Each window closes before the strike cadence could resolve on
-     * its own, and the mock player never joins the level entity list,
-     * so no real bolt lands here (the live strike look is FLAGGED).
+     * its own; strikes deliver no bolt entity (the self-contained
+     * shape) - the strike's look rides the zone broadcast.
      *
      * @param helper the running test
      */
@@ -334,6 +339,428 @@ public final class XpCurveGameTests {
             }
             helper.succeed();
         });
+    }
+
+    /**
+     * Canon A111 pinned on the production seams: the lock engages at
+     * {@code begin} ({@link Tribulation#movementLocked} - the seam
+     * the {@code ServerMoveGateMixin} consults for every client move
+     * packet) and the packet split it rides is the vanilla one
+     * ({@code ServerboundMovePlayerPacket#hasPosition()} - a
+     * position packet is the movement the gate refuses, a rotation
+     * packet is the look-around that flows). The two exemptions hold
+     * while the lock is up: the ki-charge seam still lands its state
+     * write and its energy spend (the {@code UpdateStatC2S}
+     * CHARGE_KI funnel - {@code Status.setChargingKi} +
+     * {@code Resources.removeEnergy}), and the transform seam still
+     * applies ({@code SelectFormC2S}'s write - {@code Character.
+     * setSelectedFormGroup/setSelectedForm}). The survival end
+     * releases the lock and the storm hold; the pose itself is
+     * client-render state riding DMZ's animation channel (static +
+     * runClient proof).
+     *
+     * @param helper the running test
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void tribulation_lock_exemptions_and_unlock(
+            GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = data(player);
+        ServerLevel level = helper.getLevel();
+        boolean wasRaining = level.getLevelData().isRaining();
+        boolean wasThundering = level.getLevelData().isThundering();
+        GameTestUtil.fillTrack(data, Track.ENERGY);
+        player.setPos(openSkySpot(helper, player));
+        int holdsBefore = StormWeather.holds(level);
+
+        if (!Tribulation.begin(player, Track.ENERGY)) {
+            throw new IllegalStateException("a brimmed realm in the open"
+                    + " must start its tribulation");
+        }
+        if (!Tribulation.movementLocked(player)) {
+            throw new IllegalStateException("the movement lock must"
+                    + " engage at begin (A111)");
+        }
+
+        // The packet split the gate rides: position packets carry the
+        // movement (refused while locked), rotation-only packets are
+        // the look-around that stays free.
+        if (!new ServerboundMovePlayerPacket.Pos(0.5D, -59.0D, 0.5D,
+                true).hasPosition()) {
+            throw new IllegalStateException("a Pos move packet must read"
+                    + " as position-bearing - the gate's refused half");
+        }
+        if (new ServerboundMovePlayerPacket.Rot(0.0F, 0.0F, true)
+                .hasPosition()) {
+            throw new IllegalStateException("a Rot move packet must read"
+                    + " as rotation-only - the gate's free half (A111:"
+                    + " looking around is not movement)");
+        }
+
+        // Exemption 1: the ki-charge funnel still lands while locked -
+        // the state write the CHARGE_KI packet drives and the energy
+        // spend the charge path rides.
+        StatsData stats = player.getCapability(StatsCapability.INSTANCE)
+                .resolve()
+                .orElseThrow(() -> new IllegalStateException(
+                        "StatsData missing"));
+        stats.getResources().setCurrentEnergy(100.0F);
+        // The mock's own max clamps the set (Resources caps at the
+        // character's energy stat) - the ruling is that the spend
+        // still MOVES the value while locked, not what the clamp does.
+        float energyBefore = stats.getResources().getCurrentEnergy();
+        stats.getStatus().setChargingKi(true);
+        if (!stats.getStatus().isChargingKi()) {
+            throw new IllegalStateException("the ki-charge state write"
+                    + " must land while the lock is up (A111)");
+        }
+        stats.getResources().removeEnergy(1.0F);
+        if (stats.getResources().getCurrentEnergy() >= energyBefore) {
+            throw new IllegalStateException("the ki-charge energy spend"
+                    + " must still move while the lock is up (A111), got "
+                    + stats.getResources().getCurrentEnergy() + " over "
+                    + energyBefore);
+        }
+        stats.getStatus().setChargingKi(false);
+
+        // Exemption 2: the transform seam still applies while locked -
+        // the write SelectFormC2S drives (group + form, both non-empty
+        // per the packet's own isEmpty checks).
+        stats.getCharacter().setSelectedFormGroup("base");
+        stats.getCharacter().setSelectedForm("tribulation_pin");
+        if (!"tribulation_pin".equals(stats.getCharacter()
+                .getSelectedForm())
+                || !"base".equals(stats.getCharacter()
+                        .getSelectedFormGroup())) {
+            throw new IllegalStateException("the transform write must"
+                    + " apply while the lock is up (A111)");
+        }
+        stats.getCharacter().setSelectedForm("");
+        stats.getCharacter().setSelectedFormGroup("");
+
+        // The survival end releases the lock.
+        if (!Tribulation.resolve(player, Track.ENERGY)) {
+            throw new IllegalStateException("survival must run the"
+                    + " breakthrough seam");
+        }
+        if (Tribulation.movementLocked(player)) {
+            throw new IllegalStateException("the survival resolve must"
+                    + " release the movement lock (A111)");
+        }
+        if (Tribulation.isActive(player)) {
+            throw new IllegalStateException("a resolved tribulation"
+                    + " must leave the table");
+        }
+        if (StormWeather.holds(level) != holdsBefore) {
+            throw new IllegalStateException("the survived attempt must"
+                    + " release its storm hold, holds="
+                    + StormWeather.holds(level) + " over " + holdsBefore);
+        }
+        if (holdsBefore == 0
+                && (level.getLevelData().isRaining() != wasRaining
+                        || level.getLevelData().isThundering()
+                                != wasThundering)) {
+            throw new IllegalStateException("the survival must restore"
+                    + " the pre-attempt weather (A106.4), rain="
+                    + level.getLevelData().isRaining() + " thunder="
+                    + level.getLevelData().isThundering());
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A111's fail end: dying mid-tribulation releases the
+     * movement lock exactly like the survival resolve does (the
+     * A106.2 penalty itself is pinned by
+     * {@code tribulation_storm_and_penalty_lifecycle}).
+     *
+     * @param helper the running test
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void tribulation_fail_releases_the_lock(
+            GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = data(player);
+        ServerLevel level = helper.getLevel();
+        boolean wasRaining = level.getLevelData().isRaining();
+        boolean wasThundering = level.getLevelData().isThundering();
+        GameTestUtil.fillTrack(data, Track.ENERGY);
+        player.setPos(openSkySpot(helper, player));
+        int holdsBefore = StormWeather.holds(level);
+
+        if (!Tribulation.begin(player, Track.ENERGY)) {
+            throw new IllegalStateException("a brimmed realm in the open"
+                    + " must start its tribulation");
+        }
+        if (!Tribulation.movementLocked(player)) {
+            throw new IllegalStateException("the movement lock must"
+                    + " engage at begin (A111)");
+        }
+        Tribulation.onLivingDeath(new LivingDeathEvent(player,
+                level.damageSources().lightningBolt()));
+        if (Tribulation.movementLocked(player)) {
+            throw new IllegalStateException("the fail must release the"
+                    + " movement lock (A111 end on every path)");
+        }
+        if (Tribulation.isActive(player)) {
+            throw new IllegalStateException("the death must end the"
+                    + " tribulation");
+        }
+        if (StormWeather.holds(level) != holdsBefore) {
+            throw new IllegalStateException("the failed attempt must"
+                    + " release its storm hold, holds="
+                    + StormWeather.holds(level) + " over " + holdsBefore);
+        }
+        if (holdsBefore == 0
+                && (level.getLevelData().isRaining() != wasRaining
+                        || level.getLevelData().isThundering()
+                                != wasThundering)) {
+            throw new IllegalStateException("the fail must restore the"
+                    + " pre-attempt weather (A106.4), rain="
+                    + level.getLevelData().isRaining() + " thunder="
+                    + level.getLevelData().isThundering());
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Canon A106.4's owner-recheck delta pinned on BOTH drop paths:
+     * the tick loop's holder-gone branch (the mock never joins the
+     * player list, so the first due strike drops the attempt) and the
+     * logout event - which under A111 DROPS the attempt outright (the
+     * A115 resume seam's flagged flip; the bar and the lock die with
+     * it). Each drop releases the movement lock (A111) AND the storm
+     * hold, so the weather restores when the last hold lets go - the
+     * record no longer dies with the attempt.
+     *
+     * @param helper the running test
+     */
+    @GameTest(template = "empty", timeoutTicks = 1600)
+    public static void tribulation_drop_restores_weather(
+            GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = data(player);
+        ServerLevel level = helper.getLevel();
+        GameTestUtil.fillTrack(data, Track.ENERGY);
+        player.setPos(openSkySpot(helper, player));
+
+        // Drop leg 1 - the tick loop: the mock holder is absent from
+        // the player list, so the first due strike (60 ticks in)
+        // takes the holder-gone branch.
+        if (!Tribulation.begin(player, Track.ENERGY)) {
+            throw new IllegalStateException("a brimmed realm in the open"
+                    + " must start its tribulation");
+        }
+        if (!Tribulation.movementLocked(player)) {
+            throw new IllegalStateException("the movement lock must"
+                    + " engage at begin (A111)");
+        }
+        helper.runAfterDelay(70L, () -> {
+            if (Tribulation.isActive(player)) {
+                throw new IllegalStateException("the holder-gone drop"
+                        + " must end the tribulation");
+            }
+            if (Tribulation.movementLocked(player)) {
+                throw new IllegalStateException("the drop must release"
+                        + " the movement lock (A111)");
+            }
+            // Drop leg 2 - the logout event: the immediate path (the
+            // tick loop is the belt for a missed event, never the
+            // only one).
+            GameTestUtil.fillTrack(data, Track.ENERGY);
+            if (!Tribulation.begin(player, Track.ENERGY)) {
+                throw new IllegalStateException(
+                        "the second attempt must begin too");
+            }
+            if (!Tribulation.movementLocked(player)) {
+                throw new IllegalStateException(
+                        "the movement lock must engage again");
+            }
+            int holdsAtLogout = StormWeather.holds(level);
+            Tribulation.onPlayerLoggedOut(
+                    new PlayerEvent.PlayerLoggedOutEvent(player));
+            if (Tribulation.isActive(player)) {
+                throw new IllegalStateException("the logout drop must"
+                        + " end the tribulation (A111's flip of the"
+                        + " flagged resume seam)");
+            }
+            if (Tribulation.movementLocked(player)) {
+                throw new IllegalStateException("the logout drop must"
+                        + " release the lock");
+            }
+            // Same-callback read (statement-adjacent): a cross-callback
+            // count would race the concurrent storm pins. The flag-level
+            // restore is the seam's contract (A106/A108 suites pin it).
+            if (StormWeather.holds(level) != holdsAtLogout - 1) {
+                throw new IllegalStateException("the logout drop must"
+                        + " release the attempt's storm hold, holds="
+                        + StormWeather.holds(level) + " over "
+                        + holdsAtLogout);
+            }
+            helper.succeed();
+        });
+    }
+
+    /**
+     * The owner's timeout ruling: an attempt cannot outlive its own
+     * schedule - the tick loop expires it once the deadline passes,
+     * releasing the lock, the bar and the storm hold WITHOUT the
+     * A106.2 penalty (a timeout is not a death: the tier and the
+     * grade progress are untouched). The pin drives the production
+     * seam with a zero-length deadline ({@link Tribulation#begin(
+     * Player, Track, int)} - the same overload production calls with
+     * the flagged default), so the very next loop pass expires the
+     * attempt BEFORE its first strike is ever due (60 ticks) - the
+     * timeout, not the holder-gone drop, is the only seam that could
+     * have ended it.
+     *
+     * @param helper the running test
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void tribulation_attempt_times_out(
+            GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = data(player);
+        ServerLevel level = helper.getLevel();
+        boolean wasRaining = level.getLevelData().isRaining();
+        boolean wasThundering = level.getLevelData().isThundering();
+        GameTestUtil.fillTrack(data, Track.ENERGY);
+        player.setPos(openSkySpot(helper, player));
+        int tierBefore = data.tier(Track.ENERGY);
+
+        if (!Tribulation.begin(player, Track.ENERGY, 0)) {
+            throw new IllegalStateException("a brimmed realm in the open"
+                    + " must start its tribulation");
+        }
+        if (!Tribulation.isActive(player)
+                || !Tribulation.movementLocked(player)) {
+            throw new IllegalStateException("the timed attempt must be"
+                    + " live and locked before its deadline");
+        }
+        helper.runAfterDelay(20L, () -> {
+            if (Tribulation.isActive(player)) {
+                throw new IllegalStateException("the attempt must time"
+                        + " out before its first strike is due (A111"
+                        + " owner ruling: tribulations need a timeout)");
+            }
+            if (Tribulation.movementLocked(player)) {
+                throw new IllegalStateException("the timeout must"
+                        + " release the movement lock");
+            }
+            if (data.tier(Track.ENERGY) != tierBefore) {
+                throw new IllegalStateException("the timeout is not the"
+                        + " A106.2 fail - the realm must be untouched, "
+                        + "got tier " + data.tier(Track.ENERGY) + " over "
+                        + tierBefore);
+            }
+            if (StormWeather.holds(level) == 0
+                    && (level.getLevelData().isRaining() != wasRaining
+                            || level.getLevelData().isThundering()
+                                    != wasThundering)) {
+                throw new IllegalStateException("the timeout must"
+                        + " release the storm hold (restore at the last"
+                        + " hold), rain=" + level.getLevelData()
+                                .isRaining() + " thunder="
+                        + level.getLevelData().isThundering());
+            }
+            helper.succeed();
+        });
+    }
+
+    /**
+     * The strike's self-contained shape (owner rulings: no fire ticks,
+     * no lightning-rod mechanics) pinned on {@code strikeOnce}: NO
+     * {@code LightningBolt} entity ever enters the level (the old bolt
+     * was the fire/rod/conversion mechanism - and the discriminator:
+     * the entity DID enter the level even with a mock holder), the
+     * tribulant takes the scaled damage DIRECTLY (the old damage box
+     * never reached a mock - it is not in the entity list), and no
+     * fire blocks appear at the strike.
+     *
+     * @param helper the running test
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void tribulation_strike_is_self_contained(
+            GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        CultivationData data = data(player);
+        ServerLevel level = helper.getLevel();
+        GameTestUtil.fillTrack(data, Track.ENERGY);
+        player.setPos(openSkySpot(helper, player));
+        float healthBefore = player.getHealth();
+
+        if (!Tribulation.begin(player, Track.ENERGY)) {
+            throw new IllegalStateException("a brimmed realm in the open"
+                    + " must start its tribulation");
+        }
+        Tribulation.strikeOnce(player);
+
+        if (!level.getEntities(EntityType.LIGHTNING_BOLT,
+                entity -> true).isEmpty()) {
+            throw new IllegalStateException("strikeOnce must spawn NO"
+                    + " bolt entity (owner rulings: the entity is the"
+                    + " fire/rod/conversion mechanism), got "
+                    + level.getEntities(EntityType.LIGHTNING_BOLT,
+                            entity -> true).size());
+        }
+        // The scaled damage is the tribulant's OWN realm/grade read -
+        // fillTrack parks the mock at the ladder's top grade (9), so
+        // the strike lands at 3x base (5.0 * (1 + 0.25 * 8)).
+        float expectedDamage = Tribulation.strikeDamage(
+                data.tier(Track.ENERGY) + 1,
+                data.gradeIndex(Track.ENERGY) + 1);
+        if (Math.abs((healthBefore - player.getHealth()) - expectedDamage)
+                > 1.0E-3F) {
+            throw new IllegalStateException("the strike must hand the"
+                    + " tribulant the scaled damage itself (the old box"
+                    + " never reached a mock), got "
+                    + (healthBefore - player.getHealth()) + " over "
+                    + expectedDamage);
+        }
+        for (BlockPos pos : BlockPos.betweenClosed(
+                player.blockPosition().below(2).offset(-2, -2, -2),
+                player.blockPosition().above(4).offset(2, 2, 2))) {
+            if (level.getBlockState(pos).is(Blocks.FIRE)
+                    || level.getBlockState(pos).is(Blocks.SOUL_FIRE)) {
+                throw new IllegalStateException("the strike must place"
+                        + " no fire blocks, found one at " + pos);
+            }
+        }
+        if (!Tribulation.movementLocked(player)) {
+            throw new IllegalStateException("one strike of two must"
+                    + " keep the lock up");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Probes upward for a spot the light engine already calls open
+     * (ambient reads only) - the shared A106.3 precondition helper
+     * for the A111 pin legs. The returned spot is CENTERED on the
+     * block (x + 0.5, z + 0.5), ready for {@code player.setPos}.
+     *
+     * @param helper the running test
+     * @param player the player whose column is probed
+     * @return a centered open-sky position above the player
+     */
+    private static Vec3 openSkySpot(GameTestHelper helper,
+                                    Player player) {
+        BlockPos base = player.blockPosition();
+        BlockPos open = null;
+        for (int dy = 8; dy <= 240 && open == null; dy += 8) {
+            BlockPos candidate = base.above(dy);
+            if (BreakthroughC2S.attemptAllowed(helper.getLevel(),
+                    candidate)) {
+                open = candidate;
+            }
+        }
+        if (open == null) {
+            throw new IllegalStateException("no open-sky spot within 240"
+                    + " blocks above " + base + " - the A106.3 attempt"
+                    + " legs need a sky-lit test area");
+        }
+        return new Vec3(open.getX() + 0.5D, open.getY(),
+                open.getZ() + 0.5D);
     }
 
     /**
