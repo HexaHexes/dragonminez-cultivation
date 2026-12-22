@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Field;
 import java.util.HashSet;
 import java.util.Set;
+import org.bitwisemadness.dragonminezcultivation.realm.RealmPaletteTables;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.junit.jupiter.api.Test;
 
@@ -33,34 +34,39 @@ class RealmTintsTest {
      * A83.1's read threshold: a grade swatch must sit at least 20
      * CIEDE2000 away from EVERY realm colour of its own path. The
      * published guides put "different at a glance" at 2-10, so 20 is a
-     * conservative bar; the worst cell this palette measures is 32.2
-     * (physical grade 3 #4E7295 against realm 5 jade #42946B).
+     * conservative bar; the worst cell this palette measures is 20.7
+     * (spiritual grade 1 #006AB2 against spiritual realm 1 #58439D).
      */
     private static final double MIN_GRADE_TO_REALM = 20.0D;
 
     /**
      * Adjacent grades must read apart: dE00 4.5 per step. The retired
      * A50.1 silver-to-gold ramp measured 2.7 at its worst step, and
-     * this palette measures 4.9 (spiritual grade 8 to 9).
+     * this palette measures 5.0 (spiritual grade 6 to 7).
      */
     private static final double MIN_ADJACENT_GRADE_STEP = 4.5D;
 
-    /** One path's grade 1 to grade 9 travel: at least 40 dE00 (measured 46.1-48.6; retired ramp 37.8). */
+    /** One path's grade 1 to grade 9 travel: at least 40 dE00 (measured 41.8-88.3; retired ramp 37.8). */
     private static final double MIN_GRADE_TRAVEL = 40.0D;
 
     /**
      * A grade ladder must move HUE, not only brightness (A83: "more
      * than luminance"): at least 15 degrees of CIE hue across the nine
      * steps - the retired ramp was achromatic, and the A35 layer0
-     * curve was hue-neutral by construction.
+     * curve was hue-neutral by construction. Measured on the CIRCULAR
+     * arc the ladder occupies (360 minus the largest gap between
+     * neighbouring sorted hues), so a band that crosses 0 degrees -
+     * physical's 310 -&gt; 31 - is measured honestly instead of
+     * reading a vacuous 350-degree linear spread. Current spans:
+     * physical 89.5 (310.1 -&gt; 39.7), energy 127.4, spiritual 19.9.
      */
     private static final double MIN_GRADE_HUE_SPAN = 15.0D;
 
     /**
      * The three paths' grade families must stay apart (A70 path
      * identity): no cross-path pair closer than 18 dE00 (measured
-     * worst pair 22.6 - physical grade 1 slate against spiritual grade
-     * 1 pine, the two darkest, least chromatic steps).
+     * worst pair 18.0 - physical grade 9 against spiritual grade 9,
+     * the two palest, least chromatic steps).
      */
     private static final double MIN_CROSS_PATH_GRADE = 18.0D;
 
@@ -75,14 +81,19 @@ class RealmTintsTest {
 
     /**
      * A83.1's harmony half: each path's grade hues stay inside one
-     * declared band, chosen OUTSIDE that path's realm hue cloud -
-     * measured spans are physical 257-277, energy 44-86, spiritual
-     * 136-166 degrees.
+     * declared band - A103.2 moved the bands INTO the family's own
+     * corner of the wheel (harmony-first) instead of outside the realm
+     * cloud; the A83.1 contrast floor (dE00 &gt;= 20 above) is what
+     * keeps the grades readable. Measured: physical 310.1-39.7 (the
+     * band CROSSES 0 degrees, so {@code low > high} means "wrap" and
+     * the check accepts {@code hue >= low || hue <= high}), energy
+     * 1.8-129.2, spiritual 271.6-291.5. The declared bands carry a
+     * few degrees of slack around those measurements.
      */
     private static final double[][] GRADE_HUE_BAND = {
-        {250.0D, 285.0D}, // physical: steel blue / frost
-        {40.0D, 95.0D},   // energy: bronze / gold
-        {130.0D, 175.0D}  // spiritual: pine / spring green
+        {310.0D, 40.0D},  // physical: dusky violet -> frost rose (wraps)
+        {0.0D, 135.0D},   // energy: crimson -> chartreuse
+        {265.0D, 298.0D}  // spiritual: azure -> pale lavender
     };
 
     @Test
@@ -271,12 +282,12 @@ class RealmTintsTest {
         assertEquals(0x565656, RealmTints.applyGradeTreatment(Track.SPIRITUAL, base, 1),
                 "spiritual runs the shallowest floor (its realm steps are the subtlest)");
 
-        assertEquals(0x848893, RealmTints.applyGradeTreatment(Track.PHYSICAL, base, 9),
-                "physical grade 9 pushes the hue toward its frost swatch");
-        assertEquals(0x8C836F, RealmTints.applyGradeTreatment(Track.ENERGY, base, 9),
-                "energy grade 9 pushes the hue toward its gold swatch");
-        assertEquals(0x6E786B, RealmTints.applyGradeTreatment(Track.SPIRITUAL, base, 9),
-                "spiritual grade 9 pushes the hue toward its spring-green swatch");
+        assertEquals(0x938885, RealmTints.applyGradeTreatment(Track.PHYSICAL, base, 9),
+                "physical grade 9 pushes the hue toward its frost-rose swatch");
+        assertEquals(0x7A8C6C, RealmTints.applyGradeTreatment(Track.ENERGY, base, 9),
+                "energy grade 9 pushes the hue toward its chartreuse swatch");
+        assertEquals(0x75757A, RealmTints.applyGradeTreatment(Track.SPIRITUAL, base, 9),
+                "spiritual grade 9 pushes the hue toward its pale-lavender swatch");
 
         // The A57 anchor values stay byte-identical to what shipped:
         // the bare realm-1 entries (see Effects.EFFECT_REALM_ANCHOR).
@@ -329,14 +340,12 @@ class RealmTintsTest {
     @Test
     void gradeLaddersMoveHueAndNotOnlyBrightness() {
         for (Track path : PATHS) {
-            double minHue = 360.0D;
-            double maxHue = 0.0D;
+            double[] hues = new double[RealmTints.GRADE_MAX];
             double travel = 0.0D;
             double worstStep = Double.MAX_VALUE;
             for (int grade = 1; grade <= RealmTints.GRADE_MAX; grade++) {
-                double hue = ColourDistance.hueDegrees(RealmTints.getGradeColor(path, grade));
-                minHue = Math.min(minHue, hue);
-                maxHue = Math.max(maxHue, hue);
+                hues[grade - 1] =
+                        ColourDistance.hueDegrees(RealmTints.getGradeColor(path, grade));
                 if (grade > 1) {
                     worstStep = Math.min(worstStep, ColourDistance.deltaE2000(
                             RealmTints.getGradeColor(path, grade - 1),
@@ -345,10 +354,21 @@ class RealmTintsTest {
             }
             travel = ColourDistance.deltaE2000(RealmTints.getGradeColor(path, 1),
                     RealmTints.getGradeColor(path, RealmTints.GRADE_MAX));
-            assertTrue(maxHue - minHue >= MIN_GRADE_HUE_SPAN,
+            // Circular arc, not linear max-min: a ladder that crosses
+            // 0 degrees (physical) would otherwise report a vacuous
+            // 350-degree "span" from two ends of the same arc.
+            java.util.Arrays.sort(hues);
+            double largestGap = 0.0D;
+            for (int index = 0; index < hues.length; index++) {
+                double gap = (hues[(index + 1) % hues.length] - hues[index] + 360.0D)
+                        % 360.0D;
+                largestGap = Math.max(largestGap, gap);
+            }
+            double span = 360.0D - largestGap;
+            assertTrue(span >= MIN_GRADE_HUE_SPAN,
                     path + " grade ladder must span at least "
                             + MIN_GRADE_HUE_SPAN + " degrees of hue, got "
-                            + (maxHue - minHue));
+                            + span);
             assertTrue(worstStep >= MIN_ADJACENT_GRADE_STEP,
                     path + " adjacent grades must read at least "
                             + MIN_ADJACENT_GRADE_STEP + " dE00 apart, worst "
@@ -363,8 +383,8 @@ class RealmTintsTest {
      * A83.1's contrast half: show EVERY grade swatch of a path against
      * ALL TWELVE realm colours of that path and require a CIEDE2000
      * distance of at least {@link #MIN_GRADE_TO_REALM} - 324 measured
-     * pairs. The worst cell in this palette is physical grade 3
-     * (#4E7295) against physical realm 5 (jade #42946B) at 32.2.
+     * pairs. The worst cell in this palette is spiritual grade 1
+     * (#006AB2) against spiritual realm 1 (#58439D) at 20.7.
      */
     @Test
     void everyGradeColorReadsAgainstEveryRealmColorOfItsPath() {
@@ -415,7 +435,11 @@ class RealmTintsTest {
                 double hue = ColourDistance.hueDegrees(color);
                 double low = GRADE_HUE_BAND[index][0];
                 double high = GRADE_HUE_BAND[index][1];
-                assertTrue(hue >= low && hue <= high,
+                boolean inBand = low > high
+                        // wrapping band (physical crosses 0 degrees)
+                        ? (hue >= low || hue <= high)
+                        : (hue >= low && hue <= high);
+                assertTrue(inBand,
                         path + " grade " + grade + " hue " + hue
                                 + " must stay inside the path's grade band ["
                                 + low + ", " + high + "]");
@@ -424,12 +448,13 @@ class RealmTintsTest {
     }
 
     /**
-     * A70 path identity through A83's grade colours: the three grade
-     * families are three different hue families (steel blue / gold /
-     * pine) and no cross-path pair is closer than
-     * {@link #MIN_CROSS_PATH_GRADE} dE00, so a grade never renames a
-     * path. The realm ladder itself - layer0's base, the path's
-     * primary signal - is untouched by A83.
+     * A70 path identity through A83/A103.2's grade colours: the three
+     * grade families are three different hue families (rose / chartreuse /
+     * lavender) and no cross-path pair is closer than
+     * {@link #MIN_CROSS_PATH_GRADE} dE00 (worst 18.0 - physical grade 9
+     * against spiritual grade 9), so a grade never renames a path. The
+     * realm ladder itself - layer0's base, the path's primary signal -
+     * is untouched by A83.
      */
     @Test
     void gradeColorsKeepTheThreePathsApart() {
@@ -458,11 +483,13 @@ class RealmTintsTest {
      * palette, change a single swatch, and prove the other two paths'
      * grade colours AND grade treatments do not move. The arrays are
      * read only through the path argument, so no path's data can leak
-     * into another's; the mutation makes that observable.
+     * into another's; the mutation makes that observable. (Canon
+     * A112: the tables live in {@link RealmPaletteTables} now - the
+     * built-in fallback the façade reads.)
      */
     @Test
     void changingOnePathsGradePaletteChangesNoOtherPath() throws Exception {
-        Field field = RealmTints.class.getDeclaredField("PHYSICAL_GRADES");
+        Field field = RealmPaletteTables.class.getDeclaredField("PHYSICAL_GRADES");
         field.setAccessible(true);
         int[] physical = (int[]) field.get(null);
         int saved = physical[0];
