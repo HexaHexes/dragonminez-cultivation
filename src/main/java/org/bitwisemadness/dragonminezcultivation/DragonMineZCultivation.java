@@ -62,6 +62,7 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritCoreDrops;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleEvents;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleReload;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleTravel;
+import org.bitwisemadness.dragonminezcultivation.charslots.CharacterSlotsInterop;
 import org.bitwisemadness.dragonminezcultivation.storage.SpatialBackpackCapability;
 import org.bitwisemadness.dragonminezcultivation.storage.SpatialBackpackCreativeHide;
 import org.bitwisemadness.dragonminezcultivation.storage.SbpLootStrip;
@@ -221,6 +222,12 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(CultivationSyncS2C::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(FocusReconcile::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(CultivationSyncS2C::onPlayerTick);
+        // Canon A117: Character Slots interop - the switch reaction rides
+        // the NameFormat the mod fires at every switch's end (no switch
+        // event exists); the guard no-ops without the mod (A9 discipline).
+        MinecraftForge.EVENT_BUS.addListener(CharacterSlotsInterop::onNameFormat);
+        MinecraftForge.EVENT_BUS.addListener(
+                CharacterSlotsInterop::onPlayerLoggedOut);
         LOGGER.info("DragonMine Z: Cultivation initialized");
     }
      //?} else {

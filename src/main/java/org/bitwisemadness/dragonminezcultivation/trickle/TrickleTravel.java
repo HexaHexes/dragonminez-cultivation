@@ -77,7 +77,20 @@ public final class TrickleTravel {
      * @param event the logout
      */
     public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
-        POOL.remove(event.getEntity().getUUID());
+        reset(event.getEntity().getUUID());
+    }
+
+    /**
+     * Drops one player's pool by id (canon A117): a Character Slots
+     * switch restores the character's own position, so the pooled
+     * distance belongs to the old character's walk - the next tick's
+     * position restore reads as a teleport gap anyway, but the drop
+     * makes the reset deterministic instead of emergent.
+     *
+     * @param id the player id whose pool drops
+     */
+    public static void reset(UUID id) {
+        POOL.remove(id);
     }
 }
 //?}
