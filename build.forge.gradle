@@ -207,6 +207,20 @@ dependencies {
     // Sparking joins the GameTest graph with M2a: its payout mixins and
     // our redirect apply against the real engine, headless.
     modRuntimeOnly 'curse.maven:dmzsparking-1663613:9657085'
+
+    // Canon A117: DMZ Character Slots (InmortalPx) is the multi-character
+    // system the pack runs - the per-character snapshot seam our state
+    // must integrate with. No source repo exists (GitHub: zero repos) and
+    // the CurseForge jar says All Rights Reserved (Modrinth's GPL-3.0
+    // declaration is flagged in docs/character-slots-integration.md), so
+    // the discipline is the SBP/Sparking one: compile against the real
+    // API (com.inmopx.dmzcharacterslots.api), never ship it, never copy
+    // code. CurseMaven coordinates (project 1620993, file 9304966 = the
+    // pack's installed 1.0.0). Runtime staging lets the GameTest graph
+    // call the real CharacterSlotService headless; the interop degrades
+    // to a clean no-op through the ModList guard when the mod is absent.
+    modCompileOnly 'curse.maven:dragonminezcharactersplus-1620993:9304966'
+    modRuntimeOnly 'curse.maven:dragonminezcharactersplus-1620993:9304966'
 }
 
 test {
@@ -231,6 +245,7 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // breakthrough-action test = 120, + the A106 tribulation lifecycle
     // test = 121, + the canon A107 accrual-seam test (the TP multiplier
     // scaling both halves at CultivationData.speedFactor) = 122,
+
     // + the canon A108 storm-lifecycle test (the dimension-scoped
     // dragon-storm seam and its refcounted restore) = 125, + the three
     // A113 tests (the minigame AP-conversion grant test, its
@@ -245,10 +260,12 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // (strikeOnce spawns no bolt entity, places no fire and hands the
     // tribulant the scaled damage itself) = 137, + the two canon A112
     // palette tests (the shipped-default golden at the reload seam +
-    // pack-override / malformed-pack fallback) = 139,
+    // pack-override / malformed-pack fallback) = 139, + the three canon
+    // A117 Character Slots tests (the seen-character decision seam, the
+    // switch-reaction teardown, the live-API fresh account proof) = 142,
     // matching the forge @GameTest count (the neoforge SmokeGameTests
     // variant is stonecutter-commented and never registers here).
-    def expectedTests = 139
+    def expectedTests = 142
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and

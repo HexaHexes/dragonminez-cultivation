@@ -83,6 +83,20 @@ public final class FengShuiSite {
     }
 
     /**
+     * Drops one player's cached score (canon A117): a Character Slots
+     * switch can teleport the body to another character's position, and
+     * the cached score describes the OLD spot - the next
+     * {@link #factor} call rescans instead of serving the stale entry.
+     *
+     * @param id the player id whose cached score drops
+     */
+    public static void drop(UUID id) {
+        if (id != null) {
+            CACHE.remove(id);
+        }
+    }
+
+    /**
      * A fresh, uncached scan - tests drive this directly so the TTL
      * never masks a rebuilt spot.
      *

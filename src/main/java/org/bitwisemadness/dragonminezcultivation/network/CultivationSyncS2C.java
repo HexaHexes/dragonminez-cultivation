@@ -156,11 +156,25 @@ public record CultivationSyncS2C(int[] tiers, double[] progress,
      */
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            player.getCapability(CultivationData.INSTANCE).ifPresent(data ->
-                    CultivationNetwork.CHANNEL.send(
-                            PacketDistributor.PLAYER.with(() -> player),
-                            from(data)));
+            push(player);
         }
+    }
+
+    /**
+     * Sends the current state to one player, unconditionally (canon
+     * A117): a Character Slots switch swaps the capability's NBT
+     * without setting the dirty flag, so the dirty-drain tick never
+     * notices - the interop calls this after a switch so the client's
+     * HUD, outline and screens follow the character that now stands in
+     * the body.
+     *
+     * @param player the player to sync
+     */
+    public static void push(ServerPlayer player) {
+        player.getCapability(CultivationData.INSTANCE).ifPresent(data ->
+                CultivationNetwork.CHANNEL.send(
+                        PacketDistributor.PLAYER.with(() -> player),
+                        from(data)));
     }
 
     /**
