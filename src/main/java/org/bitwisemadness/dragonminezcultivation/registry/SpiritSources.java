@@ -139,31 +139,31 @@ public final class SpiritSources {
                     List.of(
                             new ResourceLocation("immersiveengineering", "ore_lead"),
                             new ResourceLocation("immersiveengineering", "deepslate_ore_lead")),
-                    new ResourceLocation("immersiveengineering", "item/raw_lead"),
+                    new ResourceLocation("immersiveengineering", "item/metal_raw_lead"),
                     new ResourceLocation("immersiveengineering", "item/metal_ingot_lead")),
             new Entry("silver", "immersiveengineering",
                     List.of(
                             new ResourceLocation("immersiveengineering", "ore_silver"),
                             new ResourceLocation("immersiveengineering", "deepslate_ore_silver")),
-                    new ResourceLocation("immersiveengineering", "item/raw_silver"),
+                    new ResourceLocation("immersiveengineering", "item/metal_raw_silver"),
                     new ResourceLocation("immersiveengineering", "item/metal_ingot_silver")),
             new Entry("uranium", "immersiveengineering",
                     List.of(
                             new ResourceLocation("immersiveengineering", "ore_uranium"),
                             new ResourceLocation("immersiveengineering", "deepslate_ore_uranium")),
-                    new ResourceLocation("immersiveengineering", "item/raw_uranium"),
+                    new ResourceLocation("immersiveengineering", "item/metal_raw_uranium"),
                     new ResourceLocation("immersiveengineering", "item/metal_ingot_uranium")),
             new Entry("aluminum", "immersiveengineering",
                     List.of(
                             new ResourceLocation("immersiveengineering", "ore_aluminum"),
                             new ResourceLocation("immersiveengineering", "deepslate_ore_aluminum")),
-                    new ResourceLocation("immersiveengineering", "item/raw_aluminum"),
+                    new ResourceLocation("immersiveengineering", "item/metal_raw_aluminum"),
                     new ResourceLocation("immersiveengineering", "item/metal_ingot_aluminum")),
             new Entry("nickel", "immersiveengineering",
                     List.of(
                             new ResourceLocation("immersiveengineering", "ore_nickel"),
                             new ResourceLocation("immersiveengineering", "deepslate_ore_nickel")),
-                    new ResourceLocation("immersiveengineering", "item/raw_nickel"),
+                    new ResourceLocation("immersiveengineering", "item/metal_raw_nickel"),
                     new ResourceLocation("immersiveengineering", "item/metal_ingot_nickel")));
 
     private SpiritSources() {
