@@ -1,6 +1,7 @@
 //? if forge {
 package org.bitwisemadness.dragonminezcultivation.client;
 
+import com.dragonminez.common.config.ConfigManager;
 import com.yami.dmzsparking.client.menu.MenuPaint;
 import java.util.ArrayList;
 import java.util.List;
@@ -146,12 +147,9 @@ public final class PurityRows {
      * @return the row extras list, never null
      */
     public static List<Component> rowExtras(int stat) {
-        List<Component> extras = new ArrayList<>(4);
+        List<Component> extras = new ArrayList<>(6);
         extras.add(MenuPaint.tr(BONUS_KEY)
                 .withStyle(ChatFormatting.AQUA));
-        extras.add(MenuPaint.lit("  " + label(stat).getString() + ": x"
-                + bonusText(divisor(stat)))
-                .withStyle(ChatFormatting.GREEN));
         Component gain = gainLine(stat);
         if (gain != null) {
             extras.add(gain);
@@ -160,6 +158,53 @@ public final class PurityRows {
         if (line != null) {
             extras.add(line);
         }
+        extras.addAll(dynamicGrowthExtras(stat));
+        return List.copyOf(extras);
+    }
+
+    /**
+     * The Dynamic Growth section, the way Sparking's own stat tooltips
+     * carry it (javap on the pinned 9657085 jar: an AQUA
+     * {@code dynamicgrowth.dragonminez.title} line then the progress
+     * entry, gated on DMZ's server-side DynamicGrowth toggle - the
+     * same gate, stock text): the row's track lives in the same
+     * meridian economy as the six main stats, so the section carries
+     * the grade's live meridian progress - the cultivation screen's
+     * own A77.4 display figures. KPR/BPR are not members of
+     * Sparking's {@code DynamicGrowthStat} enum (its {@code valueOf}
+     * throws), which is why the stock section never reached these
+     * rows.
+     *
+     * @param stat the attribute slot (6 = KPR, 7 = BPR)
+     * @return the section's lines, empty when the growth is off or no
+     *     realm scales the row
+     */
+    private static List<Component> dynamicGrowthExtras(int stat) {
+        if (stat < 0 || stat >= ATTR_ADDS.length) {
+            return List.of();
+        }
+        if (!ConfigManager.getServerConfig().getDynamicGrowth()
+                .isEnabled()) {
+            return List.of();
+        }
+        Track track = trackFor(ATTR_ADDS[stat]);
+        if (track == null) {
+            return List.of();
+        }
+        CultivationData data = holderData();
+        if (data == null) {
+            return List.of();
+        }
+        List<Component> extras = new ArrayList<>(2);
+        extras.add(MenuPaint.tr("dynamicgrowth.dragonminez.title")
+                .withStyle(ChatFormatting.AQUA));
+        extras.add(MenuPaint.lit("  " + MenuPaint.tr(
+                        "gui.dragonminez_cultivation.tooltip.gradeProgress",
+                        String.format(Locale.ROOT, "%.2f",
+                                data.xpIntoGrade(track)),
+                        String.format(Locale.ROOT, "%.2f",
+                                data.gradeXpTarget(track))).getString())
+                .withStyle(ChatFormatting.GREEN));
         return List.copyOf(extras);
     }
 
@@ -253,37 +298,59 @@ public final class PurityRows {
      * @return the cultivation line, or null when the row is plain
      */
     public static Component cultivationLine(String[] adds) {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.player == null) {
-            return null;
-        }
-        CultivationData data = minecraft.player.getCapability(
-                CultivationData.INSTANCE).resolve().orElse(null);
+        CultivationData data = holderData();
         if (data == null) {
             return null;
         }
-        double factor = 1.0D;
-        Track track = null;
-        for (String aspect : adds) {
-            track = RealmGradeMultiplier.trackForAspect(aspect);
-            if (track != null) {
-                factor = RealmGradeMultiplier.factor(track, data);
-                break;
-            }
-            track = null;
+        Track track = trackFor(adds);
+        if (track == null) {
+            return null;
         }
+        double factor = RealmGradeMultiplier.factor(track, data);
         String text = RealmGradeMultiplier.realmLine(track, factor);
         if (text == null) {
             return null;
         }
-        return MenuPaint.lit(text).withStyle(ChatFormatting.GREEN);
+        return MenuPaint.lit("  " + text).withStyle(ChatFormatting.GREEN);
+    }
+
+    /**
+     * The viewing client holder's cultivation data, or null without a
+     * usable holder (the menus' null-safety shape).
+     *
+     * @return the capability data, or null
+     */
+    private static CultivationData holderData() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null) {
+            return null;
+        }
+        return minecraft.player.getCapability(CultivationData.INSTANCE)
+                .resolve().orElse(null);
+    }
+
+    /**
+     * The one track a row's aspects land on (canon A69's mapping), or
+     * null when no realm scales the row.
+     *
+     * @param adds the aspects landing on the row
+     * @return the track, or null
+     */
+    private static Track trackFor(String[] adds) {
+        for (String aspect : adds) {
+            Track track = RealmGradeMultiplier.trackForAspect(aspect);
+            if (track != null) {
+                return track;
+            }
+        }
+        return null;
     }
 
     /**
      * The live cost divisor on the viewing client player (1.0
      * neutral) - what the octagon corner's radius reads and what the
-     * tooltip's bonus line prints, falling back to the neutral 1.0
-     * without a usable holder.
+     * corner tooltip's bonus line prints, falling back to the neutral
+     * 1.0 without a usable holder.
      *
      * @param stat the attribute slot (6 = KPR, 7 = BPR)
      * @return the divisor
