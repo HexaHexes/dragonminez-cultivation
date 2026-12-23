@@ -403,22 +403,26 @@ public final class SpiritCommandGameTests {
         // Three crops on farmland, two blocks apart so no neighbour's
         // survival check uproots a sibling, with a glowstone holding the
         // light level the stock random tick demands whatever the sky does.
-        helper.setBlock(new BlockPos(20, 0, 0), Blocks.FARMLAND);
-        helper.setBlock(new BlockPos(22, 0, 0), Blocks.FARMLAND);
-        helper.setBlock(new BlockPos(24, 0, 0), Blocks.FARMLAND);
-        helper.setBlock(new BlockPos(20, 1, 1), Blocks.GLOWSTONE);
-        helper.setBlock(new BlockPos(22, 1, 1), Blocks.GLOWSTONE);
-        helper.setBlock(new BlockPos(24, 1, 1), Blocks.GLOWSTONE);
+
+        // PLACEMENT: the 1x1x1 gameteststructures/empty.snbt puts tests
+        // 5 apart, each owning x,z in -2..+2 - the old x=20..26 plots
+        // raced fengshui's grotto in the neighbouring cell and lost.
+        helper.setBlock(new BlockPos(-2, 0, 0), Blocks.FARMLAND);
+        helper.setBlock(new BlockPos(0, 0, 0), Blocks.FARMLAND);
+        helper.setBlock(new BlockPos(2, 0, 0), Blocks.FARMLAND);
+        helper.setBlock(new BlockPos(-2, 1, 1), Blocks.GLOWSTONE);
+        helper.setBlock(new BlockPos(0, 1, 1), Blocks.GLOWSTONE);
+        helper.setBlock(new BlockPos(2, 1, 1), Blocks.GLOWSTONE);
 
         // The control: an unstamped crop keeps stock growth.
-        BlockPos plainRel = new BlockPos(20, 1, 0);
+        BlockPos plainRel = new BlockPos(-2, 1, 0);
         helper.setBlock(plainRel, crop.defaultBlockState());
         BlockPos plain = helper.absolutePos(plainRel);
 
         // The floor herb: realm 1 costs two attempts per age step under
         // the shipped knobs (1 x 1 x (1 + 0.25 x 4) = 2, A97's mean
         // fold - the old realm-1 mean across grades).
-        BlockPos floorRel = new BlockPos(22, 1, 0);
+        BlockPos floorRel = new BlockPos(0, 1, 0);
         runCommand(dispatcher, source, "cultivation herb place zenkai_lotus 1 mortal "
                 + coords(helper.absolutePos(floorRel)));
         helper.assertBlockPresent(crop, floorRel);
@@ -427,7 +431,7 @@ public final class SpiritCommandGameTests {
         // The high herb: realm 9 costs ten attempts under the shipped
         // knobs (1 x (1 + 0.5 x 8) x (1 + 0.25 x 4) = 10 - exactly the
         // mean of the old grade-spanned cells, which summed to 90/9).
-        BlockPos highRel = new BlockPos(24, 1, 0);
+        BlockPos highRel = new BlockPos(2, 1, 0);
         runCommand(dispatcher, source, "cultivation herb place zenkai_lotus 9 demon "
                 + coords(helper.absolutePos(highRel)));
         helper.assertBlockPresent(crop, highRel);
@@ -584,8 +588,11 @@ public final class SpiritCommandGameTests {
             // A54.2's plant stamp: a player planting a spirit seed starts
             // at realm 1 / grade 1 (real item-use path). The plot is
             // carved from the terrain first or the seed refuses to place.
-            BlockPos soilRel = new BlockPos(26, 0, 0);
-            BlockPos plantedRel = new BlockPos(26, 1, 0);
+
+            // The +z row of this test's own footprint: two blocks clear
+            // of every crop, so the plant update touches no sibling.
+            BlockPos soilRel = new BlockPos(0, 0, 2);
+            BlockPos plantedRel = new BlockPos(0, 1, 2);
             helper.setBlock(soilRel, Blocks.FARMLAND);
             helper.setBlock(plantedRel, Blocks.AIR);
             Item seed = ForgeRegistries.ITEMS.getValue(

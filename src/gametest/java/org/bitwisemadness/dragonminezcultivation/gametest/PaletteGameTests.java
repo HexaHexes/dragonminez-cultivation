@@ -4,14 +4,18 @@ package org.bitwisemadness.dragonminezcultivation.gametest;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import io.netty.buffer.Unpooled;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.client.color.RealmTints;
+import org.bitwisemadness.dragonminezcultivation.network.RealmPaletteSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmPaletteManager;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 
@@ -30,7 +34,10 @@ import org.bitwisemadness.dragonminezcultivation.realm.Track;
  * falls back to the built-ins immediately. The true /reload round
  * trip (server.reloadResources) is not headless-friendly - the
  * apply()-seam test is the honest reachable half, flagged in the
- * report.
+ * report. The THIRD test covers A112's sync channel (owner ruling:
+ * build it): the packet that ships the server's palettes to a remote
+ * client round-trips the wire, installs through applyOverrides with
+ * the datapack precedence, and drops junk rows instead of crashing.
  *
  * <p>ONE mutation body on purpose (the house rule from
  * {@code XpCurveGameTests}): the holder is shared static state, so
@@ -183,6 +190,96 @@ public final class PaletteGameTests {
             helper.assertTrue(
                     RealmTints.getGradeColor(Track.SPIRITUAL, 1) == 0x006AB2,
                     "no palette file at all leaves every path on built-ins");
+        } finally {
+            RealmPaletteManager.apply(Map.of());
+        }
+        helper.assertTrue(
+                RealmTints.getRealmColor(Track.ENERGY, 1) == 0x4076B5,
+                "the window restores the built-ins for the sibling tests");
+        helper.succeed();
+    }
+
+    /**
+     * The A112 sync channel (owner ruling: build it): the packet that
+     * ships the server's loaded palettes to a remote client round-trips
+     * the wire byte for byte, the decoded rows install through
+     * {@code RealmPaletteManager.applyOverrides} with the datapack
+     * precedence (overridden track moves, absent track = built-ins),
+     * and junk rows - an unknown track id, a palette failing
+     * validate() - drop on decode so a broken wire can never crash
+     * presentation. The empty packet is the fallback half: every track
+     * lands back on the shipped built-ins. Synchronous mutation body
+     * with the finally restore (the house rule), so no sibling test
+     * can observe the window.
+     *
+     * @param helper the test harness
+     */
+    @GameTest(template = "empty")
+    public static void palette_sync_packet_roundtrip_and_fallback(
+            GameTestHelper helper) {
+        try {
+            // Server side: no pack override - the packet carries no rows.
+            RealmPaletteManager.apply(Map.of());
+            helper.assertTrue(
+                    RealmPaletteSyncS2C.fromState().rows().isEmpty(),
+                    "with no pack override the sync packet carries no rows");
+
+            // One installed override rides fromState() as exactly one row.
+            RealmPaletteManager.apply(Map.of(ENERGY_ID,
+                    file(hexRange(0x010101, 12), hexRange(0xF1F1F1, 9),
+                            0.5D, 0.1D)));
+            RealmPaletteSyncS2C sent = RealmPaletteSyncS2C.fromState();
+            helper.assertTrue(sent.rows().size() == 1
+                            && "energy".equals(sent.rows().get(0).track()),
+                    "fromState must carry the overridden track, got "
+                            + sent.rows());
+
+            // The wire roundtrip: encode, decode, identical rows.
+            FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+            RealmPaletteSyncS2C.encode(sent, buffer);
+            RealmPaletteSyncS2C received = RealmPaletteSyncS2C.decode(buffer);
+            helper.assertTrue(received.rows().equals(sent.rows()),
+                    "the wire roundtrip must preserve every row");
+
+            // Client side: the decoded rows install - the overridden
+            // track's realms, grades and treatment knobs all move, the
+            // absent tracks land on the built-ins.
+            RealmPaletteManager.applyOverrides(received.overrides());
+            helper.assertTrue(
+                    RealmTints.getRealmColor(Track.ENERGY, 1) == 0x010101,
+                    "the synced override must reach the client holder");
+            helper.assertTrue(
+                    RealmTints.getGradeColor(Track.ENERGY, 9) == 0xF9F9F9,
+                    "the synced grade ramp must reach the client holder");
+            helper.assertTrue(RealmTints.applyGradeTreatment(
+                            Track.ENERGY, 0x646464, 1) == 0x323232,
+                    "the synced floor must reach the client holder");
+            helper.assertTrue(
+                    RealmTints.getRealmColor(Track.PHYSICAL, 1) == 0xB69472,
+                    "a track absent from the packet lands on built-ins");
+            helper.assertTrue(
+                    RealmTints.getGradeColor(Track.SPIRITUAL, 1) == 0x006AB2,
+                    "a track absent from the packet lands on built-ins"
+                            + " (grade ramp)");
+
+            // A broken wire drops junk rows instead of crashing: an
+            // unknown track id, and a palette failing validate().
+            RealmPaletteSyncS2C junk = new RealmPaletteSyncS2C(List.of(
+                    new RealmPaletteSyncS2C.Row("no-such-track",
+                            List.of(0x010101), List.of(0x010101),
+                            0.5D, 0.1D),
+                    new RealmPaletteSyncS2C.Row("physical",
+                            List.of(), List.of(0x010101), 0.5D, 0.1D)));
+            helper.assertTrue(junk.overrides().isEmpty(),
+                    "unknown tracks and invalid palettes must drop, got "
+                            + junk.overrides());
+
+            // The fallback half: an empty packet resets every track.
+            RealmPaletteManager.applyOverrides(Map.of());
+            helper.assertTrue(
+                    RealmTints.getRealmColor(Track.ENERGY, 1) == 0x4076B5,
+                    "an empty sync packet falls every track back to"
+                            + " built-ins");
         } finally {
             RealmPaletteManager.apply(Map.of());
         }

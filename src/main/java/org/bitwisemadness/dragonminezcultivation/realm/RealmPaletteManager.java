@@ -112,4 +112,20 @@ public final class RealmPaletteManager {
                 .map(literal -> RealmPalette.parseColor(literal).orElse(null))
                 .toList();
     }
+
+    /**
+     * Installs a synced override map (canon A112's dedicated-server
+     * channel): resets the holder first, then sets every track the map
+     * carries - so a track the server ships no palette for lands on the
+     * built-ins, the same precedence the datapack reload applies. Runs
+     * on the CLIENT from {@code RealmPaletteSyncS2C}'s handler (the
+     * one writer on a remote client); single player shares this holder
+     * with the reload pass, and re-applying the same map is a no-op.
+     *
+     * @param overrides the server's loaded overrides by track
+     */
+    public static void applyOverrides(Map<Track, RealmPalette> overrides) {
+        RealmPaletteHolder.reset();
+        overrides.forEach(RealmPaletteHolder::set);
+    }
 }

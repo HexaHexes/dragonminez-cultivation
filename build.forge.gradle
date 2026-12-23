@@ -265,7 +265,7 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // switch-reaction teardown, the live-API fresh account proof) = 142,
     // matching the forge @GameTest count (the neoforge SmokeGameTests
     // variant is stonecutter-commented and never registers here).
-    def expectedTests = 142
+    def expectedTests = 143
     doFirst {
             // Issue #65: a run killed while the config-toggle test holds
             // enabled=false persists it to the per-world server config and
