@@ -39,6 +39,7 @@ import org.bitwisemadness.dragonminezcultivation.creation.CreationReload;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationNetwork;
 import org.bitwisemadness.dragonminezcultivation.network.CultivationSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.network.PricesSyncS2C;
+import org.bitwisemadness.dragonminezcultivation.network.RealmPaletteSyncS2C;
 import org.bitwisemadness.dragonminezcultivation.registry.BlockEntities;
 import org.bitwisemadness.dragonminezcultivation.registry.Blocks;
 import org.bitwisemadness.dragonminezcultivation.registry.Effects;
@@ -220,6 +221,7 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(CreationReload::onAddReloadListener);
         MinecraftForge.EVENT_BUS.addListener(PricesSyncS2C::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(CultivationSyncS2C::onPlayerLoggedIn);
+        MinecraftForge.EVENT_BUS.addListener(RealmPaletteSyncS2C::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(FocusReconcile::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(CultivationSyncS2C::onPlayerTick);
         // Canon A117: Character Slots interop - the switch reaction rides

@@ -16,10 +16,10 @@ import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
  */
 public final class CultivationNetwork {
 
-    // v3 the pill boost sync (A11), v4 the ki-sense ley pair, v5 the
-    // breakthrough action (A102.2 + A106.3), v6 the movement-lock sync
-    // and v7 the self-contained strike look (A111); mismatches refuse.
-    private static final String PROTOCOL_VERSION = "7";
+    // v3 pill boost (A11), v4 ki-sense ley pair, v5 breakthrough
+    // (A102.2 + A106.3), v6 movement-lock, v7 strike look (A111),
+    // v8 realm palette sync (A112); mismatches refuse.
+    private static final String PROTOCOL_VERSION = "8";
 
     /** The channel every cultivation packet travels on. */
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
@@ -66,6 +66,9 @@ public final class CultivationNetwork {
         CHANNEL.registerMessage(packetId++, StormStrikeS2C.class,
                 StormStrikeS2C::encode, StormStrikeS2C::decode,
                 StormStrikeS2C::handle);
+        CHANNEL.registerMessage(packetId++, RealmPaletteSyncS2C.class,
+                RealmPaletteSyncS2C::encode, RealmPaletteSyncS2C::decode,
+                RealmPaletteSyncS2C::handle);
     }
 }
 //?}
