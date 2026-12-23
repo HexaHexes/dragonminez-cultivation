@@ -184,6 +184,7 @@
   "message.dragonminez_cultivation.command.progress_out_of_range": "Progress %1$s is out of range for the %2$s realm - 0 to %3$s meridians.",
   "message.dragonminez_cultivation.command.set_realm_ok": "%1$s now stands at %2$s (%3$s) on the %4$s.",
   "message.dragonminez_cultivation.breakthrough": "%1$s broke through to %2$s (%3$s) on the %4$s.",
+  "message.dragonminez_cultivation.discovery.breakthrough_title": "Breakthrough",
   "message.dragonminez_cultivation.breakthrough_no_sky": "A tribulation needs open sky - step outside before you break through.",
   "message.dragonminez_cultivation.tribulation_failed": "Your tribulation failed - %1$s cultivation dropped to grade 1.",
   "message.dragonminez_cultivation.tribulation_expired": "The heavens withdraw - the tribulation times out.",
