@@ -8,7 +8,11 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
@@ -541,7 +545,33 @@ public final class Tribulation {
         if (player != null && player.connection != null) {
             player.sendSystemMessage(Component.translatable(
                     "message.dragonminez_cultivation.tribulation_expired"));
+            announce(player, Component.translatable(
+                    "message.dragonminez_cultivation."
+                            + "tribulation_expired_title"),
+                    Component.translatable(
+                            "message.dragonminez_cultivation"
+                                    + ".tribulation_expired"));
         }
+    }
+
+    /**
+     * Canon A116's fail half: the vanilla title packet trio in our OWN
+     * somber styling (the success rides Sparking's Discovery GOLD/YELLOW;
+     * a death or expiry announced in celebration colors would read wrong,
+     * so these packets are built here - title RED, subtitle DARK_RED).
+     *
+     * @param player the holder to announce to
+     * @param title the RED headline
+     * @param subtitle the DARK_RED detail line
+     */
+    private static void announce(ServerPlayer player, Component title,
+            Component subtitle) {
+        player.connection.send(new ClientboundSetTitlesAnimationPacket(
+                10, 60, 20));
+        player.connection.send(new ClientboundSetTitleTextPacket(
+                title.copy().withStyle(ChatFormatting.RED)));
+        player.connection.send(new ClientboundSetSubtitleTextPacket(
+                subtitle.copy().withStyle(ChatFormatting.DARK_RED)));
     }
 
     /**
@@ -658,6 +688,14 @@ public final class Tribulation {
             serverPlayer.sendSystemMessage(Component.translatable(
                     "message.dragonminez_cultivation.tribulation_failed",
                     Component.translatable(active.track.labelKey())));
+            announce(serverPlayer, Component.translatable(
+                    "message.dragonminez_cultivation."
+                            + "tribulation_failed_title"),
+                    Component.translatable(
+                            "message.dragonminez_cultivation"
+                                    + ".tribulation_failed",
+                            Component.translatable(
+                                    active.track.labelKey())));
         }
     }
 
