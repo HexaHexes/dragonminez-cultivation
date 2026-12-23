@@ -45,6 +45,7 @@
     "meditation.MeditationPayoutRedirectMixin",
     "meditation.MeditationStatusMixin",
     "meditation.MeditationStopInvoker",
+    "sparking.DiscoveryTitleInvoker",
     "tribulation.ServerMoveGateMixin",
     "techniques.KiAttackDataInvoker",
     "training.KiGrantTrickleMixin",

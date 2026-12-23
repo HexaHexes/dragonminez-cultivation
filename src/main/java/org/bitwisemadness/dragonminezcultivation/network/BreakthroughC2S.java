@@ -12,6 +12,7 @@ import net.minecraftforge.network.NetworkEvent;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadder;
 import org.bitwisemadness.dragonminezcultivation.realm.RealmLadderManager;
+import org.bitwisemadness.dragonminezcultivation.mixin.sparking.DiscoveryTitleInvoker;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.tribulation.Tribulation;
 
@@ -159,6 +160,18 @@ public record BreakthroughC2S(String track) {
                 "message.dragonminez_cultivation.breakthrough",
                 player.getDisplayName(), tier + 1, ladder.tier(tier).name(),
                 Component.translatable(track.labelKey())));
+        // Canon A116: the big event announces through Sparking's own
+        // milestone channel - the same title packet trio every other
+        // discovery rides (the GOLD headline, the YELLOW detail).
+        DiscoveryTitleInvoker.cultivation$title(player,
+                Component.translatable(
+                        "message.dragonminez_cultivation."
+                                + "discovery.breakthrough_title"),
+                Component.translatable(
+                        "message.dragonminez_cultivation.breakthrough",
+                        player.getDisplayName(), tier + 1,
+                        ladder.tier(tier).name(),
+                        Component.translatable(track.labelKey())));
     }
 }
 //?}
