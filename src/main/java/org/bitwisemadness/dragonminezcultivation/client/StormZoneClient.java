@@ -56,7 +56,9 @@ public final class StormZoneClient {
      * @param received the rows the server sent
      */
     public static void apply(List<StormZoneS2C.Row> received) {
-        zones = received;
+        // defensive copy: the wire's list must never alias the
+        // static field (SpotBugs EI_EXPOSE_STATIC_REP2)
+        zones = List.copyOf(received);
     }
 
     /** Drops the list on logout - a relog re-sends it at login. */
