@@ -32,6 +32,7 @@ import org.bitwisemadness.dragonminezcultivation.network.StormStrikeS2C;
 import org.bitwisemadness.dragonminezcultivation.network.TribulationLockS2C;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.weather.StormWeather;
+import org.bitwisemadness.dragonminezcultivation.weather.StormZones;
 
 /**
  * The heavenly tribulation behind a breakthrough (canons A106,
@@ -161,11 +162,6 @@ public final class Tribulation {
 
     /** Ticks between strikes (FLAG: owner feel). */
     private static final int STRIKE_INTERVAL = 60;
-
-    /** Blocks of margin the strike broadcast adds over the server's
-     * bolt-tracking cap (view-distance chunks x 16) - the zone edge
-     * sits past every distance a client could ever see a flash from. */
-    private static final int STRIKE_ZONE_MARGIN = 32;
 
     /**
      * Ticks one attempt may run before the loop expires it (the
@@ -324,6 +320,10 @@ public final class Tribulation {
         // during a dragon summon JOINS that storm (one hold more), the
         // first holder's snapshot owns the restore (multi-tribulant too).
         StormWeather.begin(level);
+        // Canon A111 follow-up (owner ruling: GLOBAL zone list): the
+        // zone rides the list to every client, which presents its
+        // rain and thunder only inside the radius (StormZones).
+        StormZones.open(player);
         // Canon A111: the pose and the lock engage at begin.
         if (player instanceof ServerPlayer serverPlayer) {
             // A live sit's stop would clear the shared ki animation
@@ -611,17 +611,17 @@ public final class Tribulation {
 
     /**
      * The strike's look, broadcast to the storm zone: the audience is
-     * Forge's {@code PacketDistributor.NEAR} at the server's bolt
-     * tracking cap plus {@link #STRIKE_ZONE_MARGIN} - the same
-     * geometry a real bolt entity would have been sent through
-     * ({@code min(clientTrackingRange * 16, viewDistance * 16)},
-     * byte-cited from {@code ChunkMap}), so nobody outside the zone
-     * ever receives a strike they could see. The vanilla
-     * {@code PlayerList#broadcast} under NEAR measures the FULL 3D
-     * distance (the entity tracker measures horizontal only), which
-     * only ever SHRINKS the audience at extreme heights. Mock holders
-     * carry a real {@code ServerLevel} with an empty player list -
-     * the loop simply finds nobody.
+     * Forge's {@code PacketDistributor.NEAR} at the zone radius
+     * {@link StormZones#radius(ServerLevel)} - the same R the global
+     * zone list ships, and the same geometry a real bolt entity would
+     * have been sent through ({@code min(clientTrackingRange * 16,
+     * viewDistance * 16)}, byte-cited from {@code ChunkMap}), so
+     * nobody outside the zone ever receives a strike they could see.
+     * The vanilla {@code PlayerList#broadcast} under NEAR measures
+     * the FULL 3D distance (the entity tracker measures horizontal
+     * only), which only ever SHRINKS the audience at extreme heights.
+     * Mock holders carry a real {@code ServerLevel} with an empty
+     * player list - the loop simply finds nobody.
      *
      * @param player the tribulant (the strike's position)
      */
@@ -630,8 +630,7 @@ public final class Tribulation {
             return;
         }
         Vec3 pos = player.position();
-        int radius = level.getServer().getPlayerList().getViewDistance()
-                * 16 + STRIKE_ZONE_MARGIN;
+        int radius = (int) StormZones.radius(level);
         CultivationNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
                         () -> new PacketDistributor.TargetPoint(pos.x,
                                 pos.y, pos.z, radius, level.dimension())),
@@ -749,10 +748,12 @@ public final class Tribulation {
      * Every end path's shared body (canon A115 + A111 + A106.4's
      * delta): the attempt's boss bar dies, the storm hold releases
      * (the weather restores when the dimension's LAST hold ends - the
-     * owner's multi-tribulant ruling) and the pose/lock bookkeeping
-     * clears. A null holder (the drop paths) skips only the packets;
-     * the bar and the storm release are UUID/level-driven and always
-     * run.
+     * owner's multi-tribulant ruling), the tribulant's zone leaves
+     * the global list (the A111 follow-up - clients drop theirs on
+     * the empty update) and the pose/lock bookkeeping clears. A null
+     * holder (the drop paths) skips only the packets; the bar, the
+     * storm release and the zone close are UUID/level-driven and
+     * always run.
      *
      * @param holder the tribulant's UUID
      * @param active the ending attempt's state
@@ -762,6 +763,7 @@ public final class Tribulation {
             Player player) {
         TribulationBossBar.end(holder);
         StormWeather.end(active.level);
+        StormZones.close(holder);
         endPoseAndLock(player);
     }
 
