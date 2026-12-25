@@ -59,6 +59,7 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritBeastGrowth;
 import org.bitwisemadness.dragonminezcultivation.tribulation.Tribulation;
 import org.bitwisemadness.dragonminezcultivation.tribulation.TribulationBossBar;
 import org.bitwisemadness.dragonminezcultivation.weather.StormWeather;
+import org.bitwisemadness.dragonminezcultivation.weather.StormZones;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritCoreDrops;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleEvents;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleReload;
@@ -187,6 +188,10 @@ public final class DragonMineZCultivation {
         MinecraftForge.EVENT_BUS.addListener(StormWeather::onDragonSummoned);
         MinecraftForge.EVENT_BUS.addListener(StormWeather::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(StormWeather::onServerStopped);
+        // Canon A111 follow-up: the tribulation zones ride the
+        // global list - login ships it, stop drops it.
+        MinecraftForge.EVENT_BUS.addListener(StormZones::onPlayerLoggedIn);
+        MinecraftForge.EVENT_BUS.addListener(StormZones::onServerStopped);
         MinecraftForge.EVENT_BUS.addListener(SpiritCoreDrops::onLivingDrops);
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(LeyInterop::onLevelLoad);

@@ -4,15 +4,25 @@ package org.bitwisemadness.dragonminezcultivation.gametest;
 import com.dragonminez.common.events.DMZEvent;
 import com.dragonminez.common.init.MainEntities;
 import com.dragonminez.common.init.entities.dragon.DragonWishEntity;
+import io.netty.buffer.Unpooled;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
+import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.network.BreakthroughC2S;
+import org.bitwisemadness.dragonminezcultivation.network.StormZoneS2C;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
+import org.bitwisemadness.dragonminezcultivation.tribulation.Tribulation;
 import org.bitwisemadness.dragonminezcultivation.weather.StormWeather;
+import org.bitwisemadness.dragonminezcultivation.weather.StormZones;
 
 /**
  * Canon A108.1/A108.2/A108.3 pinned on the shared per-dimension storm
@@ -240,6 +250,120 @@ public final class StormGameTests {
                     + " not touch the weather");
         }
         helper.succeed();
+    }
+
+    /**
+     * The A111 follow-up zone list (owner ruling: GLOBAL audience -
+     * every client receives the zone and decides locally): the
+     * tribulation's begin opens a zone anchored on the tribulant at
+     * R = view x 16 + 32 (the owner's number), the survival resolve
+     * takes it back off the list, and the list packet round-trips
+     * the wire while an oversized count drops to empty (a broken wire
+     * never crashes presentation). One synchronous delta body: the
+     * suite's tests interleave on this shared level, so nothing here
+     * awaits a tick and no foreign zone can slip between the reads.
+     *
+     * @param helper the running test
+     */
+    @GameTest(template = "empty")
+    public static void storm_zone_list_opens_closes_and_roundtrips(
+            GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Player player = helper.makeMockPlayer();
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve().orElseThrow(
+                        () -> new IllegalStateException("CultivationData"
+                                + " missing on the zone mock"));
+        GameTestUtil.fillTrack(data, Track.ENERGY);
+        player.setPos(openSkySpot(helper, player));
+        int before = StormZones.count();
+
+        if (!Tribulation.begin(player, Track.ENERGY)) {
+            throw new IllegalStateException("a brimmed realm in the open"
+                    + " must start its tribulation");
+        }
+        if (StormZones.count() != before + 1) {
+            throw new IllegalStateException("begin must add exactly one"
+                    + " zone, count=" + StormZones.count() + " over "
+                    + before);
+        }
+        double expected = level.getServer().getPlayerList().getViewDistance()
+                * 16 + 32;
+        StormZoneS2C.Row mine = null;
+        for (StormZoneS2C.Row row : StormZones.rows()) {
+            if (row.x() == player.getX() && row.y() == player.getY()
+                    && row.z() == player.getZ()) {
+                mine = row;
+            }
+        }
+        if (mine == null) {
+            throw new IllegalStateException("the tribulant's zone must ride"
+                    + " the list at its anchor, rows=" + StormZones.rows());
+        }
+        if (!level.dimension().location().toString().equals(mine.dimension())) {
+            throw new IllegalStateException("the zone must carry its"
+                    + " dimension, got " + mine.dimension());
+        }
+        if (mine.radius() != expected) {
+            throw new IllegalStateException("the zone radius must be"
+                    + " view x 16 + 32, got " + mine.radius() + " over "
+                    + expected);
+        }
+
+        // The wire roundtrip: encode, decode, identical rows.
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        StormZoneS2C.encode(new StormZoneS2C(StormZones.rows()), buffer);
+        StormZoneS2C back = StormZoneS2C.decode(buffer);
+        if (!back.zones().equals(StormZones.rows())) {
+            throw new IllegalStateException("the wire roundtrip must"
+                    + " preserve every zone, got " + back.zones());
+        }
+
+        // A broken wire drops to an empty list instead of crashing.
+        FriendlyByteBuf junk = new FriendlyByteBuf(Unpooled.buffer());
+        junk.writeVarInt(9999);
+        if (!StormZoneS2C.decode(junk).zones().isEmpty()) {
+            throw new IllegalStateException("an oversized zone count"
+                    + " must decode to the empty list");
+        }
+
+        if (!Tribulation.resolve(player, Track.ENERGY)) {
+            throw new IllegalStateException("survival must run the"
+                    + " breakthrough seam");
+        }
+        if (StormZones.count() != before) {
+            throw new IllegalStateException("the survived attempt must"
+                    + " close its zone, count=" + StormZones.count()
+                    + " over " + before);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * An open-sky spot above the mock (the XpCurve pin's scan): the
+     * A106.3 attempt legs need skylight exposure and the test
+     * platform's floor shadows the mock's spawn.
+     *
+     * @param helper the running test
+     * @param player the mock to place
+     * @return the sky-lit position to stand on
+     */
+    private static Vec3 openSkySpot(GameTestHelper helper, Player player) {
+        BlockPos base = player.blockPosition();
+        BlockPos open = null;
+        for (int dy = 8; dy <= 240 && open == null; dy += 8) {
+            BlockPos candidate = base.above(dy);
+            if (BreakthroughC2S.attemptAllowed(helper.getLevel(), candidate)) {
+                open = candidate;
+            }
+        }
+        if (open == null) {
+            throw new IllegalStateException("no open-sky spot within 240"
+                    + " blocks above " + base + " - the A106.3 attempt"
+                    + " legs need a sky-lit test area");
+        }
+        return new Vec3(open.getX() + 0.5D, open.getY(),
+                open.getZ() + 0.5D);
     }
 
     /**
