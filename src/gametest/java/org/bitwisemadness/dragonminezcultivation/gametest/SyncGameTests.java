@@ -67,55 +67,58 @@ public final class SyncGameTests {
         heal.addProperty("count", 2);
         teachEntries.add("heal", heal);
         teachFile.add("entries", teachEntries);
-        TeachingCosts.INSTANCE.apply(Map.of(
-                new ResourceLocation(DragonMineZCultivation.MOD_ID, "costs"),
-                teachFile));
+        try {
+            TeachingCosts.INSTANCE.apply(Map.of(
+                    new ResourceLocation(DragonMineZCultivation.MOD_ID, "costs"),
+                    teachFile));
 
-        JsonObject createFile = new JsonObject();
-        JsonObject createDefault = new JsonObject();
-        createDefault.addProperty("track", "energy");
-        createDefault.addProperty("progress", 4.5D);
-        createDefault.addProperty("resource", "ki");
-        createDefault.addProperty("amount", 150.0D);
-        createFile.add("default", createDefault);
-        createFile.add("entries", new JsonObject());
-        CreationCosts.INSTANCE.apply(Map.of(
-                new ResourceLocation(DragonMineZCultivation.MOD_ID, "costs"),
-                createFile));
+            JsonObject createFile = new JsonObject();
+            JsonObject createDefault = new JsonObject();
+            createDefault.addProperty("track", "energy");
+            createDefault.addProperty("progress", 4.5D);
+            createDefault.addProperty("resource", "ki");
+            createDefault.addProperty("amount", 150.0D);
+            createFile.add("default", createDefault);
+            createFile.add("entries", new JsonObject());
+            CreationCosts.INSTANCE.apply(Map.of(
+                    new ResourceLocation(DragonMineZCultivation.MOD_ID, "costs"),
+                    createFile));
 
-        PricesSyncS2C original = PricesSyncS2C.fromManagers();
-        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
-        PricesSyncS2C.encode(original, buffer);
-        PricesSyncS2C decoded = PricesSyncS2C.decode(buffer);
+            PricesSyncS2C original = PricesSyncS2C.fromManagers();
+            FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+            PricesSyncS2C.encode(original, buffer);
+            PricesSyncS2C decoded = PricesSyncS2C.decode(buffer);
 
-        if (decoded.teachingEntries().size() != 1) {
-            throw new IllegalStateException("expected one teaching entry, got "
-                    + decoded.teachingEntries().size());
+            if (decoded.teachingEntries().size() != 1) {
+                throw new IllegalStateException("expected one teaching entry, got "
+                        + decoded.teachingEntries().size());
+            }
+            PricesSyncS2C.TeachingRow entry = decoded.teachingEntries().get(0);
+            if (!"heal".equals(entry.key())
+                    || !"minecraft:golden_apple".equals(entry.item())
+                    || entry.count() != 2) {
+                throw new IllegalStateException("teaching entry must round-trip, got " + entry);
+            }
+            if (!"minecraft:nether_star".equals(decoded.teachingDefault().item())
+                    || decoded.teachingDefault().count() != 3) {
+                throw new IllegalStateException("teaching default must round-trip, got "
+                        + decoded.teachingDefault());
+            }
+            PricesSyncS2C.CreationRow creation = decoded.creationDefault();
+            if (!"energy".equals(creation.track())
+                    || Math.abs(creation.progress() - 4.5D) > 1.0E-9D
+                    || !"ki".equals(creation.resource())
+                    || Math.abs(creation.amount() - 150.0D) > 1.0E-9D) {
+                throw new IllegalStateException("creation default must round-trip, got "
+                        + creation);
+            }
+            if (!decoded.creationEntries().isEmpty()) {
+                throw new IllegalStateException("no creation entries were loaded");
+            }
+        } finally {
+            TeachingCosts.INSTANCE.clear();
+            CreationCosts.INSTANCE.clear();
         }
-        PricesSyncS2C.TeachingRow entry = decoded.teachingEntries().get(0);
-        if (!"heal".equals(entry.key())
-                || !"minecraft:golden_apple".equals(entry.item())
-                || entry.count() != 2) {
-            throw new IllegalStateException("teaching entry must round-trip, got " + entry);
-        }
-        if (!"minecraft:nether_star".equals(decoded.teachingDefault().item())
-                || decoded.teachingDefault().count() != 3) {
-            throw new IllegalStateException("teaching default must round-trip, got "
-                    + decoded.teachingDefault());
-        }
-        PricesSyncS2C.CreationRow creation = decoded.creationDefault();
-        if (!"energy".equals(creation.track())
-                || Math.abs(creation.progress() - 4.5D) > 1.0E-9D
-                || !"ki".equals(creation.resource())
-                || Math.abs(creation.amount() - 150.0D) > 1.0E-9D) {
-            throw new IllegalStateException("creation default must round-trip, got "
-                    + creation);
-        }
-        if (!decoded.creationEntries().isEmpty()) {
-            throw new IllegalStateException("no creation entries were loaded");
-        }
-        TeachingCosts.INSTANCE.clear();
-        CreationCosts.INSTANCE.clear();
         helper.succeed();
     }
 

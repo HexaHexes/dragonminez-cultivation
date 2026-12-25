@@ -314,13 +314,16 @@ public final class ProgressionGameTests {
         JsonObject entries = new JsonObject();
         entries.add("special", special);
         file.add("entries", entries);
-        ProgressionManager.INSTANCE.apply(Map.of(
-                new ResourceLocation(DragonMineZCultivation.MOD_ID, "techniques"), file));
-        if (Math.abs(data.usageRate("techniques", "special") - 9.0D) > 1.0E-9D
-                || data.levelCeiling("techniques", "special") != 42) {
-            throw new IllegalStateException("the entry row must beat the kind default");
+        try {
+            ProgressionManager.INSTANCE.apply(Map.of(
+                    new ResourceLocation(DragonMineZCultivation.MOD_ID, "techniques"), file));
+            if (Math.abs(data.usageRate("techniques", "special") - 9.0D) > 1.0E-9D
+                    || data.levelCeiling("techniques", "special") != 42) {
+                throw new IllegalStateException("the entry row must beat the kind default");
+            }
+        } finally {
+            ProgressionManager.INSTANCE.clear();
         }
-        ProgressionManager.INSTANCE.clear();
         helper.succeed();
     }
 
@@ -508,54 +511,57 @@ public final class ProgressionGameTests {
         free.addProperty("count", 0);
         entries.add("free", free);
         file.add("entries", entries);
-        TeachingCosts.INSTANCE.apply(Map.of(
-                new ResourceLocation(DragonMineZCultivation.MOD_ID, "costs"),
-                file));
+        try {
+            TeachingCosts.INSTANCE.apply(Map.of(
+                    new ResourceLocation(DragonMineZCultivation.MOD_ID, "costs"),
+                    file));
 
-        TeachingCosts.MaterialCost fallback = TeachingCosts.INSTANCE.costFor("anything")
-                .orElseThrow(() -> new IllegalStateException("default price missing"));
-        if (!fallback.item().toString().equals("minecraft:nether_star")
-                || fallback.count() != 2) {
-            throw new IllegalStateException("default price must be nether_star x2, got "
-                    + fallback);
-        }
-        TeachingCosts.MaterialCost specialCost = TeachingCosts.INSTANCE
-                .costFor("special")
-                .orElseThrow(() -> new IllegalStateException("special price missing"));
-        if (!specialCost.item().toString().equals("minecraft:diamond")
-                || specialCost.count() != 1) {
-            throw new IllegalStateException("entry override must win, got " + specialCost);
-        }
-        TeachingCosts.MaterialCost brokenCost = TeachingCosts.INSTANCE.costFor("broken")
-                .orElseThrow(() -> new IllegalStateException(
-                        "broken entry must fall back to the default"));
-        if (brokenCost.count() != 2) {
-            throw new IllegalStateException(
-                    "unknown-item entry must be skipped (default applies), got "
-                            + brokenCost);
-        }
-        if (TeachingCosts.INSTANCE.costFor("free").orElseThrow().count() != 0) {
-            throw new IllegalStateException("count 0 must survive as a free entry");
-        }
+            TeachingCosts.MaterialCost fallback = TeachingCosts.INSTANCE.costFor("anything")
+                    .orElseThrow(() -> new IllegalStateException("default price missing"));
+            if (!fallback.item().toString().equals("minecraft:nether_star")
+                    || fallback.count() != 2) {
+                throw new IllegalStateException("default price must be nether_star x2, got "
+                        + fallback);
+            }
+            TeachingCosts.MaterialCost specialCost = TeachingCosts.INSTANCE
+                    .costFor("special")
+                    .orElseThrow(() -> new IllegalStateException("special price missing"));
+            if (!specialCost.item().toString().equals("minecraft:diamond")
+                    || specialCost.count() != 1) {
+                throw new IllegalStateException("entry override must win, got " + specialCost);
+            }
+            TeachingCosts.MaterialCost brokenCost = TeachingCosts.INSTANCE.costFor("broken")
+                    .orElseThrow(() -> new IllegalStateException(
+                            "broken entry must fall back to the default"));
+            if (brokenCost.count() != 2) {
+                throw new IllegalStateException(
+                        "unknown-item entry must be skipped (default applies), got "
+                                + brokenCost);
+            }
+            if (TeachingCosts.INSTANCE.costFor("free").orElseThrow().count() != 0) {
+                throw new IllegalStateException("count 0 must survive as a free entry");
+            }
 
-        // Payment round trip: 3 stars, price 2 -> 1 left; empty wallet refused.
-        Player rich = helper.makeMockPlayer();
-        rich.getInventory().add(new net.minecraft.world.item.ItemStack(
-                net.minecraft.world.item.Items.NETHER_STAR, 3));
-        if (!TeachingCosts.tryPay(rich, "anything")) {
-            throw new IllegalStateException("a funded payment must succeed");
+            // Payment round trip: 3 stars, price 2 -> 1 left; empty wallet refused.
+            Player rich = helper.makeMockPlayer();
+            rich.getInventory().add(new net.minecraft.world.item.ItemStack(
+                    net.minecraft.world.item.Items.NETHER_STAR, 3));
+            if (!TeachingCosts.tryPay(rich, "anything")) {
+                throw new IllegalStateException("a funded payment must succeed");
+            }
+            if (rich.getInventory().countItem(net.minecraft.world.item.Items.NETHER_STAR)
+                    != 1) {
+                throw new IllegalStateException("payment must remove exactly the priced"
+                        + " count, left "
+                        + rich.getInventory().countItem(net.minecraft.world.item.Items.NETHER_STAR));
+            }
+            Player poor = helper.makeMockPlayer();
+            if (TeachingCosts.tryPay(poor, "anything")) {
+                throw new IllegalStateException("an empty wallet must be refused");
+            }
+        } finally {
+            TeachingCosts.INSTANCE.clear();
         }
-        if (rich.getInventory().countItem(net.minecraft.world.item.Items.NETHER_STAR)
-                != 1) {
-            throw new IllegalStateException("payment must remove exactly the priced"
-                    + " count, left "
-                    + rich.getInventory().countItem(net.minecraft.world.item.Items.NETHER_STAR));
-        }
-        Player poor = helper.makeMockPlayer();
-        if (TeachingCosts.tryPay(poor, "anything")) {
-            throw new IllegalStateException("an empty wallet must be refused");
-        }
-        TeachingCosts.INSTANCE.clear();
         helper.succeed();
     }
     /**
@@ -587,51 +593,54 @@ public final class ProgressionGameTests {
         bad.addProperty("amount", 10.0D);
         entries.add("bad", bad);
         file.add("entries", entries);
-        CreationCosts.INSTANCE.apply(Map.of(
-                new ResourceLocation(DragonMineZCultivation.MOD_ID, "costs"), file));
+        try {
+            CreationCosts.INSTANCE.apply(Map.of(
+                    new ResourceLocation(DragonMineZCultivation.MOD_ID, "costs"), file));
 
-        CreationCosts.CreationCost fallback = CreationCosts.INSTANCE
-                .costFor("SMALL_BALL")
-                .orElseThrow(() -> new IllegalStateException("default price missing"));
-        if (fallback.track() != Track.ENERGY || fallback.progress() != 2.0D
-                || !"ki".equals(fallback.resource()) || fallback.amount() != 200.0D) {
-            throw new IllegalStateException("default price must be energy/2.0/ki/200,"
-                    + " got " + fallback);
-        }
-        CreationCosts.CreationCost beamCost = CreationCosts.INSTANCE.costFor("beam")
-                .orElseThrow(() -> new IllegalStateException("beam price missing"));
-        if (beamCost.track() != Track.PHYSICAL || beamCost.amount() != 50.0D) {
-            throw new IllegalStateException("KiType entry override must win (keys are"
-                    + " uppercased), got " + beamCost);
-        }
-        if (CreationCosts.INSTANCE.costFor("bad").orElseThrow().progress() != 2.0D) {
-            throw new IllegalStateException("invalid-resource entry must be skipped"
-                    + " (default applies)");
-        }
+            CreationCosts.CreationCost fallback = CreationCosts.INSTANCE
+                    .costFor("SMALL_BALL")
+                    .orElseThrow(() -> new IllegalStateException("default price missing"));
+            if (fallback.track() != Track.ENERGY || fallback.progress() != 2.0D
+                    || !"ki".equals(fallback.resource()) || fallback.amount() != 200.0D) {
+                throw new IllegalStateException("default price must be energy/2.0/ki/200,"
+                        + " got " + fallback);
+            }
+            CreationCosts.CreationCost beamCost = CreationCosts.INSTANCE.costFor("beam")
+                    .orElseThrow(() -> new IllegalStateException("beam price missing"));
+            if (beamCost.track() != Track.PHYSICAL || beamCost.amount() != 50.0D) {
+                throw new IllegalStateException("KiType entry override must win (keys are"
+                        + " uppercased), got " + beamCost);
+            }
+            if (CreationCosts.INSTANCE.costFor("bad").orElseThrow().progress() != 2.0D) {
+                throw new IllegalStateException("invalid-resource entry must be skipped"
+                        + " (default applies)");
+            }
 
-        // spendProgress: funded draw is exact, overdraw floors at zero.
-        // The fund is set outright: canon A107 scales every accrual by
-        // the figure, and this pin is the spend side, not the seam.
-        Player player = helper.makeMockPlayer();
-        CultivationData cultivation = player.getCapability(CultivationData.INSTANCE)
-                .resolve()
-                .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
-        cultivation.setLayerProgress(Track.ENERGY, 5.0D);
-        double spent = cultivation.spendProgress(Track.ENERGY, 2.0D);
-        if (Math.abs(spent - 2.0D) > 1.0E-9D
-                || Math.abs(cultivation.layerProgress(Track.ENERGY) - 3.0D) > 1.0E-9D) {
-            throw new IllegalStateException("funded spend must be exact (2 of 5), got"
-                    + " spent=" + spent + " left="
-                    + cultivation.layerProgress(Track.ENERGY));
+            // spendProgress: funded draw is exact, overdraw floors at zero.
+            // The fund is set outright: canon A107 scales every accrual by
+            // the figure, and this pin is the spend side, not the seam.
+            Player player = helper.makeMockPlayer();
+            CultivationData cultivation = player.getCapability(CultivationData.INSTANCE)
+                    .resolve()
+                    .orElseThrow(() -> new IllegalStateException("CultivationData missing"));
+            cultivation.setLayerProgress(Track.ENERGY, 5.0D);
+            double spent = cultivation.spendProgress(Track.ENERGY, 2.0D);
+            if (Math.abs(spent - 2.0D) > 1.0E-9D
+                    || Math.abs(cultivation.layerProgress(Track.ENERGY) - 3.0D) > 1.0E-9D) {
+                throw new IllegalStateException("funded spend must be exact (2 of 5), got"
+                        + " spent=" + spent + " left="
+                        + cultivation.layerProgress(Track.ENERGY));
+            }
+            double overdraw = cultivation.spendProgress(Track.ENERGY, 10.0D);
+            if (Math.abs(overdraw - 3.0D) > 1.0E-9D
+                    || cultivation.layerProgress(Track.ENERGY) != 0.0D) {
+                throw new IllegalStateException("overdraw must floor at the available"
+                        + " progress, got spent=" + overdraw + " left="
+                        + cultivation.layerProgress(Track.ENERGY));
+            }
+        } finally {
+            CreationCosts.INSTANCE.clear();
         }
-        double overdraw = cultivation.spendProgress(Track.ENERGY, 10.0D);
-        if (Math.abs(overdraw - 3.0D) > 1.0E-9D
-                || cultivation.layerProgress(Track.ENERGY) != 0.0D) {
-            throw new IllegalStateException("overdraw must floor at the available"
-                    + " progress, got spent=" + overdraw + " left="
-                    + cultivation.layerProgress(Track.ENERGY));
-        }
-        CreationCosts.INSTANCE.clear();
         helper.succeed();
     }
 

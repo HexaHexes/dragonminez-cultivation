@@ -267,15 +267,16 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // variant is stonecutter-commented and never registers here).
     def expectedTests = 144
     doFirst {
-            // Issue #65: a run killed while the config-toggle test holds
-            // enabled=false persists it to the per-world server config and
-            // poisons every later local batch (the file only regenerates
-            // from source defaults when absent). Reset it each run so a
-            // killed batch can never take the next one down with it.
-            def serverConfig = file('run/world/serverconfig/dragonminez_cultivation-server.toml')
-            if (serverConfig.exists()) {
-                serverConfig.delete()
-            }
+        // Issue #87 (subsumes #65's serverconfig delete): a killed batch
+        // leaves run/world poisoned for every later local batch - a
+        // mid-test serverconfig value, a half-written level.dat, a
+        // wedged datapack state - while CI always starts fresh. Reset
+        // the whole world each run: a few seconds of regeneration buys
+        // fresh-checkout parity and kills the poisoned-world class.
+        def world = file('run/world')
+        if (world.exists()) {
+            world.deleteDir()
+        }
 
         // 1.20.1's GameTest runner resolves template="empty" from
         // run/gameteststructures (1.21.1 falls back to a built-in), so the

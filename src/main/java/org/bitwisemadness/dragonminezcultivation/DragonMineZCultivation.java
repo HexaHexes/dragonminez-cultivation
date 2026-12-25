@@ -15,6 +15,7 @@ import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyReload;
 import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
 import org.bitwisemadness.dragonminezcultivation.command.CultivationCommands;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.config.GametestConfigGuard;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
 import org.bitwisemadness.dragonminezcultivation.datagen.AlchemyMachineRecipeProvider;
 import org.bitwisemadness.dragonminezcultivation.datagen.AlchemyProvider;
@@ -121,6 +122,10 @@ public final class DragonMineZCultivation {
         // on the joining client when the handshake applies the server's file.
         FMLJavaModLoadingContext.get().getModEventBus()
                 .addListener(CultivationConfig::onConfigEvent);
+        // Issue #87: a gametest run has no hands on the config files, so
+        // the night-config watcher only races our own knob writes.
+        MinecraftForge.EVENT_BUS.addListener(
+                GametestConfigGuard::onServerAboutToStart);
         // The ley currency opens with the paradigm catalogue (guarded
         // inside: without Sky's Ley Lines no API class is resolved).
         FMLJavaModLoadingContext.get().getModEventBus()
