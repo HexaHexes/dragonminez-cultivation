@@ -42,9 +42,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.TickEvent;
 import java.util.HashMap;
-import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
-import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
-import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
 import com.dragonminez.common.config.GeneralServerConfig;
 import com.google.gson.Gson;
 import java.io.IOException;
@@ -55,8 +52,6 @@ import com.google.gson.JsonObject;
 import java.util.Locale;
 import java.nio.charset.StandardCharsets;
 import org.bitwisemadness.dragonminezcultivation.meditation.TrainingZones;
-import static org.bitwisemadness.dragonminezcultivation.gametest.GameTestUtil.expectNear;
-import static org.bitwisemadness.dragonminezcultivation.gametest.GameTestUtil.purityAttribute;
 
 /**
  * Meditation: payout redirects, the sit session lifecycle, its
@@ -543,7 +538,7 @@ public final class MeditationGameTests {
      * The shipped English value of one of our message keys, read from
      * the mod's own resources - a headless run never reloads the
      * language tables, so {@code Component#getString} cannot grade it.
-     * Package-private so the purity suite can audit the same keys.
+     * Package-private so sibling suites can audit the same keys.
      *
      * @param key the translation key
      * @return the key's shipped en_us value
@@ -959,15 +954,14 @@ public final class MeditationGameTests {
 
     /**
      * The gate list's meditation channel, end to end: a full Sparking
-     * sit on the ki Purity aspect focus grows the divisor through the
-     * payout redirect, and the modifier carries exactly the ledgered
-     * total.
+     * sit on a main-stat aspect focus lands the payout in the focus
+     * ledger through the payout redirect.
      */
     @GameTest(template = "empty")
-    public static void meditation_focus_pays_purity(GameTestHelper helper) {
+    public static void meditation_focus_pays_aspect(GameTestHelper helper) {
         helper.setBlock(new BlockPos(0, 0, 0), Blocks.STONE);
         ServerPlayer player = new FakePlayer(helper.getLevel(),
-                new GameProfile(UUID.randomUUID(), "purity-sit-test"));
+                new GameProfile(UUID.randomUUID(), "aspect-sit-test"));
         BlockPos feet = helper.absolutePos(new BlockPos(0, 1, 0));
         player.setPos(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
         player.move(MoverType.SELF, new Vec3(0.0D, -0.5D, 0.0D));
@@ -975,7 +969,7 @@ public final class MeditationGameTests {
                 .resolve()
                 .orElseThrow(() -> new IllegalStateException(
                         "CultivationData missing"));
-        data.setFocus("aspect:" + AspectCatalog.KI_PURITY);
+        data.setFocus("aspect:pwr");
 
         CommandDispatcher<CommandSourceStack> dispatcher =
                 helper.getLevel().getServer().getCommands().getDispatcher();
@@ -983,18 +977,11 @@ public final class MeditationGameTests {
         if (!(paid > 0.0D)) {
             throw new IllegalStateException("the sit must pay a yield");
         }
-        double ki = CultivationAttributes.purityValue(player,
-                AspectCatalog.KI_PURITY);
-        if (!(ki > 1.0D)) {
+        if (!(data.focusGain("pwr") > 0.0D)) {
             throw new IllegalStateException(
-                    "the aspect sit must grow ki Purity, divisor is " + ki);
+                    "the aspect sit must land in the focus ledger, got "
+                    + data.focusGain("pwr"));
         }
-        expectNear(AttributeWrites.gainAmount(
-                        player.getAttribute(purityAttribute(
-                                AspectCatalog.KI_PURITY)),
-                        AspectCatalog.SOURCE),
-                data.focusGain(AspectCatalog.KI_PURITY),
-                "the sit's modifier must carry the ledgered total");
         helper.succeed();
     }
 
@@ -1235,7 +1222,7 @@ public final class MeditationGameTests {
                         == Track.PHYSICAL,
                 "a realm focus pays its own path");
         helper.assertTrue(
-                MeditationAuraStyle.focusPath("aspect:ki_purity")
+                MeditationAuraStyle.focusPath("aspect:pwr")
                         == Track.ENERGY,
                 "an energy aspect focus resolves to the ki path");
         helper.assertTrue(

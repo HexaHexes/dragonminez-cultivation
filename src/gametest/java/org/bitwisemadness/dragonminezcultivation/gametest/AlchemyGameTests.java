@@ -27,7 +27,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyFamily;
 import org.bitwisemadness.dragonminezcultivation.alchemy.AlchemyManager;
-import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusOptions;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.LoaderAccess;
@@ -121,7 +120,6 @@ public final class AlchemyGameTests {
         if (!FocusOptions.known("research:pills")
                 || !FocusOptions.known("research:growing")
                 || !FocusOptions.known("realm:spiritual")
-                || !FocusOptions.known("aspect:" + AspectCatalog.KI_PURITY)
                 || FocusOptions.known("research:not_a_family")
                 || FocusOptions.known("research:potions")
                 || FocusOptions.known("research:charms")

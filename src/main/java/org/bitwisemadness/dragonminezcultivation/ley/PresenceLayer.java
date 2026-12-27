@@ -11,21 +11,19 @@ import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.block.SpiritHerbBlockEntity;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
+import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
+import org.bitwisemadness.dragonminezcultivation.realm.RealmGradeMultiplier;
+import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritBeast;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritRoll;
 import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
@@ -41,8 +39,8 @@ import org.bitwisemadness.dragonminezcultivation.spirit.SpiritStamps;
  *
  * <p>Every source value arrives normalized onto the {@code [0,1]} site
  * scale before it may pull: a player contributes their live ki fill as
- * the amount and their ki Purity divisor rescaled from its registered
- * range as the purity; a beast or herb contributes its stamped energy
+ * the amount and their Ki Path Realm as the purity; a beast or herb
+ * contributes its stamped energy
  * amount (over the placeholder ladder's top) and energy density. A
  * tagged carrier without stamps carries no values to compare, so it is
  * skipped rather than read as zero.</p>
@@ -219,9 +217,9 @@ public final class PresenceLayer {
 
     /**
      * One player's presence: their live ki fill as the amount (how much
-     * ki they carry right now, out of their maximum) and their ki
-     * Purity divisor rescaled from its registered range into [0,1] -
-     * issue #2's amount/purity vocabulary on the player side.
+     * ki they carry right now, out of their maximum) and their Ki Path
+     * Realm as the purity - issue #2's amount/purity vocabulary on the
+     * player side.
      *
      * @param player the player in range
      * @param weight the player type weight times the distance falloff
@@ -242,37 +240,25 @@ public final class PresenceLayer {
         double amount = maxKi > 0.0F ? resources.getCurrentEnergy() / maxKi
                 : 0.0D;
         return new PresenceEquilibrium.Source(clamp01(amount),
-                kiPurity(player), weight);
+                kiPathRealm(player), weight);
     }
 
     /**
-     * The player's ki Purity on the site scale: the attribute's live
-     * value mapped from its registered minimum/maximum into [0,1], read
-     * through the registry like {@code CultivationAttributes} does so an
-     * unregistered attribute reads as no purity instead of throwing.
+     * The player's Ki Path Realm on the site scale: the ENERGY
+     * track's realm factor - the number the character screen prints
+     * as {@code Ki Realm: x1.045}. Always &gt;= 1.0, so it rides just
+     * above the [0,1] site scale; PresenceEquilibrium's own
+     * {@code clamp01} caps the area, and a higher ki realm pushes the
+     * area's purity up further (owner ruling: pass the Ki Path Realm
+     * where the ki Purity divisor used to sit).
      *
      * @param player the player in range
-     * @return the purity in [0,1] (0 when the holder has no usable one)
+     * @return the ki path realm factor (1.0 without a usable holder)
      */
-    private static double kiPurity(Player player) {
-        Attribute attribute = ForgeRegistries.ATTRIBUTES.getValue(
-                new ResourceLocation(DragonMineZCultivation.MOD_ID,
-                        "ki_purity"));
-        AttributeInstance instance = attribute == null
-                ? null : player.getAttribute(attribute);
-        if (instance == null) {
-            return 0.0D;
-        }
-        double value = instance.getValue();
-        if (!(value > 0.0D) || !Double.isFinite(value)) {
-            return 0.0D;
-        }
-        if (attribute instanceof RangedAttribute ranged) {
-            double span = ranged.getMaxValue() - ranged.getMinValue();
-            return span > 0.0D
-                    ? clamp01((value - ranged.getMinValue()) / span) : 0.0D;
-        }
-        return clamp01(value);
+    private static double kiPathRealm(ServerPlayer player) {
+        CultivationData data = player.getCapability(CultivationData.INSTANCE)
+                .resolve().orElse(null);
+        return RealmGradeMultiplier.factor(Track.ENERGY, data);
     }
 
     /**

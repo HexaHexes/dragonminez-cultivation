@@ -77,12 +77,11 @@ public final class FocusWriters {
 
     /**
      * The dantian ladder: the yield is meridians - raw XP under canon
-     * A77.4 - paid straight into the realm's progress, with the A79
-     * purity discount priced at this accrual and the curve's
+     * A77.4 - paid straight into the realm's progress, with the curve's
      * thresholds deciding where every grade sits, so this single
      * write stays the sit's points seam.
      *
-     * @param player the sitting holder (carries the purity stat)
+     * @param player the sitting holder (carries the TP multiplier)
      * @param data the cultivation state
      * @param focus the parsed focus (track never null on a realm id)
      * @param yield the composed meridians

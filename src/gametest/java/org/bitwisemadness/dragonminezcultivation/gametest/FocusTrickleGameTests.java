@@ -26,11 +26,8 @@ import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.mixin.training.MinigameSessionAccessor;
 import org.bitwisemadness.dragonminezcultivation.trickle.TrickleManager;
 import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.registries.ForgeRegistries;
-import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
-import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 
 /**
  * Focus research payouts and the training trickle tables,
@@ -130,7 +127,7 @@ public final class FocusTrickleGameTests {
      * M2 focus writers: a main-stat aspect pays a BonusStats entry
      * named Cultivation &lt;STAT&gt; at its ledger total while the
      * attribute base stays put (realm/grade multipliers replaced the
-     * flat feeding), ki Purity grows its cost-divisor modifier, a
+     * flat feeding), a
      * stale group focus refuses (groups are gone), research banks a
      * tier and stops at the spirit ceiling, the ruling's de-gated
      * families refuse a stale research focus and every share of the
@@ -205,38 +202,6 @@ public final class FocusTrickleGameTests {
             throw new IllegalStateException("the pwr payout must land as "
                     + AspectCatalog.BONUS_NAME + " at the ledger total,"
                     + " got " + pwrBonus);
-        }
-
-        // ki Purity is the cost divisor: it grows its attribute
-        // modifier - never a BonusStats entry - and the ledger records
-        // the same amount the modifier carries.
-        Attribute kiPurity = ForgeRegistries.ATTRIBUTES.getValue(
-                new ResourceLocation("dragonminez_cultivation",
-                        AspectCatalog.KI_PURITY));
-        if (kiPurity == null
-                || CultivationAttributes.KI_PURITY.get() != kiPurity) {
-            throw new IllegalStateException(
-                    "ki_purity must be registered under our namespace");
-        }
-        AttributeInstance purity = player.getAttribute(kiPurity);
-        if (purity == null) {
-            throw new IllegalStateException("ki_purity must sit on players");
-        }
-        double purityBefore = purity.getValue();
-        if (!FocusWriters.pay(player, data,
-                MeditationYield.parseFocus("aspect:" + AspectCatalog.KI_PURITY),
-                10.0D)) {
-            throw new IllegalStateException(
-                    "the ki Purity aspect must take the payout");
-        }
-        if (purity.getValue() <= purityBefore) {
-            throw new IllegalStateException(
-                    "the ki Purity payout must grow the divisor");
-        }
-        if (Math.abs(AttributeWrites.gainAmount(purity, AspectCatalog.SOURCE)
-                - data.focusGain(AspectCatalog.KI_PURITY)) > 1.0E-9D) {
-            throw new IllegalStateException("the modifier must carry the"
-                    + " ledgered ki Purity total");
         }
 
         // A group focus pays nothing now (owner ruling: groups are

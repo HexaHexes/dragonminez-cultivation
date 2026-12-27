@@ -1,7 +1,6 @@
 package org.bitwisemadness.dragonminezcultivation.realm;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -11,8 +10,7 @@ import org.junit.jupiter.api.Test;
  * Minecraft types, {@link GradeSteps}' precedent), so every expected
  * figure below is the owner's formula evaluated by hand:
  * {@code baseXp x (divineJump at realm >= 9) x realmMultiplier^realm
- * x (1 + gradeStep)^grade}, rounded, never below 1, and the
- * discounted variant divided by {@code 1 + purity x scale}.
+ * x (1 + gradeStep)^grade}, rounded, never below 1.
  */
 class CultivationXpCurveTest {
 
@@ -153,37 +151,5 @@ class CultivationXpCurveTest {
                         0.0D, 1.0D), "a sub-point cost rounds up to the 1-point floor");
         assertEquals(1L, CultivationXpCurve.xpForGrade(11, 8, 0.4D, 0.1D,
                         0.0D, 1.0D), "the floor holds anywhere in the domain");
-    }
-
-    @Test
-    void purityDiscountDividesAndNeverHitsZero() {
-        double flat = 100.0D;
-        double neutral = CultivationXpCurve.discountedXpForGrade(0, 0, 0.0D,
-                0.1D, flat, 1.0D, 0.0D, 1.0D);
-        assertEquals(100L, neutral, "zero purity must divide by exactly 1");
-        assertEquals(100L, CultivationXpCurve.discountedXpForGrade(0, 0, -10.0D,
-                        0.1D, flat, 1.0D, 0.0D, 1.0D),
-                "a negative purity stat clamps to zero - no discount, no boost");
-        assertEquals(17L, CultivationXpCurve.discountedXpForGrade(0, 0, 50.0D,
-                        0.1D, flat, 1.0D, 0.0D, 1.0D),
-                "50 purity at 0.1 scale divides 100 by 6 = 16.67 -> 17");
-        assertEquals(9L, CultivationXpCurve.discountedXpForGrade(0, 0, 1000.0D,
-                        0.01D, flat, 1.0D, 0.0D, 1.0D),
-                "1000 purity at 0.01 scale divides 100 by 11 = 9.09 -> 9");
-        assertEquals(1L, CultivationXpCurve.discountedXpForGrade(0, 0, 1.0E9D,
-                        1.0D, flat, 1.0D, 0.0D, 1.0D),
-                "the discount floors at 1 point, like the raw curve");
-    }
-
-    @Test
-    void discountComposesWithTheDivineJump() {
-        // Realm 10 at the 4x jump costs 15377 raw; 99 purity at
-        // 0.01 scale divides that by 1.99, so the divine premium and
-        // the discount compose exactly once each.
-        long discounted = CultivationXpCurve.discountedXpForGrade(9, 0, 99.0D,
-                0.01D, BASE, REALM_MULTIPLIER, GRADE_STEP, DIVINE_JUMP);
-        assertEquals(7727L, discounted, "15377 / 1.99 = 7727.136 -> 7727");
-        assertTrue(discounted < cost(9, 0),
-                "a purity discount must never raise the cost");
     }
 }

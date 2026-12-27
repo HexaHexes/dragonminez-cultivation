@@ -17,10 +17,6 @@ import java.util.UUID;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.util.FakePlayer;
-import net.minecraft.world.entity.ai.attributes.Attribute;
-import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraft.resources.ResourceLocation;
 
 /**
  * Helpers shared by more than one GameTest class: the fake spirit
@@ -141,24 +137,6 @@ final class GameTestUtil {
      */
     static FakePlayer spiritPlayer(GameTestHelper helper, String name) {
         return new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), name));
-    }
-
-    /**
-     * The purity attribute under our namespace (every A69/A72
-     * assertion reads the same registered instance).
-     *
-     * @param name the attribute name ({@code ki_purity} /
-     *     {@code blood_purity})
-     * @return the registered attribute
-     */
-    static Attribute purityAttribute(String name) {
-        Attribute attribute = ForgeRegistries.ATTRIBUTES.getValue(
-                new ResourceLocation(DragonMineZCultivation.MOD_ID, name));
-        if (attribute == null) {
-            throw new IllegalStateException(
-                    name + " attribute must register");
-        }
-        return attribute;
     }
 
     /**

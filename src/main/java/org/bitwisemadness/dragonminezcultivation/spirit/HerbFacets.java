@@ -2,14 +2,13 @@
 package org.bitwisemadness.dragonminezcultivation.spirit;
 
 import java.util.Map;
-import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 
 /**
  * Which aspect each species' permanent eat pays (issue #2: the aspect
  * follows the herb species). The owner's reading of each crop - a
- * meteor strikes, an oozaru hauls, kaioshin fruit purifies ki - kept in
- * code beside the species table it belongs to (FLAG: candidate for the
- * eligible-species datapack file).
+ * meteor strikes, an oozaru hauls, kaioshin fruit feeds the ki path -
+ * kept in code beside the species table it belongs to (FLAG: candidate
+ * for the eligible-species datapack file).
  */
 public final class HerbFacets {
 
@@ -17,10 +16,10 @@ public final class HerbFacets {
             Map.entry("zenkai_lotus", "vit"),
             Map.entry("aura_lily", "pwr"),
             Map.entry("hermit_fern", "ene"),
-            Map.entry("kaioshin_fruit", AspectCatalog.KI_PURITY),
+            Map.entry("kaioshin_fruit", "pwr"),
             Map.entry("katchin_sprout", "res"),
             Map.entry("meteor_flower", "skp"),
-            Map.entry("namek_moss", AspectCatalog.BLOOD_PURITY),
+            Map.entry("namek_moss", "vit"),
             Map.entry("oozaru_root", "str"),
             Map.entry("senzu_blue", "ene"),
             Map.entry("senzu_red", "vit"),

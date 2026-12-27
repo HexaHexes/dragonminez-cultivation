@@ -19,8 +19,8 @@ import net.minecraftforge.registries.ForgeRegistries;
  * <p>Composition overwrites: DMZ derives health from battle power and
  * lore recalibrates the same values, so a gain adds to whatever
  * already exists and never replaces a base another system owns.
- * {@link #removeGain} takes a source back off - the death-clone path
- * rebuilds ki Purity with it, idempotent because it removes first.
+ * {@link #removeGain} takes a source back off, idempotent because it
+ * removes first.
  * DMZ's main stats are read base-only, so cultivation never writes
  * them here at all: realm/grade multiplies them through
  * {@code getTotalMultiplier} and focus feeding lands in BonusStats.</p>

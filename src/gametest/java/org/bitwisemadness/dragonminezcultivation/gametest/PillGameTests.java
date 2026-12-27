@@ -247,7 +247,7 @@ public final class PillGameTests {
         assertBoosted(data, base, "form", 4.0D, now);
         data.applyPillBoost(Track.ENERGY, 1.5D, now + 6000L);
         assertBoosted(data, base, "realm:energy", 6.0D, now);
-        assertBoosted(data, base, "aspect:ki_purity", 6.0D, now);
+        assertBoosted(data, base, "aspect:pwr", 6.0D, now);
         assertBoosted(data, base, "realm:physical", 4.0D, now);
         assertBoosted(data, base, "research:pills", 4.0D, now);
         data.applyPillBoost(Track.SPIRITUAL, 3.0D, now + 6000L);

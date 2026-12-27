@@ -32,9 +32,7 @@ import org.bitwisemadness.dragonminezcultivation.util.BonusValueFormat;
  * ENERGY covers PWR and ENE, and SPIRITUAL is attribute-less. The
  * aspect map answers the stats-page rows, whose aspects name the
  * track that feeds them: RES rides PHYSICAL because its payouts land
- * in DEF and STM, and the purity aspects ride their focus track so
- * the KPR/BPR rows state their realm factor (owner default - both
- * are cost divisors, their value itself never scales with realms).</p>
+ * in DEF and STM.</p>
  *
  * <p><b>Canon A72 - the spirit path boosts all 8 stats.</b> The
  * SPIRITUAL ladder gets its own factor, stepping by
@@ -42,8 +40,7 @@ import org.bitwisemadness.dragonminezcultivation.util.BonusValueFormat;
  * grade earned (the owner's "smaller scale" - half the physical/
  * energy step at the 0.5 default), and that factor multiplies
  * <b>every</b> stat key DMZ asks about on top of the stat's own track
- * factor ({@link #totalFactorForStat}), plus both purity divisors at
- * their cost funnels ({@code CultivationAttributes.effectiveDivisor}).
+ * factor ({@link #totalFactorForStat}).
  * The stat rows' own realm line keeps reading {@link #factorForStat}
  * (own track only), so a "Body Realm" line never absorbs the spirit
  * factor. Speed keeps its physical-only seam (not one of the ruled
@@ -83,10 +80,7 @@ public final class RealmGradeMultiplier {
     /**
      * The track an aspect feeds - the stats-page rows' side of the
      * same mapping (their aspects name their track, see the class
-     * doc for RES). The purity aspects ride their focus track so the
-     * KPR and BPR rows can state their realm factor (owner default:
-     * ki Purity -> ENERGY, blood Purity -> PHYSICAL, matching the
-     * focus picker's track lists).
+     * doc for RES).
      *
      * @param aspectId the aspect id
      * @return the owning track, or null when no realm scales it
@@ -96,8 +90,8 @@ public final class RealmGradeMultiplier {
             return null;
         }
         return switch (aspectId) {
-            case "str", "skp", "res", "vit", "blood_purity" -> Track.PHYSICAL;
-            case "pwr", "ene", "ki_purity" -> Track.ENERGY;
+            case "str", "skp", "res", "vit" -> Track.PHYSICAL;
+            case "pwr", "ene" -> Track.ENERGY;
             default -> null;
         };
     }
@@ -269,7 +263,7 @@ public final class RealmGradeMultiplier {
     }
 
     /**
-     * The spiritual factor on a player (the purity funnels' read).
+     * The spiritual factor on a player.
      *
      * @param player the holder (null reads 1.0)
      * @return the spiritual factor

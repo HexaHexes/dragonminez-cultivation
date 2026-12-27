@@ -290,7 +290,7 @@ public final class CultivationCommands {
      * The cultivation reset (canon A80 part 2): one path, or {@code
      * all} three, with the same optional trailing player selector
      * the setters take - the flagged scope is paths only, so stats,
-     * AP, purity and the focus ledger stay.
+     * AP and the focus ledger stay.
      *
      * @return the {@code reset} subtree
      */
