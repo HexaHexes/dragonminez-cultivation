@@ -42,7 +42,7 @@ package org.bitwisemadness.dragonminezcultivation.client;
  *       extras.</li>
  * </ul>
  *
- * <p>Minecraft-free (like {@link PurityValueColour}) so the
+ * <p>Minecraft-free so the
  * headless unit suite can pin the three decisions: realm-only
  * reads white, a stock multiplier reads yellow, both together
  * read yellow.</p>

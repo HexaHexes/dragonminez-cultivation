@@ -20,7 +20,6 @@ import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
-import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 import org.bitwisemadness.dragonminezcultivation.growth.StatGrowthTrickle;
 import org.bitwisemadness.dragonminezcultivation.realm.Track;
 import org.bitwisemadness.dragonminezcultivation.util.BonusValueFormat;
@@ -28,15 +27,13 @@ import org.bitwisemadness.dragonminezcultivation.util.NoCapCurve;
 
 /**
  * The focus system's aspect vocabulary (owner ruling: the focus
- * re-homes to DMZ's six main stats plus the two purity sub-stats):
- * every aspect id the picker offers maps to the attribute whose
+ * re-homes to DMZ's six main stats): every
+ * aspect id the picker offers maps to the attribute whose
  * current value drives its no-cap curve, and every payout lands as a
- * DMZ bonus stat - except the purities, which keep their modifier.
+ * DMZ bonus stat.
  *
- * <p>Physical aspects are STR, SKP, RES, VIT and BLOOD PURITY; energy
- * aspects are PWR, ENE and KI PURITY (the additive discount layer the
- * ki density/purity pair used to split across - density and purity
- * aspects cease to exist). The six main-stat aspects stop writing
+ * <p>Physical aspects are STR, SKP, RES and VIT; energy
+ * aspects are PWR and ENE. The six main-stat aspects stop writing
  * attribute bases (owner ruling: realm/grade multipliers replace the
  * flat feeding): each landed pay upserts one entry through DMZ's
  * universal {@code addBonusSplit} writer - it routes RES to DEF+STM
@@ -58,16 +55,9 @@ public final class AspectCatalog {
     /** The modifier source label (stable - it keys the modifier UUID). */
     public static final String SOURCE = "dragonminez_cultivation_focus";
 
-    /** The ki Purity aspect id (the paused rename, folded in here). */
-    public static final String KI_PURITY = "ki_purity";
-
-    /** The blood Purity aspect id (the 8th-stat ruling). */
-    public static final String BLOOD_PURITY = "blood_purity";
-
     /** Every aspect id, in picker order (config keys follow this list). */
     public static final List<String> IDS = List.of(
-            "str", "skp", "res", "vit", "pwr", "ene", KI_PURITY,
-            BLOOD_PURITY);
+            "str", "skp", "res", "vit", "pwr", "ene");
 
     private static final Map<String, Aspect> ASPECTS = Map.ofEntries(
             Map.entry("str",
@@ -81,16 +71,11 @@ public final class AspectCatalog {
             Map.entry("pwr",
                     new Aspect("pwr", "dragonminez:ki_power")),
             Map.entry("ene",
-                    new Aspect("ene", "dragonminez:energy")),
-            Map.entry(KI_PURITY, new Aspect(KI_PURITY,
-                    "dragonminez_cultivation:ki_purity")),
-            Map.entry(BLOOD_PURITY, new Aspect(BLOOD_PURITY,
-                    "dragonminez_cultivation:blood_purity")));
+                    new Aspect("ene", "dragonminez:energy")));
 
     private static final Map<Track, List<String>> TRACK_ASPECTS = Map.of(
-            Track.PHYSICAL, List.of("str", "skp", "res", "vit",
-                    BLOOD_PURITY),
-            Track.ENERGY, List.of("pwr", "ene", KI_PURITY),
+            Track.PHYSICAL, List.of("str", "skp", "res", "vit"),
+            Track.ENERGY, List.of("pwr", "ene"),
             Track.SPIRITUAL, List.of());
 
     /** Aspect ids and attributes already reported (log once). */
@@ -100,7 +85,7 @@ public final class AspectCatalog {
     }
 
     /**
-     * @param id the aspect id ({@code str} ... {@code blood_purity})
+     * @param id the aspect id ({@code str} ... {@code ene})
      * @return the aspect, or null for an unknown id
      */
     public static Aspect get(String id) {
@@ -157,10 +142,9 @@ public final class AspectCatalog {
      * server retunes the knob to two).
      *
      * <p>Lives here rather than on the client row helper because the
-     * purity rows hand-build their extras and the headless suite
-     * must grade this text: this class carries no client type, so a
-     * dedicated server can load it ({@code PurityRows} cannot - its
-     * methods reach {@code Minecraft}).
+     * headless suite must grade this text: this class carries no
+     * client type, so a
+     * dedicated server can load it.
      * </p>
      *
      * @param total the ledger total this line states
@@ -251,14 +235,8 @@ public final class AspectCatalog {
         if (delta <= 0.0D) {
             return false;
         }
-        if (KI_PURITY.equals(aspect.id())
-                || BLOOD_PURITY.equals(aspect.id())) {
-            // The purities pay their modifier, never a bonus entry.
-            AttributeWrites.addGain(instance, SOURCE, delta);
-        } else {
-            payBonus(stats.getBonusStats(), aspect.id(),
-                    data.focusGain(aspect.id()) + delta);
-        }
+        payBonus(stats.getBonusStats(), aspect.id(),
+                data.focusGain(aspect.id()) + delta);
         // The menu's per-path stat line reads this: only the delta
         // that actually landed counts as this path's contribution.
         data.addFocusGain(aspect.id(), delta);

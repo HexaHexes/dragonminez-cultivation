@@ -17,13 +17,9 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
-import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
-import org.bitwisemadness.dragonminezcultivation.attribute.PurityPurchase;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
-import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
 import org.bitwisemadness.dragonminezcultivation.focus.FocusWriters;
-import org.bitwisemadness.dragonminezcultivation.growth.StatGrowthTrickle;
 import org.bitwisemadness.dragonminezcultivation.meditation.MeditationYield;
 import org.bitwisemadness.dragonminezcultivation.network.BreakthroughC2S;
 import org.bitwisemadness.dragonminezcultivation.realm.CultivationXpCurve;
@@ -35,11 +31,11 @@ import org.bitwisemadness.dragonminezcultivation.weather.StormWeather;
 /**
  * Canon A79 (+ A79.1/A79.2 + A77.4 + A88/A88.1): the per-grade
  * per-realm experience curve wired into the advancement flow - the
- * five {@code xpCurve} knobs at their owner-set defaults (base 100,
- * realm 2.2, grade step 0.16, divine 4.0, purity 0), progress as
+ * four {@code xpCurve} knobs at their owner-set defaults (base 100,
+ * realm 2.2, grade step 0.16, divine 4.0), progress as
  * RAW XP whose grade boundaries and breakthrough gate derive from
- * the curve on every read, the divine band's jump, the purity
- * discount priced at accrual, the knobs reshaping grade-up and
+ * the curve on every read, the divine band's jump,
+ * the knobs reshaping grade-up and
  * realm-up costs, and the stat-growth trickle (1 stat point = 1
  * meridian, growth.statTrickleRatio). The pure formula - including
  * the A79.2 twelve-cell owner table - is pinned by the unit suite
@@ -71,7 +67,7 @@ public final class XpCurveGameTests {
      * its 1:1 default, the shipped ladder metered meridian-by-
      * meridian through the live seam (100 / ... / 328 in realm 1,
      * the 1,753-XP realm total, the 220-XP realm-2 step), the divine
-     * band's 4x jump, the purity path mapping, and the trickle ratio
+     * band's 4x jump, and the trickle ratio
      * switched off. The only config WRITE here is A88.1's off-state
      * pin: knob mutations storm the shared server config and poison
      * sibling tests' config-off restores (flagged for the fleet).
@@ -82,7 +78,6 @@ public final class XpCurveGameTests {
         statGrowthTricklesOneToOne(helper);
         meterDefaultRealm(helper);
         meterDivineBand(helper);
-        purityPathMapping(helper);
         statTrickleSwitchesOff(helper);
         helper.succeed();
     }
@@ -764,10 +759,9 @@ public final class XpCurveGameTests {
     }
 
     /**
-     * Config knobs read (canon A79/A79.1/A79.2/A79.4.6/A88.1): the
+     * Config knobs read (canon A79/A79.1/A79.2/A88.1): the
      * four curve parameters at the owner's defaults (100 / 2.2 /
-     * 0.16 / 4.0), the shared purity discount (0.0000429 - the same
-     * knob the cost funnels divide by), the realm-1 total their sum
+     * 0.16 / 4.0), the realm-1 total their sum
      * pins (1,753), the accrual rate, and the stat-trickle ratio at
      * its 1:1 default.
      *
@@ -792,13 +786,6 @@ public final class XpCurveGameTests {
             throw new IllegalStateException("xpCurve.divineJump must default to"
                     + " the owner's 4.0 (A79.1), got "
                     + CultivationConfig.xpDivineJump());
-        }
-        if (Math.abs(CultivationConfig.purityDiscountScale() - 0.0000429D)
-                > 1.0E-12D) {
-            throw new IllegalStateException("purity.discountScale must default to"
-                    + " the owner's 0.0000429 - the shared 30%-at-10000"
-                    + " discount (A79.4.6), got "
-                    + CultivationConfig.purityDiscountScale());
         }
         if (Math.abs(CultivationConfig.progressRateMultiplier() - 1.0D)
                 > 1.0E-12D) {
@@ -829,10 +816,11 @@ public final class XpCurveGameTests {
 
     /**
      * Canon A88/A88.1: stat dynamic growth trickles 1:1 into the
-     * related path's realm - focus yields, AP purchases and the
-     * breakthrough grant each pay their growth points, only the
-     * mapped path moves, and the spiritual path (which owns no stat
-     * aspects) never receives.
+     * related path's realm - focus yields and AP purchases pay (or
+     * refuse to pay) their growth points, only the mapped path
+     * moves, the spiritual path (which owns no stat aspects) never
+     * receives, and a breakthrough opens the fresh realm at exactly
+     * zero (the realm/grade IS the reward - no grant rides along).
      *
      * @param helper the running test
      */
@@ -859,60 +847,44 @@ public final class XpCurveGameTests {
         GameTestUtil.expectNear(data.layerProgress(Track.SPIRITUAL), 0.0D,
                 "the spiritual path owns no stats (flagged) and must not move");
 
-        // The purity rows' growth converts to its anchor-point
-        // vocabulary before trickling onto the energy path. The yield
-        // stays small so the trickle lands inside the realm's ceiling.
-        if (!FocusWriters.pay(player, data,
-                MeditationYield.parseFocus("aspect:" + AspectCatalog.KI_PURITY),
-                0.01D)) {
-            throw new IllegalStateException("the ki Purity aspect must pay");
-        }
-        double kiPoints = StatGrowthTrickle.growthPoints(
-                AspectCatalog.KI_PURITY, data.focusGain(AspectCatalog.KI_PURITY));
-        GameTestUtil.expectNear(data.layerProgress(Track.ENERGY),
-                GameTestUtil.accrual(player, kiPoints),
-                "ki Purity points must trickle 1:1 into ENERGY, times the"
-                        + " A107 figure");
-        GameTestUtil.expectNear(data.layerProgress(Track.PHYSICAL),
-                GameTestUtil.accrual(player, strGrowth),
-                "physical progress must not move on energy growth, times"
-                        + " the A107 figure");
-
         // Canon A88.2: AP purchases are EXCLUDED from the trickle -
-        // the stat grows, the meridians do not.
+        // the stat grows, the meridians do not. The AP sink buys DMZ
+        // base stats the way IncreaseStatC2S does, then burns the AP.
         StatsData stats = player.getCapability(StatsCapability.INSTANCE)
                 .resolve()
                 .orElseThrow(() -> new IllegalStateException("StatsData missing"));
-        double divisorBefore = CultivationAttributes.purityValue(
-                player, AspectCatalog.KI_PURITY);
+        double strBefore = stats.getStats().getStrength();
+        double ledgerBefore = data.focusGain("str");
         stats.getResources().addPendingAttributePoints(3);
-        if (PurityPurchase.buy(player, AspectCatalog.KI_PURITY, 3) != 3) {
-            throw new IllegalStateException("the AP purchase must spend three"
-                    + " points on ki Purity");
+        stats.getStats().addStrength(3);
+        stats.getResources().removePendingAttributePoints(3);
+        if (stats.getStats().getStrength() <= strBefore) {
+            throw new IllegalStateException("the AP purchase must grow the stat");
         }
-        if (CultivationAttributes.purityValue(player,
-                AspectCatalog.KI_PURITY) <= divisorBefore) {
-            throw new IllegalStateException("the purchase must grow the stat");
+        if (stats.getResources().getPendingAttributePoints() != 0) {
+            throw new IllegalStateException(
+                    "the purchase must burn the pending points, got "
+                            + stats.getResources().getPendingAttributePoints());
         }
-        GameTestUtil.expectNear(data.layerProgress(Track.ENERGY),
-                GameTestUtil.accrual(player, kiPoints),
+        if (data.focusGain("str") != ledgerBefore) {
+            throw new IllegalStateException(
+                    "an AP purchase must not ledger focus growth");
+        }
+        GameTestUtil.expectNear(data.layerProgress(Track.PHYSICAL),
+                GameTestUtil.accrual(player, strGrowth),
                 "an AP purchase must trickle 0 meridians (A88.2), so the"
-                        + " energy path stays at its A107 figure");
+                        + " physical path stays at its A107 figure");
 
-        // The grant fires through the same pay seam: the ladder
-        // resets first, so the fresh realm opens with exactly the
-        // grant's growth (0 == 0 when the gain knob is off).
+        // A breakthrough opens the fresh realm at exactly zero: the
+        // realm/grade IS the reward (no grant rides along), and the
+        // ladder reset wipes whatever the filled realm held.
         GameTestUtil.fillTrack(data, Track.PHYSICAL);
         if (!data.tryBreakthrough(player, Track.PHYSICAL)) {
             throw new IllegalStateException("a filled physical realm must"
                     + " break through");
         }
-        GameTestUtil.expectNear(data.layerProgress(Track.PHYSICAL),
-                GameTestUtil.accrual(player, StatGrowthTrickle.growthPoints(
-                        AspectCatalog.BLOOD_PURITY,
-                        data.focusGain(AspectCatalog.BLOOD_PURITY))),
-                "the breakthrough grant must open the new realm with its"
-                        + " growth points, times the A107 figure");
+        GameTestUtil.expectNear(data.layerProgress(Track.PHYSICAL), 0.0D,
+                "the fresh realm must open at zero, times the A107 figure");
     }
 
     /**
@@ -1071,64 +1043,6 @@ public final class XpCurveGameTests {
     }
 
     /**
-     * The purity path mapping (canons A79/A88): ki Purity points
-     * read on the energy path, blood Purity on the physical path,
-     * the purity-less spiritual path reads 0, and a purity delta
-     * converts to the row's anchor-point vocabulary while a main
-     * stat passes through in its own units - the stat both the A79
-     * discount and the A88 trickle consume. NO config is written
-     * here: knob mutations storm the shared server config and
-     * poison sibling tests' config-off restores (flagged for the
-     * fleet; the discount's math is pinned by the unit suite).
-     *
-     * @param helper the running test
-     */
-    private static void purityPathMapping(GameTestHelper helper) {
-        Player player = helper.makeMockPlayer();
-
-        // 1.9 divisor = 1000 stat points at the default anchor.
-        player.getAttribute(CultivationAttributes.KI_PURITY.get())
-                .setBaseValue(1.9D);
-        GameTestUtil.expectNear(
-                CultivationAttributes.xpPurityPoints(player, Track.ENERGY),
-                1000.0D, "ki Purity stat points");
-        GameTestUtil.expectNear(
-                CultivationAttributes.xpPurityPoints(player, Track.PHYSICAL),
-                0.0D, "blood Purity is untouched on this player");
-        if (CultivationAttributes.xpPurityPoints(
-                player, Track.SPIRITUAL) != 0.0D) {
-            throw new IllegalStateException("the spiritual path has no purity"
-                    + " stat, so its discount stat must read 0");
-        }
-
-        double delta = 0.09D;
-        GameTestUtil.expectNear(StatGrowthTrickle.growthPoints(
-                        AspectCatalog.KI_PURITY, delta),
-                delta * 10000.0D / 9.0D,
-                "a purity delta must convert to anchor points");
-        GameTestUtil.expectNear(
-                StatGrowthTrickle.growthPoints("str", delta), delta,
-                "a main-stat delta must pass through in stat units");
-
-        // The shared discount is LIVE (canon A79.4.6): the full stat
-        // value - 10000 points - divides accrual and cost by 1.429
-        // (the owner's 30% discount), so 100 points bank 142.9.
-        player.getAttribute(CultivationAttributes.KI_PURITY.get())
-                .setBaseValue(10.0D);
-        GameTestUtil.expectNear(
-                CultivationAttributes.xpPurityPoints(player, Track.ENERGY),
-                10000.0D, "the full stat value must read 10000 points");
-        GameTestUtil.expectNear(
-                CultivationAttributes.effectiveDivisor(player,
-                        AspectCatalog.KI_PURITY),
-                1.429D, "the cost divisor at full value must be 1.429");
-        CultivationData data = data(player);
-        pay(player, data, Track.ENERGY, 100.0D);
-        GameTestUtil.expectNear(data.layerProgress(Track.ENERGY), 142.9D,
-                "100 points at the full-stat divisor must bank 142.9");
-    }
-
-    /**
      * The trickle ratio's off state (canon A88.1): at 0 the growth
      * still lands on the stat, but no meridians move - the knob is
      * the channel's gate.
@@ -1220,7 +1134,7 @@ public final class XpCurveGameTests {
      * the meditation payout uses - on one track, and fails loudly if
      * the write's paid flag disagrees with the ladder it moved.
      *
-     * @param player the paying holder (carries the purity stat)
+     * @param player the paying holder
      * @param data the holder's cultivation state
      * @param track the path being paid
      * @param points the meridians to pay

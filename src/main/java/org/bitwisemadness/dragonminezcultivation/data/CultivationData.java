@@ -8,8 +8,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.CapabilityManager;
@@ -20,13 +18,9 @@ import net.minecraftforge.common.capabilities.RegisterCapabilitiesEvent;
 import net.minecraftforge.common.util.LazyOptional;
 import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.bitwisemadness.dragonminezcultivation.DragonMineZCultivation;
-import org.bitwisemadness.dragonminezcultivation.attribute.CultivationAttributes;
 import org.bitwisemadness.dragonminezcultivation.config.CultivationConfig;
 import org.bitwisemadness.dragonminezcultivation.divinity.DivineForms;
-import org.bitwisemadness.dragonminezcultivation.focus.AspectCatalog;
-import org.bitwisemadness.dragonminezcultivation.growth.AttributeWrites;
 import org.bitwisemadness.dragonminezcultivation.progression.EntryProgress;
 import org.bitwisemadness.dragonminezcultivation.progression.ProgressionManager;
 import org.bitwisemadness.dragonminezcultivation.realm.CultivationXpCurve;
@@ -48,8 +42,7 @@ import org.bitwisemadness.dragonminezcultivation.util.MultiplierStat;
  * breakthrough gate derive from {@code xpForGrade} on every read), and
  * wait at the ceiling until a breakthrough advances the tier. Point
  * payouts (the realm focus and the world trickle) land through
- * {@link #addProgressPoints}, which prices the holder's purity through
- * canon A79's discount at accrual. A
+ * {@link #addProgressPoints}. A
  * breakthrough writes no attribute of its own any more (owner ruling:
  * realm/grade IS the reward - it multiplies DMZ's stats through
  * {@link org.bitwisemadness.dragonminezcultivation.realm.RealmGradeMultiplier}),
@@ -74,7 +67,6 @@ public final class CultivationData {
     private static final String KEY_PILL_EXPIRY = "pillExpiry";
     private static final String KEY_HERB_GRANTS = "herbGrants";
     private static final String KEY_HERB_GRANT_TOTAL = "herbGrantTotal";
-    private static final String KEY_PURITY_AP = "purityAp";
 
     private static final int TRACKS = Track.values().length;
 
@@ -98,7 +90,6 @@ public final class CultivationData {
     private final Map<String, Integer> research = new HashMap<>();
     private final Map<String, Double> researchProgress = new HashMap<>();
     private final Map<String, Double> focusGains = new HashMap<>();
-    private final Map<String, Integer> purityAp = new HashMap<>();
     private int meditationStage = -1;
     private Track pillPath;
     private double pillMultiplier = 1.0D;
@@ -244,7 +235,7 @@ public final class CultivationData {
     }
 
     /**
-     * @param aspectId the aspect id ({@code str} ... {@code ki_purity})
+     * @param aspectId the aspect id ({@code str} ... {@code ene})
      * @return the accumulated focus gain for that aspect (0 when the
      *     path has never paid it out)
      */
@@ -263,7 +254,7 @@ public final class CultivationData {
      * the ledger always mirrors the single SOURCE modifier the death
      * clone rebuilds from.
      *
-     * @param aspectId the aspect id ({@code str} ... {@code ki_purity})
+     * @param aspectId the aspect id ({@code str} ... {@code ene})
      * @param amount the total this aspect now holds (0 or less clears)
      */
     public void setFocusGain(String aspectId, double amount) {
@@ -274,39 +265,6 @@ public final class CultivationData {
             focusGains.remove(aspectId);
         } else {
             focusGains.put(aspectId, amount);
-        }
-        dirty = true;
-    }
-
-    /**
-     * The pending attribute points a purity stat was actually bought
-     * with (canon A80's relocate refund): only this AP-funded share
-     * converts back to AP, so a relocate can never mint points from
-     * the cultivation payouts the same stat also carries.
-     *
-     * @param aspectId the purity aspect ({@code ki_purity} /
-     *     {@code blood_purity})
-     * @return the AP spent on it (0 when nothing was bought here)
-     */
-    public int purityApSpent(String aspectId) {
-        return aspectId == null ? 0
-                : purityAp.getOrDefault(aspectId, 0);
-    }
-
-    /**
-     * Records (or clears) the AP a purity stat was bought with.
-     *
-     * @param aspectId the purity aspect
-     * @param amount the whole AP spent (0 or less clears the entry)
-     */
-    public void setPurityApSpent(String aspectId, int amount) {
-        if (aspectId == null) {
-            return;
-        }
-        if (amount <= 0) {
-            purityAp.remove(aspectId);
-        } else {
-            purityAp.put(aspectId, amount);
         }
         dirty = true;
     }
@@ -330,7 +288,7 @@ public final class CultivationData {
 
     /**
      * Wipes every path - the {@code all} form of the A80 reset.
-     * Purity attributes, AP purchases, the focus ledger, research
+     * AP purchases, the focus ledger, research
      * and the skill banks stay (flagged scope: paths only).
      */
     public void resetAllTracks() {
@@ -638,19 +596,16 @@ public final class CultivationData {
 
     /**
      * Adds one payout of grade points (meridians, canon A79/A77.4) to
-     * a track: the holder's purity stat prices the payout through the
-     * A79 discount, applied at ACCRUAL so every threshold stays raw
-     * (canon A77.4 - the display's denominator and the spend side's
-     * boundaries both read the un-discounted curve). One meridian
-     * counts {@code 1 + purity x xpCurve.purityScale} toward the
-     * grade; at the shipped 0 scale this is a plain XP add. This is
+     * a track: the payout lands raw at accrual (canon A77.4 - the
+     * display's denominator and the spend side's boundaries both read
+     * the un-discounted curve). This is
      * the single points seam - the realm focus and the world trickle
      * both land here. Canon A107 composes the player's TP multiplier
      * here too, through {@link #speedFactor}: one figure, one seam,
      * so the meridian rate follows the character screen's Multiplier.
      *
-     * @param holder the cultivator carrying the purity stat (null
-     *     reads as no purity, so no discount)
+     * @param holder the cultivator whose TP multiplier the payout
+     *     composes (may be null - the rate then runs unmodified)
      * @param track the track
      * @param basePoints the unscaled meridians this payout carries
      * @return the meridians actually applied (0 when disabled or the
@@ -665,12 +620,9 @@ public final class CultivationData {
         if (ladder == null || tiers[track.ordinal()] > ladder.lastIndex()) {
             return 0.0D;
         }
-        double purityStat = CultivationAttributes.xpPurityPoints(holder, track);
-        double factor = 1.0D + Math.max(0.0D, purityStat)
-                * CultivationConfig.purityDiscountScale();
         int tierIndex = tierIndexOf(track, ladder);
         double amount = basePoints * CultivationConfig.progressRateMultiplier()
-                * factor * speedFactor(holder);
+                * speedFactor(holder);
         double room = realmXpTotal(ladder, tierIndex) - progress[track.ordinal()];
         double applied = Math.min(amount, room);
         if (applied > 0.0D) {
@@ -824,7 +776,7 @@ public final class CultivationData {
     /**
      * One realm's full curve cost on a ladder (canon A77.4): the sum
      * of every grade's raw {@link CultivationXpCurve#xpForGrade} -
-     * thresholds stay raw; purity prices accrual only.
+     * thresholds stay raw.
      *
      * @param ladder the resolved ladder
      * @param tierIndex the zero-based tier
@@ -918,8 +870,7 @@ public final class CultivationData {
      * same boundaries A79's fill and breakthrough gate use). The
      * write marks the state dirty, so the tick flush syncs it and
      * the capability NBT carries the lowered tier/progress through
-     * death and relog - nothing rebuilds the spent progress (the
-     * purity restore only re-applies the aspect ledger).
+     * death and relog - nothing rebuilds the spent progress.
      *
      * @param track the track to draw from
      * @param meridians the price in meridians
@@ -1065,16 +1016,10 @@ public final class CultivationData {
      * the breakthrough reward now (owner ruling: the flat attribute
      * gains are gone - the multiplier they would have bought lives in
      * {@code RealmGradeMultiplier}), so nothing else is written to the
-     * six main stats. Canon A69 adds ONE exception: the breakthrough's
-     * path purity aspect takes a configured step (purity is a modifier
-     * stat, not one of the ruled attributes - flagged for owner), paid
-     * through {@link AspectCatalog#pay} so the no-cap curve, the
-     * {@code focusGains} ledger and the single SOURCE modifier apply -
-     * the same seam an AP purchase and an aspect-focus payout land in,
-     * so the channels compose without double-counting.
+     * six main stats.
      *
-     * @param holder the breakthrough's holder (the purity grant needs
-     *     a player; a null or non-player holder just skips the grant)
+     * @param holder the breakthrough's holder (unused - kept for the
+     *     call sites' shape)
      * @param track the track
      * @return true when the breakthrough happened
      */
@@ -1085,34 +1030,7 @@ public final class CultivationData {
         tiers[track.ordinal()]++;
         progress[track.ordinal()] = 0.0D;
         dirty = true;
-        grantBreakthroughPurity(holder, track);
         return true;
-    }
-
-    /**
-     * Canon A69's dynamic-growth step: the track's purity aspect
-     * ({@code blood Purity} on the physical ladder, {@code ki
-     * Purity} on the energy ladder; the spiritual ladder has no
-     * purity) takes the configured gain through the normal aspect
-     * payout - curve, ledger and modifier included. A zero knob, a
-     * non-player holder or a spiritual breakthrough pays nothing.
-     *
-     * @param holder the breakthrough's holder
-     * @param track the track that broke through
-     */
-    private static void grantBreakthroughPurity(LivingEntity holder, Track track) {
-        double gain = CultivationConfig.purityBreakthroughGain();
-        if (!(gain > 0.0D) || !(holder instanceof Player player)) {
-            return;
-        }
-        String purity = switch (track) {
-            case PHYSICAL -> AspectCatalog.BLOOD_PURITY;
-            case ENERGY -> AspectCatalog.KI_PURITY;
-            case SPIRITUAL -> null;
-        };
-        if (purity != null) {
-            AspectCatalog.pay(player, purity, gain);
-        }
     }
 
     /**
@@ -1148,11 +1066,6 @@ public final class CultivationData {
             gainsTag.putDouble(entry.getKey(), entry.getValue());
         }
         tag.put(KEY_FOCUS_GAINS, gainsTag);
-        CompoundTag apTag = new CompoundTag();
-        for (Map.Entry<String, Integer> entry : purityAp.entrySet()) {
-            apTag.putInt(entry.getKey(), entry.getValue());
-        }
-        tag.put(KEY_PURITY_AP, apTag);
         tag.putString(KEY_PILL_PATH, pillPathId());
         tag.putDouble(KEY_PILL_MULTIPLIER, pillMultiplier);
         tag.putLong(KEY_PILL_EXPIRY, pillExpiry);
@@ -1209,13 +1122,6 @@ public final class CultivationData {
                 focusGains.put(key, gainsTag.getDouble(key));
             }
         }
-        purityAp.clear();
-        if (tag.contains(KEY_PURITY_AP, CompoundTag.TAG_COMPOUND)) {
-            CompoundTag apTag = tag.getCompound(KEY_PURITY_AP);
-            for (String key : apTag.getAllKeys()) {
-                purityAp.put(key, apTag.getInt(key));
-            }
-        }
         String savedPill = tag.contains(KEY_PILL_PATH)
                 ? tag.getString(KEY_PILL_PATH) : "";
         pillPath = savedPill.isEmpty() ? null : Track.byId(savedPill).orElse(null);
@@ -1248,8 +1154,6 @@ public final class CultivationData {
         researchProgress.putAll(other.researchProgress);
         focusGains.clear();
         focusGains.putAll(other.focusGains);
-        purityAp.clear();
-        purityAp.putAll(other.purityAp);
         pillPath = other.pillPath;
         pillMultiplier = other.pillMultiplier;
         pillExpiry = other.pillExpiry;
@@ -1278,13 +1182,12 @@ public final class CultivationData {
     /**
      * Keeps cultivation across death and respawn (game bus). The
      * AttributeMap does not travel with the clone (vanilla copies no
-     * attributes, DMZ clones only StatsData), so the purity divisors are
-     * rebuilt from the ledger - remove first, then re-add, which keeps
-     * the rebuild idempotent across death and dimension changes alike.
-     * The pill boost does NOT survive death: vanilla clears mob effects
-     * on respawn (ServerPlayer.copyFrom carries none), so the internal
-     * state dies with the HUD line (canon A30) instead of paying out
-     * invisibly.
+     * attributes, DMZ clones only StatsData), so nothing of ours is
+     * rebuilt on it - the cultivation state itself rides
+     * {@link #copyFrom}. The pill boost does NOT survive death: vanilla
+     * clears mob effects on respawn (ServerPlayer.copyFrom carries
+     * none), so the internal state dies with the HUD line (canon A30)
+     * instead of paying out invisibly.
      *
      * @param event the clone event
      */
@@ -1299,36 +1202,6 @@ public final class CultivationData {
                 revived.clearPillBoost();
             }
         }
-        if (revived != null) {
-            restorePurity(event.getEntity(), revived, AspectCatalog.KI_PURITY);
-            restorePurity(event.getEntity(), revived,
-                    AspectCatalog.BLOOD_PURITY);
-        }
-    }
-
-    /**
-     * Re-applies one accumulated purity gain as the cultivation
-     * modifier on the clone's fresh AttributeMap.
-     *
-     * @param player the clone receiving the divisor
-     * @param data their cultivation state (carries the ledger)
-     * @param aspectId the purity aspect ({@code ki_purity} / {@code blood_purity})
-     */
-    private static void restorePurity(Player player, CultivationData data,
-                                      String aspectId) {
-        double gain = data.focusGain(aspectId);
-        if (gain <= 0.0D) {
-            return;
-        }
-        Attribute attribute = ForgeRegistries.ATTRIBUTES.getValue(
-                new ResourceLocation(DragonMineZCultivation.MOD_ID, aspectId));
-        AttributeInstance instance = attribute == null
-                ? null : player.getAttribute(attribute);
-        if (instance == null) {
-            return;
-        }
-        AttributeWrites.removeGain(instance, AspectCatalog.SOURCE);
-        AttributeWrites.addGain(instance, AspectCatalog.SOURCE, gain);
     }
 
     /**

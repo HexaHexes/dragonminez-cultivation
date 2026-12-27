@@ -8,9 +8,8 @@ package org.bitwisemadness.dragonminezcultivation.realm;
  * <p>The owner's formula, verbatim in shape:
  * {@code baseXp x (divineJump when the realm is divine) x
  * realmMultiplier^realm x (1 + gradeStep)^grade}, rounded to whole
- * points and never below 1; the discounted variant divides that cost
- * by {@code 1 + purityStat x purityScale} (a negative stat reads as
- * zero). The five parameters arrive from the {@code xpCurve} server
+ * points and never below 1. The five parameters arrive from the
+ * {@code xpCurve} server
  * config at the call site - this class holds no config and no
  * Minecraft types, exactly like {@link GradeSteps}, so the unit
  * suite grades the formula directly.</p>
@@ -43,8 +42,8 @@ public final class CultivationXpCurve {
     }
 
     /**
-     * The points one grade of one realm costs before any purity
-     * discount - the owner's {@code xpForGrade}, adapted only in
+     * The points one grade of one realm costs - the owner's
+     * {@code xpForGrade}, adapted only in
      * that the clamps are plain Java ({@code Mth.clamp} needs no
      * Minecraft import to reproduce: min of max of value and floor).
      *
@@ -67,33 +66,6 @@ public final class CultivationXpCurve {
         double raw = baseXp * domainMult * Math.pow(realmMultiplier, r)
                 * Math.pow(1.0D + gradeStep, g);
         return Math.max(1L, Math.round(raw));
-    }
-
-    /**
-     * The same cost after the holder's purity discount (canon A79):
-     * divided by {@code 1 + purityStat x purityScale}, rounded, and
-     * never below 1 - a purity stat at or below zero divides by
-     * exactly 1, so a path without a purity stat (spiritual) pays
-     * the undiscounted cost.
-     *
-     * @param realmIndex the zero-based realm, clamped to 0..11
-     * @param gradeIndex the zero-based grade, clamped to 0..8
-     * @param purityStat the holder's purity stat for this path
-     * @param purityScale the configured discount scale
-     * @param baseXp the points the first mortal grade costs
-     * @param realmMultiplier the growth factor per realm climbed
-     * @param gradeStep the growth per grade
-     * @param divineJump the divine-band multiplier
-     * @return the whole points, never below 1
-     */
-    public static long discountedXpForGrade(int realmIndex, int gradeIndex,
-                                            double purityStat, double purityScale,
-                                            double baseXp, double realmMultiplier,
-                                            double gradeStep, double divineJump) {
-        long base = xpForGrade(realmIndex, gradeIndex, baseXp, realmMultiplier,
-                gradeStep, divineJump);
-        double divisor = 1.0D + Math.max(0.0D, purityStat) * purityScale;
-        return Math.max(1L, Math.round(base / divisor));
     }
 
     /**

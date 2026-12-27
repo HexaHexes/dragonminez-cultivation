@@ -7,7 +7,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import org.bitwisemadness.dragonminezcultivation.client.PurityRows;
+import org.bitwisemadness.dragonminezcultivation.client.CultivationLine;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -46,7 +46,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * one tooltip at a time - and the line joins the {@code extras}
  * list before the {@code Tip} is built, so no record type of theirs
  * is referenced. The line itself (and the row -> aspect table for
- * the left plate) lives in {@link PurityRows}: this class may only
+ * the left plate) lives in {@link CultivationLine}: this class may only
  * merge <b>private</b> members into its target, so anything another
  * mixin must call sits in the plain class and this mixin calls into
  * it.</p>
@@ -66,12 +66,11 @@ public final class StatsCultivationBonusMixin {
      * The statistics rows in order (their {@code STATISTICS}): the
      * aspects whose track feeds that row, for the realm factor. RES
      * drives stamina, defense and speed, SKP the strike row (and
-     * overhaul's SPD row), and ki Purity rides the ENE row - ENE
-     * answers first, so the row reads the ENERGY factor.
+     * overhaul's SPD row), ENE the energy row.
      */
     private static final String[][] ROW_ADDS = {
         {"str"}, {"skp"}, {"res"}, {"res"}, {"vit"}, {"pwr"},
-        {"ene", "ki_purity"}, {"res", "skp"}
+        {"ene"}, {"res", "skp"}
     };
 
     private StatsCultivationBonusMixin() {
@@ -123,7 +122,7 @@ public final class StatsCultivationBonusMixin {
         if (row < 0 || row >= ROW_ADDS.length) {
             return extras;
         }
-        cultivation$place(extras, PurityRows.cultivationLine(ROW_ADDS[row]));
+        cultivation$place(extras, CultivationLine.line(ROW_ADDS[row]));
         return extras;
     }
 

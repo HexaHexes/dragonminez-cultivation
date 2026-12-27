@@ -263,9 +263,12 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     // pack-override / malformed-pack fallback) = 139, + the three canon
     // A117 Character Slots tests (the seen-character decision seam, the
     // switch-reaction teardown, the live-API fresh account proof) = 142,
-    // matching the forge @GameTest count (the neoforge SmokeGameTests
-    // variant is stonecutter-commented and never registers here).
-    def expectedTests = 144
+    // + the two pins that followed = 144, - the purity removal (the 13
+    // PurityGameTests and ResetGameTests' two DMZ-stat-reset purity
+    // tests) = 129, matching the forge @GameTest count (the neoforge
+    // SmokeGameTests variant is stonecutter-commented and never
+    // registers here).
+    def expectedTests = 129
     doFirst {
         // Issue #87 (subsumes #65's serverconfig delete): a killed batch
         // leaves run/world poisoned for every later local batch - a

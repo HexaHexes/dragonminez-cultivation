@@ -9,7 +9,7 @@ import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
  * Canon A80 part 2's wish: the stat-reset wish's counterpart for the
  * cultivation axis - granting wipes all three paths back to the
  * first realm (the flagged scope: paths only, so DMZ stats, pending
- * AP, purity and the focus ledger stay).
+ * AP and the focus ledger stay).
  *
  * <p>The wire type is ours ({@code resetcultivation}); DMZ's
  * {@code WishTypeAdapterFactory.classForType} learns it through

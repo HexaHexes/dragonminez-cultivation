@@ -49,13 +49,6 @@ public final class CultivationConfig {
 
     private static final ForgeConfigSpec.BooleanValue ENABLED;
     private static final ForgeConfigSpec.IntValue DISPLAY_PRECISION;
-    private static final ForgeConfigSpec.DoubleValue BASE_COST_SCALE;
-    private static final ForgeConfigSpec.DoubleValue KI_COST_MULTIPLIER;
-    private static final ForgeConfigSpec.DoubleValue STAMINA_COST_MULTIPLIER;
-    private static final ForgeConfigSpec.DoubleValue HEALTH_COST_MULTIPLIER;
-    private static final ForgeConfigSpec.IntValue PURITY_STAT_ANCHOR;
-    private static final ForgeConfigSpec.DoubleValue PURITY_BREAKTHROUGH_GAIN;
-    private static final ForgeConfigSpec.DoubleValue PURITY_DISCOUNT_SCALE;
     private static final ForgeConfigSpec.DoubleValue PROGRESS_RATE_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue REALM_MULTIPLIER_PER_GRADE;
     private static final ForgeConfigSpec.DoubleValue REALM_SPIRITUAL_SCALE;
@@ -198,7 +191,7 @@ public final class CultivationConfig {
 
         builder.comment("Display precision (issue #4 box 4): how many decimals",
                 "a fractional figure shows in the screens we format - bonus",
-                "entries, realm factors, the purity divisor line. Whole numbers",
+                "entries and realm factors. Whole numbers",
                 "keep their stock look at every setting, and the value reaches",
                 "the client through Forge's server-config sync, so every player",
                 "sees the server's setting.").push("display");
@@ -208,82 +201,6 @@ public final class CultivationConfig {
                         "digit past it). Range 0-4.")
                 .defineInRange("precisionDecimals", DisplayPrecision.DEFAULT,
                         DisplayPrecision.MIN, DisplayPrecision.MAX);
-        builder.pop();
-
-        builder.comment("Base cost scale (canon A38: DMZ's ki, stamina and",
-                "HP costs rise by this factor so Ki Purity and Blood Purity",
-                "have something to offset). One composition point: each cost",
-                "funnel below composes it with that resource's cost",
-                "multiplier and the purity divisor - final = raw x",
-                "baseScale x costMultiplier / purity - at the SAME call",
-                "site, never a second redirect on one site.").push("costs");
-        BASE_COST_SCALE = builder
-                .comment("Multiplier on every ki, stamina and player-health",
-                        "cost at its funnel (10.0 = the ruled default; the",
-                        "purity divisors divide it back down).")
-                .defineInRange("baseScale", 10.0D, 0.1D, 100.0D);
-        builder.pop();
-
-        builder.comment("Cost scaling (owner ruling: every stamina and health",
-                "cost, and every ki cost, rises by a configurable factor so the",
-                "purity divisors have something to bite on). Exactly one factor",
-                "per path: the multiplier applies at its resource's funnel, the",
-                "purity divisor at the technique/form computation sites (ki) or",
-                "the same funnel (stamina/health) - never both ends of one path.").push("ki");
-        KI_COST_MULTIPLIER = builder
-                .comment("Multiplier on every ki spend (the removeEnergy funnel,",
-                        "1.5 = +50% over stock - the tuning knob). The KPR",
-                        "discount divides at the technique/form computation",
-                        "sites, so the two compose exactly once each.")
-                .defineInRange("costMultiplier", 1.5D, 0.1D, 100.0D);
-        builder.pop();
-        builder.push("stamina");
-        STAMINA_COST_MULTIPLIER = builder
-                .comment("Multiplier on every stamina spend (the removeStamina",
-                        "funnel); Blood Purity divides the same spend once.")
-                .defineInRange("costMultiplier", 1.5D, 0.1D, 100.0D);
-        builder.pop();
-        builder.push("health");
-        HEALTH_COST_MULTIPLIER = builder
-                .comment("Multiplier on every player health cost (the form",
-                        "drains, the human charge drain and the tri-beam",
-                        "follow-up - damage processing is never scaled); Blood",
-                        "Purity divides the same cost once.")
-                .defineInRange("costMultiplier", 1.5D, 0.1D, 100.0D);
-        builder.pop();
-
-        builder.comment("The 7th/8th stat's scale (owner ruling: stat value",
-                "10000 is the full cost-divisor benefit, smooth from neutral",
-                "at 0 - the anchor is this knob). The stat's storage stays",
-                "the ki/blood Purity attribute: 1.0 neutral -> 10.0 ceiling,",
-                "and the stat points are that span read in anchor units",
-                "(0 -> 1.0, anchor -> 10.0). One composition point - the",
-                "attribute - so no path is scaled twice.").push("purity");
-        PURITY_STAT_ANCHOR = builder
-                .comment("Stat points at which the divisor reaches the 10.0",
-                        "ceiling (10000 = 1 point is 1/10000th of the span;",
-                        "raise it to make each point worth less).")
-                .defineInRange("statAnchor", 10000, 1, 1000000);
-        PURITY_BREAKTHROUGH_GAIN = builder
-                .comment("Canon A69 (dynamic KPR/BPR growth): purity divisor",
-                        "units granted to the breakthrough's path purity",
-                        "(physical -> blood Purity, energy -> ki Purity) when",
-                        "a realm breakthrough lands, through the same no-cap",
-                        "curve, ledger and modifier as a focus payout. 0.10",
-                        "is about two aspect-focus cycles per breakthrough;",
-                        "0 disables this channel (AP purchase and the",
-                        "meditation aspect focus are unaffected).")
-                .defineInRange("breakthroughGain", 0.10D, 0.0D, 100.0D);
-        PURITY_DISCOUNT_SCALE = builder
-                .comment("Canon A79.4.6: THE shared discount scale - the SAME",
-                        "formula and value for every discount the purity stats",
-                        "give: the ki, stamina and health cost funnels and the",
-                        "A79 curve's accrual all divide by 1 + statPoints x",
-                        "this, with the stat's full value at purity.statAnchor",
-                        "points. 0.0000429 is the owner's approved 30% discount",
-                        "at the full 10000: 1 / (1 + 10000 x 0.0000429)",
-                        "= 0.6998.")
-                .defineInRange("discountScale", 0.0000429D, 0.0D, 1.0D);
         builder.pop();
 
         builder.comment("Realm progression").push("realm");
@@ -301,8 +218,7 @@ public final class CultivationConfig {
                 .comment("Canon A72 (spirit path boosts all 8 stats): the",
                         "SPIRITUAL ladder's own per-grade step is",
                         "multiplierPerGrade x this scale, and that factor",
-                        "multiplies EVERY stat DMZ scales (and both purity",
-                        "divisors at their cost funnels) on top of each",
+                        "multiplies EVERY stat DMZ scales on top of each",
                         "stat's own track factor. 0.5 = half the physical/",
                         "energy scale (the owner's smaller-scale default);",
                         "0 turns the spirit boost off (byte-identical to",
@@ -315,10 +231,7 @@ public final class CultivationConfig {
                 "baseXp x divineJump (realms 10-12) x realmMultiplier^realm x",
                 "(1 + gradeStep)^grade, rounded to whole points and never below",
                 "1. Defaults are the owner's (A79.1: base 100, realm 2.2,",
-                "divine 4.0; gradeStep 0.16 approved A79.4.1). The purity",
-                "discount on accrual reads the shared purity.discountScale -",
-                "the SAME knob the ki/stamina/health cost funnels divide by",
-                "(canon A79.4.6).").push("xpCurve");
+                "divine 4.0; gradeStep 0.16 approved A79.4.1).").push("xpCurve");
         XP_BASE_XP = builder
                 .comment("Points the first mortal grade (realm 1, grade 1)",
                         "costs: 100, the owner's default (A79.1) and the",
@@ -371,8 +284,7 @@ public final class CultivationConfig {
                         "related path's realm cultivation - each stat point of growth",
                         "pays this many meridians of realm progress (1.0 = the owner's",
                         "1:1 default; 0 switches the channel off). FLAGGED range:",
-                        "0-10, generous because a purity AP point is worth a full",
-                        "anchor-unit meridian count.")
+                        "0-10, generous headroom for tuning.")
                 .defineInRange("statTrickleRatio", 1.0D, 0.0D, 10.0D);
         builder.pop();
 
@@ -1079,89 +991,6 @@ public final class CultivationConfig {
     }
 
     /**
-     * The base cost scale (canon A38): the factor DMZ's raw ki,
-     * stamina and player-health costs are multiplied by at their
-     * funnels, so the purity divisors have real magnitude to offset.
-     * Neutral-purity cost = raw x this x the resource's
-     * {@code costMultiplier}; a full 10.0 divisor divides it back.
-     *
-     * @return the base scale (default 10.0)
-     */
-    public static double baseCostScale() {
-        if (!SPEC.isLoaded()) {
-            return 10.0D;
-        }
-        return BASE_COST_SCALE.get();
-    }
-
-    /**
-     * The ki cost multiplier at the {@code removeEnergy} funnel (ruling
-     * 5): 1.5 ships a +50% baseline the KPR discount then divides.
-     *
-     * @return the multiplier every ki spend carries
-     */
-    public static double kiCostMultiplier() {
-        if (!SPEC.isLoaded()) {
-            return 1.5D;
-        }
-        return KI_COST_MULTIPLIER.get();
-    }
-
-    /**
-     * The stamina cost multiplier at the {@code removeStamina} funnel
-     * (ruling 5).
-     *
-     * @return the multiplier every stamina spend carries
-     */
-    public static double staminaCostMultiplier() {
-        if (!SPEC.isLoaded()) {
-            return 1.5D;
-        }
-        return STAMINA_COST_MULTIPLIER.get();
-    }
-
-    /**
-     * The health cost multiplier at the player health-cost sites
-     * (ruling 5).
-     *
-     * @return the multiplier every health cost carries
-     */
-    public static double healthCostMultiplier() {
-        if (!SPEC.isLoaded()) {
-            return 1.5D;
-        }
-        return HEALTH_COST_MULTIPLIER.get();
-    }
-
-    /**
-     * The 7th/8th stat's anchor (ruling 4): the stat points at which
-     * the cost divisor reaches its 10.0 ceiling - stat value 0 is the
-     * neutral 1.0 divisor, this value is the full benefit, and the
-     * scale between them is smooth.
-     *
-     * @return the anchor stat value (default 10000)
-     */
-    public static int purityStatAnchor() {
-        if (!SPEC.isLoaded()) {
-            return 10000;
-        }
-        return PURITY_STAT_ANCHOR.get();
-    }
-
-    /**
-     * Canon A69: the purity divisor units one realm breakthrough
-     * grants the track's purity aspect (0 disables the channel).
-     *
-     * @return the breakthrough grant (default 0.10)
-     */
-    public static double purityBreakthroughGain() {
-        if (!SPEC.isLoaded()) {
-            return 0.10D;
-        }
-        return PURITY_BREAKTHROUGH_GAIN.get();
-    }
-
-    /**
      * @return the realm progress rate multiplier
      */
     public static double progressRateMultiplier() {
@@ -1254,23 +1083,6 @@ public final class CultivationConfig {
             return 4.0D;
         }
         return XP_DIVINE_JUMP.get();
-    }
-
-    /**
-     * Canon A79.4.6: THE shared purity discount scale - the same
-     * value divides every purity discount: the ki/stamina/health
-     * cost funnels ({@code CultivationAttributes.effectiveDivisor})
-     * and the A79 curve's accrual, with the stat's full value at
-     * {@link #purityStatAnchor()} points (0.0000429 = the owner's
-     * approved 30% discount at 10,000).
-     *
-     * @return the shared discount scale (default 0.0000429)
-     */
-    public static double purityDiscountScale() {
-        if (!SPEC.isLoaded()) {
-            return 0.0000429D;
-        }
-        return PURITY_DISCOUNT_SCALE.get();
     }
 
     /**
@@ -2167,7 +1979,7 @@ public final class CultivationConfig {
     }
 
     /**
-     * @param aspectId the aspect id ({@code str} ... {@code ki_purity})
+     * @param aspectId the aspect id ({@code str} ... {@code ene})
      * @return that aspect focus's base yield per cycle
      */
     public static double focusAspectYield(String aspectId) {

@@ -17,10 +17,6 @@ import org.bitwisemadness.dragonminezcultivation.data.CultivationData;
  * in our capability, so the next login re-adds each accumulated gain
  * and pushes the result to the client. Death needs no reconcile -
  * DMZ clones StatsData with the bonuses inside.
- *
- * <p>ki Purity is skipped: its modifier lives on the AttributeMap,
- * persists across relogs and is rebuilt by the clone path - adding
- * it here would stack a second divisor on every login.</p>
  */
 public final class FocusReconcile {
 
