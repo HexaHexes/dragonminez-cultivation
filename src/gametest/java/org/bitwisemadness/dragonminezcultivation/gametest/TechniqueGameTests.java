@@ -508,52 +508,113 @@ public final class TechniqueGameTests {
 
     /**
      * The IMPORT seam ({@code ImportTechniqueCultivationMixin}'s
-     * gate): cultivation, not TP - a funded import pays the energy
-     * chunk (the stock TP price / ratio) and never touches TP, even
-     * when the wallet holds none (TP no longer decides), a broke one
-     * is refused with nothing spent, and a stock price far above
-     * the track prices high instead of leaking a TP denial.
+     * gate): the same payment as creation (owner ruling on
+     * cultivation#4) - the datapack price (energy progress + ki)
+     * and the A77 flat chunk compose all-or-nothing, TP is never
+     * touched even when the wallet holds none, a denial at any
+     * price spends nothing, and a stock price far above the track
+     * prices high instead of leaking a TP denial.
      */
     @GameTest(template = "empty")
     public static void import_gate_pays_cultivation_not_tp(
             GameTestHelper helper) {
-        // Funded: 2000 TP at 1:10 = 200 absolute meridians.
+        // Fund first: the row's ki half is priced from the wallet
+        // the fixture can actually fund (the pool size is stats
+        // derived), so the price stays affordable by construction.
         ServerPlayer rich = GameTestUtil.spiritPlayer(helper, "a77r");
         StatsData richStats = stats(rich);
         CultivationData richCultivation = cultivation(rich);
         richCultivation.setLayerProgress(Track.ENERGY, 1500.0D);
-        double tpBefore = richStats.getResources().getTrainingPointsExact();
-        expect(importAllowed(rich, 2000, richStats),
-                "a funded import must proceed to the grant");
-        GameTestUtil.expectNear(richCultivation.layerProgress(Track.ENERGY),
-                1300.0D, "the import's 200-meridian chunk");
-        GameTestUtil.expectNear(
-                richStats.getResources().getTrainingPointsExact(),
-                tpBefore, "an import must never spend TP");
+        richStats.getResources().setCurrentEnergy(100.0F);
+        float kiBefore = richStats.getResources().getCurrentEnergy();
+        expect(kiBefore > 0.0F,
+                "the fixture must fund a ki pool, got " + kiBefore);
+        double kiPrice = kiBefore / 2.0D;
+        KiAttackData imported = new KiAttackData();
+        try {
+            CreationCosts.INSTANCE.apply(java.util.Map.of(
+                    new net.minecraft.resources.ResourceLocation(
+                            DragonMineZCultivation.MOD_ID, "costs"),
+                    creationFile(2.0D, kiPrice)));
 
-        // Broke: the 1-meridian minimum cannot be covered - refused,
-        // nothing spent, nothing granted.
-        ServerPlayer broke = GameTestUtil.spiritPlayer(helper, "a77b");
-        StatsData brokeStats = stats(broke);
-        CultivationData brokeCultivation = cultivation(broke);
-        brokeCultivation.setLayerProgress(Track.ENERGY, 0.5D);
-        expect(!importAllowed(broke, 10, brokeStats),
-                "a broke import must be refused");
-        GameTestUtil.expectNear(brokeCultivation.layerProgress(Track.ENERGY),
-                0.5D, "a refused import must not spend");
+            // Funded: 1500 - 2 (datapack price) - 200 (A77 at 1:10
+            // on 2000 TP) = 1298, half the ki pool, TP untouched -
+            // the wallet holds no TP, yet TP does not decide.
+            double tpBefore = richStats.getResources().getTrainingPointsExact();
+            expect(tpBefore < 2000.0D,
+                    "the fixture must hold too little TP to pay stock's"
+                            + " price, got " + tpBefore);
+            expect(importAllowed(rich, 2000, imported, richStats),
+                    "a funded import must proceed to the grant");
+            GameTestUtil.expectNear(richCultivation.layerProgress(Track.ENERGY),
+                    1298.0D, "datapack price (2) + A77 chunk (200)");
+            GameTestUtil.expectNear(
+                    quarter(richStats.getResources().getCurrentEnergy()),
+                    quarter((float) (kiBefore - kiPrice)),
+                    "the datapack price's ki half");
+            GameTestUtil.expectNear(
+                    richStats.getResources().getTrainingPointsExact(),
+                    tpBefore, "an import must never spend TP");
 
-        // A huge stock TP price prices high (100000 meridians, far
-        // above the track) - refused on cultivation, never on the
-        // TP wallet (canon A77.2: the TP gate is inert).
-        ServerPlayer steep = GameTestUtil.spiritPlayer(helper, "a77t");
-        StatsData steepStats = stats(steep);
-        CultivationData steepCultivation = cultivation(steep);
-        steepCultivation.setLayerProgress(Track.ENERGY, 1500.0D);
-        expect(!importAllowed(steep, 999999, steepStats),
-                "a stock price above the track must be refused on"
-                        + " cultivation");
-        GameTestUtil.expectNear(steepCultivation.layerProgress(Track.ENERGY),
-                1500.0D, "a refused import must not charge cultivation");
+            // Broke datapack price: the A77 chunk is affordable but
+            // must not be charged either - affordances come first.
+            ServerPlayer brokePrice = GameTestUtil.spiritPlayer(helper, "a77p");
+            StatsData brokePriceStats = stats(brokePrice);
+            CultivationData brokePriceCultivation = cultivation(brokePrice);
+            brokePriceCultivation.setLayerProgress(Track.ENERGY, 1.0D);
+            expect(!importAllowed(brokePrice, 2000, imported, brokePriceStats),
+                    "an import over the datapack price must be refused");
+            GameTestUtil.expectNear(
+                    brokePriceCultivation.layerProgress(Track.ENERGY), 1.0D,
+                    "a datapack refusal must not charge the A77 chunk");
+
+            // No ki: progress is funded, the resource half is not -
+            // refused with nothing spent on either side.
+            ServerPlayer brokeKi = GameTestUtil.spiritPlayer(helper, "a77k");
+            StatsData brokeKiStats = stats(brokeKi);
+            CultivationData brokeKiCultivation = cultivation(brokeKi);
+            brokeKiCultivation.setLayerProgress(Track.ENERGY, 1500.0D);
+            brokeKiStats.getResources().setCurrentEnergy(0.0F);
+            expect(!importAllowed(brokeKi, 2000, imported, brokeKiStats),
+                    "an import over the ki price must be refused");
+            GameTestUtil.expectNear(
+                    brokeKiCultivation.layerProgress(Track.ENERGY), 1500.0D,
+                    "a ki refusal must not charge progress");
+            expect(brokeKiStats.getResources().getCurrentEnergy() == 0.0F,
+                    "a ki refusal must not spend ki");
+
+            // Progress-free row: the A77 chunk alone prices the
+            // import - 0.5 meridians cannot cover the 1-meridian
+            // minimum, so nothing is charged at all.
+            CreationCosts.INSTANCE.apply(java.util.Map.of(
+                    new net.minecraft.resources.ResourceLocation(
+                            DragonMineZCultivation.MOD_ID, "costs"),
+                    creationFile(0.0D, 0.0D)));
+            ServerPlayer brokeChunk = GameTestUtil.spiritPlayer(helper, "a77b");
+            StatsData brokeChunkStats = stats(brokeChunk);
+            CultivationData brokeChunkCultivation = cultivation(brokeChunk);
+            brokeChunkCultivation.setLayerProgress(Track.ENERGY, 0.5D);
+            expect(!importAllowed(brokeChunk, 10, imported, brokeChunkStats),
+                    "a broke import must be refused");
+            GameTestUtil.expectNear(
+                    brokeChunkCultivation.layerProgress(Track.ENERGY), 0.5D,
+                    "a refused import must not spend");
+
+            // A huge stock TP price prices high (100000 meridians,
+            // far above the track) - refused on cultivation, never
+            // on the TP wallet (canon A77.2: the TP gate is inert).
+            ServerPlayer steep = GameTestUtil.spiritPlayer(helper, "a77t");
+            StatsData steepStats = stats(steep);
+            CultivationData steepCultivation = cultivation(steep);
+            steepCultivation.setLayerProgress(Track.ENERGY, 1500.0D);
+            expect(!importAllowed(steep, 999999, imported, steepStats),
+                    "a stock price above the track must be refused on"
+                            + " cultivation");
+            GameTestUtil.expectNear(steepCultivation.layerProgress(Track.ENERGY),
+                    1500.0D, "a refused import must not charge cultivation");
+        } finally {
+            CreationCosts.INSTANCE.clear();
+        }
         helper.succeed();
     }
 
@@ -623,6 +684,18 @@ public final class TechniqueGameTests {
      */
     private static double flatPrice(int tpCost) {
         return Math.max(1.0D, Math.round(Math.max(0, tpCost) / 10.0D));
+    }
+
+    /**
+     * DMZ's quarter-point rounding, restated for the pins - the
+     * same {@code Math.round(x * 4) / 4} the resource wallet uses
+     * when it stores a draw.
+     *
+     * @param value the figure the wallet computed
+     * @return the figure rounded to the nearest quarter
+     */
+    private static float quarter(float value) {
+        return (float) (Math.round(value * 4.0D) / 4.0D);
     }
 
     private static void pinPrice(int tpCost, double expected, String what) {
@@ -719,17 +792,20 @@ public final class TechniqueGameTests {
      *
      * @param player the importer
      * @param tpCost the stock TP price the flat model converts
+     * @param imported the decoded technique the row key derives from
      * @param data the importer's stats
      * @return true when the stock flow may run
      */
     private static boolean importAllowed(ServerPlayer player, int tpCost,
+                                         KiAttackData imported,
                                          StatsData data) {
         try {
             Method allowed = ImportTechniqueC2S.class.getDeclaredMethod(
                     "cultivation$importAllowed", ServerPlayer.class, int.class,
-                    StatsData.class);
+                    KiAttackData.class, StatsData.class);
             allowed.setAccessible(true);
-            return (Boolean) allowed.invoke(null, player, tpCost, data);
+            return (Boolean) allowed.invoke(null, player, tpCost, imported,
+                    data);
         } catch (ReflectiveOperationException broken) {
             throw new IllegalStateException(
                     "the merged import gate must stay invokable", broken);
