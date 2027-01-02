@@ -51,6 +51,16 @@ sourceSets.main.resources.exclude(
         'data/dragonminez_cultivation/worldgen/**',
         'data/dragonminez_cultivation/forge/**')
 
+// The JUnit suite grades the codec-validated datapack seams (realm schema
+// log-and-skip) with Minecraft types on the classpath - the test source set
+// joins main's compile and runtime classpaths, ability-core's wiring.
+sourceSets {
+    test {
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + sourceSets.main.output + configurations.runtimeClasspath
+    }
+}
+
 neoForge {
     version = property('neo_version')
 
@@ -78,6 +88,9 @@ neoForge {
             sourceSet sourceSets.gametest
         }
     }
+
+    // The test source set compiles against the Minecraft artifacts too.
+    addModdingDependenciesTo sourceSets.test
 }
 
 // Expands the ${...} placeholders in src/main/templates/neoforge (plus the
