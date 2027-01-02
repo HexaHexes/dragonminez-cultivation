@@ -45,6 +45,16 @@ tasks.withType(JavaCompile).configureEach {
     options.release = 17
 }
 
+// The JUnit suite grades the codec-validated datapack seams (realm schema
+// log-and-skip) with Minecraft types on the classpath - the test source set
+// joins main's compile and runtime classpaths, ability-core's wiring.
+sourceSets {
+    test {
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + sourceSets.main.output + configurations.runtimeClasspath
+    }
+}
+
 legacyForge {
     // The version string is <mc>-<forge> (files.minecraftforge.net).
     version = "${mc}-${property('forge_version')}"
@@ -83,6 +93,9 @@ legacyForge {
             sourceSet sourceSets.gametest
         }
     }
+
+    // The test source set compiles against the Minecraft artifacts too.
+    addModdingDependenciesTo sourceSets.test
 }
 
 // Expands the ${...} placeholders in src/main/templates/forge (plus the shared

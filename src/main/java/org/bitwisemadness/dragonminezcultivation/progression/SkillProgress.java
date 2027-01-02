@@ -62,19 +62,49 @@ public final class SkillProgress {
         double xp = cultivation.skillXp(id)
                 + baseXp * cultivation.usageRate("skills", id);
         double threshold = CultivationConfig.skillXpPerLevel();
-        int rung = Math.min(skills.getMaxSkillLevel(id),
+        int rung = reachableRung(skills.getMaxSkillLevel(id),
                 cultivation.levelCeiling("skills", id));
-        int level = skills.getSkillLevel(id);
-        int before = level;
+        int before = skills.getSkillLevel(id);
+        LevelPop pop = pop(before, rung, xp, threshold);
+        if (pop.level() != before) {
+            skills.setSkillLevel(id, pop.level());
+        }
+        cultivation.setSkillXp(id, pop.banked());
+        return pop.level() != before;
+    }
+
+    /**
+     * The reachable rung - the box 30 "min math": an entry's own max
+     * level bounded by the cultivation ceiling, so a max-level-3 skill
+     * stops at three regardless of realm (issue #4's pin).
+     *
+     * @param entryMaxLevel the skill's own maximum level
+     * @param cultivationCeiling the cultivation ceiling for that skill
+     * @return the lower of the two bounds
+     */
+    static int reachableRung(int entryMaxLevel, int cultivationCeiling) {
+        return Math.min(entryMaxLevel, cultivationCeiling);
+    }
+
+    /**
+     * Pops levels while the banked XP covers one, bounded by the rung.
+     * The exact loop {@link #grant} always ran, split out as pure math
+     * for the unit suite: XP keeps banking past the rung, so when
+     * cultivation grows the backlog pops immediately.
+     *
+     * @param level the current level
+     * @param rung the reachable rung (see {@link #reachableRung})
+     * @param banked the banked XP
+     * @param threshold the XP one level costs
+     * @return the reached level and what stays banked
+     */
+    static LevelPop pop(int level, int rung, double banked, double threshold) {
+        double xp = banked;
         while (xp >= threshold && level < rung) {
             xp -= threshold;
             level++;
         }
-        if (level != before) {
-            skills.setSkillLevel(id, level);
-        }
-        cultivation.setSkillXp(id, xp);
-        return level != before;
+        return new LevelPop(level, xp);
     }
 
     /**
@@ -88,6 +118,15 @@ public final class SkillProgress {
             com.dragonminez.common.network.StatsDeltaSync.markDirty(
                     serverPlayer, new String[0]);
         }
+    }
+
+    /**
+     * A level-pop result: the reached level and the leftover banked XP.
+     *
+     * @param level the level reached after the pop
+     * @param banked the XP left banked (past the rung, or sub-threshold)
+     */
+    record LevelPop(int level, double banked) {
     }
 }
 //?}

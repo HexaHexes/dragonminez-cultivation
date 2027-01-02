@@ -125,7 +125,9 @@ CI proves less than it looks like it does:
 
 - `runGameTestServer` runs a **dedicated server** - the `client` array of
   `mixins.json` is never loaded there.
-- The unit tests are **pure JVM** - no mixin, no Minecraft classes.
+- The unit tests boot no loader and apply no mixin. They may link
+  Minecraft's classes (the ability-core test-classpath wiring), but that
+  still proves nothing about client behaviour.
 
 So for any change touching the `client` array:
 
